@@ -10,33 +10,102 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ImportRouteImport } from './routes/import'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as LibraryIndexRouteImport } from './routes/library/index'
+import { Route as LibrarySongIdRouteImport } from './routes/library/$songId'
+import { Route as OutputKindRouteImport } from './routes/output/$kind'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ImportRoute = ImportRouteImport.update({
+  id: '/import',
+  path: '/import',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LibraryIndexRoute = LibraryIndexRouteImport.update({
+  id: '/library/',
+  path: '/library/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LibrarySongIdRoute = LibrarySongIdRouteImport.update({
+  id: '/library/$songId',
+  path: '/library/$songId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OutputKindRoute = OutputKindRouteImport.update({
+  id: '/output/$kind',
+  path: '/output/$kind',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/import': typeof ImportRoute
+  '/settings': typeof SettingsRoute
+  '/library/$songId': typeof LibrarySongIdRoute
+  '/output/$kind': typeof OutputKindRoute
+  '/library/': typeof LibraryIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/import': typeof ImportRoute
+  '/settings': typeof SettingsRoute
+  '/library/$songId': typeof LibrarySongIdRoute
+  '/output/$kind': typeof OutputKindRoute
+  '/library': typeof LibraryIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/import': typeof ImportRoute
+  '/settings': typeof SettingsRoute
+  '/library/$songId': typeof LibrarySongIdRoute
+  '/output/$kind': typeof OutputKindRoute
+  '/library/': typeof LibraryIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/import'
+    | '/settings'
+    | '/library/$songId'
+    | '/output/$kind'
+    | '/library/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/import'
+    | '/settings'
+    | '/library/$songId'
+    | '/output/$kind'
+    | '/library'
+  id:
+    | '__root__'
+    | '/'
+    | '/import'
+    | '/settings'
+    | '/library/$songId'
+    | '/output/$kind'
+    | '/library/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ImportRoute: typeof ImportRoute
+  SettingsRoute: typeof SettingsRoute
+  LibrarySongIdRoute: typeof LibrarySongIdRoute
+  OutputKindRoute: typeof OutputKindRoute
+  LibraryIndexRoute: typeof LibraryIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +117,51 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/import': {
+      id: '/import'
+      path: '/import'
+      fullPath: '/import'
+      preLoaderRoute: typeof ImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/library/': {
+      id: '/library/'
+      path: '/library'
+      fullPath: '/library/'
+      preLoaderRoute: typeof LibraryIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/library/$songId': {
+      id: '/library/$songId'
+      path: '/library/$songId'
+      fullPath: '/library/$songId'
+      preLoaderRoute: typeof LibrarySongIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/output/$kind': {
+      id: '/output/$kind'
+      path: '/output/$kind'
+      fullPath: '/output/$kind'
+      preLoaderRoute: typeof OutputKindRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ImportRoute: ImportRoute,
+  SettingsRoute: SettingsRoute,
+  LibrarySongIdRoute: LibrarySongIdRoute,
+  OutputKindRoute: OutputKindRoute,
+  LibraryIndexRoute: LibraryIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

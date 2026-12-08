@@ -1,23 +1,40 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { AppShell } from "@/components/app/AppShell";
+import { LivePanel } from "@/components/live/LivePanel";
+import { useLiveHotkeys } from "@/components/live/useLiveHotkeys";
+import { ScheduleSidebar } from "@/components/schedule/ScheduleSidebar";
+import { SlidePanel } from "@/components/slides/SlidePanel";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
-  component: Index,
+  ssr: false,
+  head: () => ({
+    meta: [
+      { title: "Workspace — Live Lyrics" },
+      { name: "description", content: "Run your service: schedule, slides and live output controls." },
+      { property: "og:title", content: "Workspace — Live Lyrics" },
+      { property: "og:description", content: "Run your service: schedule, slides and live output controls." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: Workspace,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+function Workspace() {
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <AppShell>
+      <WorkspaceBody />
+    </AppShell>
+  );
+}
+
+function WorkspaceBody() {
+  useLiveHotkeys();
+  return (
+    <div className="grid h-full grid-cols-[290px_minmax(0,1fr)_320px]">
+      <ScheduleSidebar />
+      <SlidePanel />
+      <LivePanel />
     </div>
   );
 }

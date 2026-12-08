@@ -28,3 +28,12 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+# Live Lyrics — project rules
+- Offline-only desktop app (target: Tauri 2). No Lovable Cloud, Supabase, auth or network services; fonts are bundled via @fontsource. Why: must run with no internet.
+- All native/browser-platform access (storage, displays, windows, files, output bus) goes through `src/services/` interfaces; web impls in `web.ts`, Tauri stubs in `tauri.ts`, remaining work in `docs/TAURI.md`. Why: swap to Tauri without touching UI.
+- `src/domain/` is pure TypeScript (no React/DOM) and holds the rules; tests in `src/test/domain.test.ts`. Why: testable, portable logic.
+- State lives in zustand stores in `src/state/` (library persisted via StorageService, live state in memory). Why: one source of truth for control and outputs.
+- Every route uses `ssr: false`. Why: client-only app that can be bundled as static files.
+- Schedule song entries pin a `revisionId`; saving a song always creates a new revision. Why: schedules must never change silently.
+- Output colors/fonts come from user settings (inline styles on a 1920x1080 canvas), not theme tokens. Why: previews must match the real output.
