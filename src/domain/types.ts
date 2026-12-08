@@ -107,7 +107,8 @@ export interface TextEntry {
 }
 
 /** Extend this union for media, scripture, countdowns, … */
-export type ScheduleEntry = SongEntry | TextEntry;
+export interface PlaceholderEntry { id: string; type: "placeholder"; title: string }
+export type ScheduleEntry = SongEntry | TextEntry | PlaceholderEntry;
 
 export interface Schedule {
   id: string;

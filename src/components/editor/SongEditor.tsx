@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Plus, Printer, Save, Trash2, X } from "lucide-react
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -19,6 +20,7 @@ import { hasChords, stripChords } from "@/domain/music/chordpro";
 import { KEY_OPTIONS } from "@/domain/music/transpose";
 import { ArrangementsEditor } from "./ArrangementsEditor";
 import { useLibrary } from "@/state/library";
+import { connectSongFolder, deleteSongFile, saveSongFile } from "@/state/songFiles";
 
 export const EMPTY_SONG: SongContent = {
   title: "",
@@ -48,6 +50,8 @@ export function SongEditor({ songId, initial, revLabel, onSaved }: { songId: str
   const [dirty, setDirty] = useState(false);
   const [previewChords, setPreviewChords] = useState(true);
   const [printOpen, setPrintOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const update = (fn: (d: SongContent) => SongContent) => {
     setDraft((d) => fn(d));
@@ -58,24 +62,24 @@ export function SongEditor({ songId, initial, revLabel, onSaved }: { songId: str
   const updateSlide = (si: number, li: number, patch: Partial<Slide>) =>
     updateSection(si, (s) => ({ ...s, slides: s.slides.map((sl, i) => (i === li ? { ...sl, ...patch } : sl)) }));
 
-  const save = () => {
+  const save = async () => {
     const content: SongContent = { ...draft, title: draft.title.trim() || "Untitled", tags: tagsText.split(",").map((t) => t.trim()).filter(Boolean) };
-    const lib = useLibrary.getState();
-    if (songId) {
-      const song = lib.saveSong(songId, content);
-      if (song) toast.success(`Saved as revision ${song.latestRev}. Schedules keep their pinned version until you update them.`);
-    } else {
-      const song = lib.addSong(content);
-      toast.success("Song created");
-      onSaved?.(song.id);
-    }
-    setDirty(false);
+    setSaving(true);
+    try {
+      if (!useLibrary.getState().songFolder) await connectSongFolder();
+      if (!useLibrary.getState().songFolder) return;
+      const song = await saveSongFile(songId, content);
+      toast.success(songId ? `Saved .ll file as revision ${song.latestRev}. Scheduled versions stay unchanged.` : "Song saved to folder");
+      setDirty(false);
+      if (!songId) onSaved?.(song.id);
+    } catch (error) { toast.error(error instanceof Error ? error.message : String(error)); }
+    finally { setSaving(false); }
   };
 
-  const remove = () => {
+  const remove = async () => {
     if (!songId) return;
-    useLibrary.getState().deleteSong(songId);
-    void navigate({ to: "/library" });
+    try { await deleteSongFile(songId); await navigate({ to: "/library" }); }
+    catch (error) { toast.error(error instanceof Error ? error.message : String(error)); }
   };
 
   const selected = draft.sections[sel.s]?.slides[sel.i];
@@ -84,7 +88,7 @@ export function SongEditor({ songId, initial, revLabel, onSaved }: { songId: str
     <div className="flex h-full flex-col">
       <PanelHeader title={`Song editor — ${draft.title || "New song"} · ${revLabel}${dirty ? " · unsaved" : ""}`}>
         {songId && (
-          <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs text-destructive" onClick={remove}>
+          <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs text-destructive" onClick={() => setConfirmDelete(true)}>
             <Trash2 className="h-3.5 w-3.5" /> Delete song
           </Button>
         )}
@@ -94,7 +98,7 @@ export function SongEditor({ songId, initial, revLabel, onSaved }: { songId: str
         <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => void navigate({ to: "/library" })}>
           <X className="h-3.5 w-3.5" /> Close
         </Button>
-        <Button size="sm" className="h-6 gap-1 px-2 text-xs" onClick={save} disabled={!dirty && !!songId}>
+        <Button size="sm" className="h-6 gap-1 px-2 text-xs" onClick={() => void save()} disabled={saving || (!dirty && !!songId)}>
           <Save className="h-3.5 w-3.5" /> Save
         </Button>
       </PanelHeader>
@@ -212,6 +216,12 @@ export function SongEditor({ songId, initial, revLabel, onSaved }: { songId: str
         </div>
       </div>
       <PrintDialog content={draft} open={printOpen} onOpenChange={setPrintOpen} />
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader><AlertDialogTitle>Delete song file?</AlertDialogTitle><AlertDialogDescription>The .ll file will be deleted from the connected folder. Scheduled versions will be kept.</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => void remove()}>Delete file</AlertDialogAction></AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

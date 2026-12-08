@@ -1,4 +1,7 @@
 # Roadmap
+- [x] Folder-backed .ll songs: format, connect/refresh, editor saving, selection freshness checks
+- [x] Audience next-line rendering and focused tests
+- [x] Schedule placeholders for organizing songs, without projected content
 - [x] Workspace (schedule, slides, live), library, editor, import, settings, audience/stage outputs, local storage
 - [x] Classic desktop UI: menu bar, toolbar, status bar, keyboard shortcuts
 - [x] Tauri 2 project + native services (SQLite, monitors, output windows, file dialogs) + CI installers

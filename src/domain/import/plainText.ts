@@ -86,7 +86,7 @@ export function parsePlainText(input: string, options: ImportOptions): SongConte
       flush();
       current = { ...header, blocks: [] };
       raws.push(current);
-    } else if (line === "") {
+    } else if (line === "" || line === "---") {
       flush();
     } else {
       block.push(line);

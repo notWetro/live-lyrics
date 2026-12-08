@@ -32,6 +32,10 @@ export function SlidePanel() {
     );
   }
 
+  if (entry.type === "placeholder") {
+    return <section className="flex h-full flex-col bg-well"><PanelHeader title={`Placeholder — ${entry.title}`} /><div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">{entry.title}</div></section>;
+  }
+
   return (
     <section className="flex h-full min-h-0 flex-col bg-well">
       <PanelHeader title={`Slides — ${entryTitle(entry, revisions)}`}>
@@ -72,16 +76,13 @@ export function SlidePanel() {
                 )}
               >
                 <ScaledCanvas className="aspect-video w-full">
-                  <AudienceSlide slide={slide} style={style} />
+                  <AudienceSlide slide={slide} next={next ?? null} style={style} />
                 </ScaledCanvas>
                 <div className={cn("flex h-6 items-center gap-1.5 px-1.5 text-[11px]", live ? "bg-live text-live-foreground" : "text-muted-foreground")}>
                   <span className="tabular-nums">{i + 1}</span>
                   <span className="truncate font-medium uppercase tracking-wide">{slide.sectionLabel}</span>
                   {live && <span className="ml-auto font-semibold">LIVE</span>}
                 </div>
-                {showNextLine && next && (
-                  <div className="truncate border-t border-border/60 px-1.5 py-0.5 text-[10px] italic text-muted-foreground">→ {firstLine(next.text)}</div>
-                )}
               </button>
             );
           })}

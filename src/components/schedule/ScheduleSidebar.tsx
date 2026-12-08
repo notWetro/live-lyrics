@@ -1,26 +1,30 @@
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowUpCircle, Copy, FileText, GripVertical, MoreHorizontal, Music, Plus, Trash2, Type } from "lucide-react";
+import { ArrowUpCircle, Copy, FileText, GripVertical, MoreHorizontal, Music, Plus, Trash2, Type, ListMinus } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PanelHeader } from "@/components/app/AppShell";
 import { entryMusic, entrySlides, entryTitle } from "@/domain/slides";
 import { isOutdated } from "@/domain/songs";
-import type { ScheduleEntry } from "@/domain/types";
+import type { PlaceholderEntry, ScheduleEntry } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { useActiveSchedule, useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
+import { checkSongFile } from "@/state/songFiles";
 import { AddSongDialog } from "./AddSongDialog";
 import { TextEntryDialog } from "./TextEntryDialog";
 import { ScheduleMenu } from "./ScheduleMenu";
+import { PlaceholderDialog } from "./PlaceholderDialog";
 
 export function ScheduleSidebar() {
   const schedule = useActiveSchedule();
   const moveEntry = useLibrary((s) => s.moveEntry);
   const [addSong, setAddSong] = useState(false);
   const [textEdit, setTextEdit] = useState<{ open: boolean; entry?: ScheduleEntry }>({ open: false });
+  const [placeholder, setPlaceholder] = useState<{ open: boolean; entry?: PlaceholderEntry }>({ open: false });
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
   const onDragEnd = (e: DragEndEvent) => {
@@ -35,12 +39,15 @@ export function ScheduleSidebar() {
       <PanelHeader title="Schedule">
         <ScheduleMenu />
       </PanelHeader>
-      <div className="flex gap-1 border-b border-border p-1.5">
+      <div className="flex flex-wrap gap-1 border-b border-border p-1.5">
         <Button size="sm" variant="secondary" className="h-7 flex-1 gap-1 text-xs" onClick={() => setAddSong(true)} disabled={!schedule}>
           <Plus className="h-3.5 w-3.5" /> Song
         </Button>
         <Button size="sm" variant="secondary" className="h-7 flex-1 gap-1 text-xs" onClick={() => setTextEdit({ open: true })} disabled={!schedule}>
           <Type className="h-3.5 w-3.5" /> Text slide
+        </Button>
+        <Button size="sm" variant="ghost" className="h-6 w-full justify-start gap-1 text-xs" onClick={() => setPlaceholder({ open: true })} disabled={!schedule}>
+          <ListMinus className="h-3.5 w-3.5" /> Placeholder
         </Button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -53,7 +60,7 @@ export function ScheduleSidebar() {
             <SortableContext items={schedule.entries.map((e) => e.id)} strategy={verticalListSortingStrategy}>
               <ul>
                 {schedule.entries.map((entry, i) => (
-                  <EntryRow key={entry.id} entry={entry} index={i} onEditText={() => setTextEdit({ open: true, entry })} />
+                  <EntryRow key={entry.id} entry={entry} index={i} onEditText={() => setTextEdit({ open: true, entry })} onEditPlaceholder={() => { if (entry.type === "placeholder") setPlaceholder({ open: true, entry }); }} />
                 ))}
               </ul>
             </SortableContext>
@@ -62,11 +69,12 @@ export function ScheduleSidebar() {
       </div>
       <AddSongDialog open={addSong} onOpenChange={setAddSong} />
       <TextEntryDialog open={textEdit.open} entry={textEdit.entry} onOpenChange={(open) => setTextEdit({ open })} />
+      <PlaceholderDialog open={placeholder.open} entry={placeholder.entry} onOpenChange={(open) => setPlaceholder({ open })} />
     </aside>
   );
 }
 
-function EntryRow({ entry, index, onEditText }: { entry: ScheduleEntry; index: number; onEditText: () => void }) {
+function EntryRow({ entry, index, onEditText, onEditPlaceholder }: { entry: ScheduleEntry; index: number; onEditText: () => void; onEditPlaceholder: () => void }) {
   const revisions = useLibrary((s) => s.revisions);
   const songs = useLibrary((s) => s.songs);
   const { removeEntry, duplicateEntry, updateEntryToLatest } = useLibrary.getState();
@@ -88,8 +96,14 @@ function EntryRow({ entry, index, onEditText }: { entry: ScheduleEntry; index: n
         "group flex h-11 cursor-default items-center gap-1.5 border-b border-border/60 pr-1 text-sm",
         selected ? "bg-accent" : "hover:bg-accent/50",
         isDragging && "relative z-10 opacity-80 shadow-lg",
+        entry.type === "placeholder" && "border-y border-border bg-panel-header",
       )}
-      onClick={() => selectEntry(entry.id)}
+      onClick={() => {
+        selectEntry(entry.id);
+        if (entry.type === "song") void checkSongFile(entry.songId).then((changed) => {
+          if (changed) toast.info("Song file changed. Click Update to use the newer version in this schedule.");
+        }).catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)));
+      }}
       data-testid="schedule-entry"
     >
       <span className={cn("h-full w-0.5 shrink-0", isLive ? "bg-live" : selected ? "bg-primary" : "bg-transparent")} />
@@ -97,11 +111,11 @@ function EntryRow({ entry, index, onEditText }: { entry: ScheduleEntry; index: n
         <GripVertical className="h-3.5 w-3.5" />
       </button>
       <span className="w-4 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">{index + 1}</span>
-      {entry.type === "song" ? <Music className="h-3.5 w-3.5 shrink-0 text-primary" /> : <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+      {entry.type === "song" ? <Music className="h-3.5 w-3.5 shrink-0 text-primary" /> : entry.type === "placeholder" ? <ListMinus className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> : <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
       <div className="min-w-0 flex-1">
-        <div className="truncate leading-tight">{entryTitle(entry, revisions)}</div>
+        <div className={cn("truncate leading-tight", entry.type === "placeholder" && "text-xs font-semibold uppercase")}>{entryTitle(entry, revisions)}</div>
         <div className="truncate text-[11px] leading-tight text-muted-foreground">
-          {entry.type === "song" ? (musicLabel ? `${musicLabel} · rev ${rev?.rev ?? "?"}` : `Song · rev ${rev?.rev ?? "?"}`) : "Text"} · {count} slides
+          {entry.type === "placeholder" ? "Placeholder" : <>{entry.type === "song" ? (musicLabel ? `${musicLabel} · rev ${rev?.rev ?? "?"}` : `Song · rev ${rev?.rev ?? "?"}`) : "Text"} · {count} slides</>}
         </div>
       </div>
       {outdated && (
@@ -124,6 +138,7 @@ function EntryRow({ entry, index, onEditText }: { entry: ScheduleEntry; index: n
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
           {entry.type === "text" && <DropdownMenuItem onClick={onEditText}>Edit text</DropdownMenuItem>}
+          {entry.type === "placeholder" && <DropdownMenuItem onClick={onEditPlaceholder}>Rename placeholder</DropdownMenuItem>}
           {outdated && <DropdownMenuItem onClick={() => updateEntryToLatest(entry.id)}>Update to latest version</DropdownMenuItem>}
           <DropdownMenuItem onClick={() => duplicateEntry(entry.id)}>
             <Copy className="h-3.5 w-3.5" /> Duplicate

@@ -6,7 +6,7 @@ import type {
   FileService, PrintService,
   OutputBus,
   StorageService,
-  WindowService,
+  WindowService, SongFolderService,
 } from "./types";
 
 let dbPromise: Promise<IDBPDatabase> | null = null;
@@ -94,7 +94,7 @@ export const webFiles: FileService = {
     });
   },
   async saveTextFile(name, text) {
-    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
     a.download = name;
@@ -103,6 +103,61 @@ export const webFiles: FileService = {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
+};
+
+interface SongFileHandle {
+  kind: "file"; name: string;
+  getFile(): Promise<File>;
+  createWritable(): Promise<{ write(text: string): Promise<void>; close(): Promise<void> }>;
+}
+interface SongDirectoryHandle {
+  name: string;
+  isSameEntry(other: SongDirectoryHandle): Promise<boolean>;
+  queryPermission(options: { mode: "readwrite" }): Promise<string>;
+  values(): AsyncIterable<SongFileHandle | { kind: "directory"; name: string }>;
+  getFileHandle(name: string, options?: { create: boolean }): Promise<SongFileHandle>;
+  removeEntry(name: string): Promise<void>;
+}
+async function songDirectory(id: string): Promise<SongDirectoryHandle> {
+  const handle = await (await db()).get("kv", id) as SongDirectoryHandle | undefined;
+  if (!handle || await handle.queryPermission({ mode: "readwrite" }) !== "granted") {
+    throw new Error("Reconnect your song folder to grant access.");
+  }
+  return handle;
+}
+export const webSongFolder: SongFolderService = {
+  async connect() {
+    const picker = (window as unknown as { showDirectoryPicker?: (options: { mode: "readwrite" }) => Promise<SongDirectoryHandle> }).showDirectoryPicker;
+    if (!picker) throw new Error("Folder access needs the desktop app or Chrome/Edge.");
+    try {
+      const handle = await picker.call(window, { mode: "readwrite" });
+      const database = await db();
+      const previousId = await database.get("kv", "live-lyrics-last-folder") as string | undefined;
+      const previous = previousId ? await database.get("kv", previousId) as SongDirectoryHandle | undefined : undefined;
+      const id = previousId && previous && await handle.isSameEntry(previous) ? previousId : `live-lyrics-folder-${crypto.randomUUID()}`;
+      await (await db()).put("kv", handle, id);
+      await database.put("kv", id, "live-lyrics-last-folder");
+      return { id, label: handle.name };
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return null;
+      throw error;
+    }
+  },
+  async list(id) {
+    const names: string[] = [];
+    for await (const f of (await songDirectory(id)).values()) if (f.kind === "file" && f.name.toLowerCase().endsWith(".ll")) names.push(f.name);
+    return names;
+  },
+  async read(id, name) {
+    const file = await (await (await songDirectory(id)).getFileHandle(name)).getFile();
+    return { name, text: await file.text(), modifiedAt: file.lastModified };
+  },
+  async write(id, name, text) {
+    const writer = await (await (await songDirectory(id)).getFileHandle(name, { create: true })).createWritable();
+    await writer.write(text);
+    await writer.close();
+  },
+  async remove(id, name) { await (await songDirectory(id)).removeEntry(name); },
 };
 
 export function createBroadcastBus(): OutputBus {

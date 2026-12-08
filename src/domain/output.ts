@@ -1,5 +1,6 @@
 import type { AudienceStyle, Settings } from "./settings";
 import type { OutputKind, PresentSlide } from "./types";
+import { firstLine } from "./slides";
 
 export interface OutputState {
   enabled: boolean;
@@ -37,4 +38,8 @@ export function audienceContent(
 ): { text: string; chordText: string | null } | null {
   if (!slide) return null;
   return { text: slide.text, chordText: style.showChords && slide.chordText ? slide.chordText : null };
+}
+
+export function audienceNextLine(slide: { text: string } | null, next: { text: string } | null, show: boolean): string {
+  return show && slide && next ? firstLine(next.text) : "";
 }

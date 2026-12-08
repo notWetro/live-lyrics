@@ -32,13 +32,18 @@ export function stepLive(dir: 1 | -1) {
   const startEntryId = live.cleared || !live.liveEntryId ? live.selectedEntryId : live.liveEntryId;
   const entryIndex = schedule.entries.findIndex((e) => e.id === startEntryId);
   if (entryIndex < 0) {
-    const first = schedule.entries[0];
+    const first = schedule.entries[counts.findIndex((count) => count > 0)];
     if (first) live.goLive(first.id, 0);
     return;
   }
   // From a cleared state, "next" puts the selected slide on air.
   if (live.cleared) {
-    live.goLive(schedule.entries[entryIndex]?.id ?? "", live.selectedSlideIndex);
+    if ((counts[entryIndex] ?? 0) > 0) live.goLive(schedule.entries[entryIndex]?.id ?? "", live.selectedSlideIndex);
+    else {
+      const next = stepPosition(counts, { entryIndex, slideIndex: dir === 1 ? -1 : 0 }, dir);
+      const nextEntry = next ? schedule.entries[next.entryIndex] : undefined;
+      if (next && nextEntry) live.goLive(nextEntry.id, next.slideIndex);
+    }
     return;
   }
   const pos = stepPosition(counts, { entryIndex, slideIndex: live.liveSlideIndex }, dir);
@@ -48,7 +53,8 @@ export function stepLive(dir: 1 | -1) {
 
 export function sendSelectedLive() {
   const live = useLive.getState();
-  if (live.selectedEntryId) live.goLive(live.selectedEntryId, live.selectedSlideIndex);
+  const entry = currentSchedule()?.entries.find((e) => e.id === live.selectedEntryId);
+  if (entry && entrySlides(entry, useLibrary.getState().revisions)[live.selectedSlideIndex]) live.goLive(entry.id, live.selectedSlideIndex);
 }
 
 export function buildFrames(
@@ -63,8 +69,10 @@ export function buildFrames(
   let next = slides[live.liveSlideIndex + 1] ?? null;
   if (!next && schedule && entry) {
     const idx = schedule.entries.findIndex((e) => e.id === entry.id);
-    const nextEntry = schedule.entries[idx + 1];
-    next = nextEntry ? (entrySlides(nextEntry, revisions)[0] ?? null) : null;
+    for (const nextEntry of schedule.entries.slice(idx + 1)) {
+      next = entrySlides(nextEntry, revisions)[0] ?? null;
+      if (next) break;
+    }
   }
   const rev = entry?.type === "song" ? revisions[entry.revisionId] : undefined;
   const music = entryMusic(entry, revisions);

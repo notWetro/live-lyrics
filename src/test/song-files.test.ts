@@ -1,0 +1,162 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LL_METADATA, parseLl, serializeLl } from "@/domain/ll";
+import { audienceNextLine } from "@/domain/output";
+import { entrySlides } from "@/domain/slides";
+import type { SongContent } from "@/domain/types";
+
+const disk = vi.hoisted(() => ({ files: new Map<string, { text: string; modifiedAt: number }>(), folder: { id: "/songs", label: "Songs" } }));
+vi.mock("@/services", () => ({ services: {
+  storage: { get: async () => null, set: async () => {}, remove: async () => {} },
+  songFolder: {
+    connect: async () => disk.folder,
+    list: async () => [...disk.files.keys()].filter((n) => n.endsWith(".ll")),
+    read: async (_id: string, name: string) => { const f = disk.files.get(name); if (!f) throw new Error("File missing"); return { name, ...f }; },
+    write: async (_id: string, name: string, text: string) => { disk.files.set(name, { text, modifiedAt: 1234 }); },
+    remove: async (_id: string, name: string) => { disk.files.delete(name); },
+  },
+} }));
+import { hydrateLibrary, useLibrary } from "@/state/library";
+import { checkSongFile, connectSongFolder, deleteSongFile, refreshSongFolder, saveSongFile } from "@/state/songFiles";
+import { buildFrames, sendSelectedLive, stepLive } from "@/state/presentation";
+import { useLive } from "@/state/live";
+import { DEFAULT_SETTINGS } from "@/domain/settings";
+
+const song: SongContent = { title: "Test Song", artist: "Author", key: "G", bpm: 120, language: "English", tags: ["Worship"], notes: "Stage only", sections: [
+  { id: "verse", type: "verse", label: "Verse 1", slides: [{ id: "one", text: "[G]First line\n\nSecond line", stageNotes: "Solo" }, { id: "two", text: "Next line\nLast line", chords: "C G" }] },
+], arrangements: [{ id: "version", name: "Acoustic", description: "Quiet", sectionIds: ["verse"], key: "A", bpm: 100 }] };
+
+beforeEach(() => {
+  disk.files.clear();
+  useLibrary.setState({ songs: {}, revisions: {}, schedules: {}, activeScheduleId: null, songFolder: null, songSources: {}, folderError: null });
+  useLive.setState({ selectedEntryId: null, selectedSlideIndex: 0, liveEntryId: null, liveSlideIndex: 0, cleared: true });
+});
+
+describe(".ll format", () => {
+  it("separates slides with --- and stores all metadata below the lyrics", () => {
+    const text = serializeLl(song, "test_song");
+    expect(text.split(LL_METADATA)[0]).toBe("[G]First line\n\nSecond line\n---\nNext line\nLast line\n\n");
+    expect(parseLl(text)).toEqual({ songId: "test_song", content: song });
+  });
+  it("accepts lyrics-only .ll files without splitting blank lines", () => {
+    const parsed = parseLl("Line one\n\nLine two\n---\nLine three", "My Song.ll");
+    expect(parsed.content.title).toBe("My Song");
+    expect(parsed.content.sections.flatMap((s) => s.slides.map((sl) => sl.text))).toEqual(["Line one\n\nLine two", "Line three"]);
+  });
+  it("preserves empty slides and normalizes Windows line endings", () => {
+    const content = { ...song, sections: [{ id: "s", type: "verse" as const, label: "V", slides: [{ id: "a", text: "" }, { id: "b", text: "Text" }, { id: "c", text: "" }] }], arrangements: [] };
+    expect(parseLl(serializeLl(content, "s").replace(/\n/g, "\r\n")).content).toEqual(content);
+  });
+  it("rejects invalid footer data rather than saving it as lyrics", () => {
+    expect(() => parseLl(`Lyrics\n${LL_METADATA}\n{bad}`)).toThrow();
+    expect(() => serializeLl({ ...song, sections: [{ id: "s", type: "verse", label: "V", slides: [{ id: "a", text: "---" }] }] }, "s")).toThrow();
+  });
+});
+
+describe("folder library", () => {
+  it("starts without random library or schedule data", async () => {
+    await hydrateLibrary();
+    expect(useLibrary.getState().songs).toEqual({});
+    expect(useLibrary.getState().schedules).toEqual({});
+  });
+  it("reads songs and modification dates directly from a connected folder", async () => {
+    disk.files.set("song.ll", { text: serializeLl(song, "test_song"), modifiedAt: 500 });
+    disk.files.set("ignore.txt", { text: "Not a song", modifiedAt: 600 });
+    await connectSongFolder();
+    expect(Object.keys(useLibrary.getState().songs)).toEqual(["test_song"]);
+    expect(useLibrary.getState().songSources["test_song"]?.modifiedAt).toBe(500);
+    expect(useLibrary.getState().songFolder?.id).toBe("/songs");
+  });
+  it("checks changed files and offers a new revision without changing scheduled pins", async () => {
+    disk.files.set("song.ll", { text: serializeLl(song, "test_song"), modifiedAt: 500 });
+    await connectSongFolder();
+    const lib = useLibrary.getState();
+    const revisionId = lib.songs["test_song"]?.latestRevisionId ?? "missing";
+    lib.createSchedule("Service");
+    useLibrary.getState().addEntry({ id: "entry", type: "song", songId: "test_song", revisionId });
+    disk.files.set("song.ll", { text: serializeLl({ ...song, title: "Updated" }, "test_song"), modifiedAt: 700 });
+    expect(await checkSongFile("test_song")).toBe(true);
+    expect(await checkSongFile("test_song")).toBe(false);
+    const current = useLibrary.getState();
+    expect(current.songs["test_song"]?.latestRev).toBe(2);
+    expect(current.revisions[revisionId]?.content.title).toBe("Test Song");
+    expect(current.schedules[current.activeScheduleId ?? ""]?.entries[0]).toMatchObject({ revisionId });
+  });
+  it("writes new songs as .ll and removes deleted files from the library", async () => {
+    await connectSongFolder();
+    const saved = await saveSongFile(null, song);
+    const source = useLibrary.getState().songSources[saved.id];
+    expect(source?.name.endsWith(".ll")).toBe(true);
+    expect(parseLl(disk.files.get(source?.name ?? "")?.text ?? "").content).toEqual(song);
+    await deleteSongFile(saved.id);
+    expect(disk.files.size).toBe(0);
+    expect(useLibrary.getState().songs[saved.id]).toBeUndefined();
+    expect(useLibrary.getState().revisions[saved.latestRevisionId]?.content).toEqual(song);
+  });
+  it("does not overwrite externally changed files", async () => {
+    await connectSongFolder();
+    const saved = await saveSongFile(null, song);
+    const name = useLibrary.getState().songSources[saved.id]?.name ?? "missing";
+    disk.files.set(name, { text: "External edit", modifiedAt: 900 });
+    await expect(saveSongFile(saved.id, song)).rejects.toThrow("changed in its file");
+    expect(disk.files.get(name)?.text).toBe("External edit");
+  });
+  it("refresh removes missing files but retains immutable snapshots", async () => {
+    await connectSongFolder();
+    const saved = await saveSongFile(null, song);
+    disk.files.clear();
+    await refreshSongFolder();
+    expect(useLibrary.getState().songs).toEqual({});
+    expect(useLibrary.getState().revisions[saved.latestRevisionId]?.content).toEqual(song);
+  });
+  it("a malformed folder file does not discard the last readable library", async () => {
+    await connectSongFolder();
+    const saved = await saveSongFile(null, song);
+    disk.files.set("broken.ll", { text: `Bad\n${LL_METADATA}\n{`, modifiedAt: 0 });
+    await expect(refreshSongFolder()).rejects.toThrow("broken.ll");
+    expect(useLibrary.getState().songs[saved.id]).toBeDefined();
+  });
+});
+
+describe("audience next line and placeholders", () => {
+  it("shows only the first next lyric line when enabled", () => {
+    expect(audienceNextLine({ text: "Current" }, { text: "Next line\nOther line" }, true)).toBe("Next line");
+    expect(audienceNextLine({ text: "Current" }, { text: "Next" }, false)).toBe("");
+    expect(audienceNextLine(null, { text: "Next" }, true)).toBe("");
+    expect(audienceNextLine({ text: "Current" }, null, true)).toBe("");
+  });
+  it("placeholders are saved, duplicated, renamed and removed without slides", () => {
+    const lib = useLibrary.getState();
+    const id = lib.createSchedule("Service");
+    lib.addEntry({ id: "marker", type: "placeholder", title: "Opening worship" });
+    lib.duplicateEntry("marker");
+    lib.updateEntry({ id: "marker", type: "placeholder", title: "Closing worship" });
+    const entries = useLibrary.getState().schedules[id]?.entries ?? [];
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toMatchObject({ type: "placeholder", title: "Closing worship" });
+    const first = entries[0];
+    expect(first && entrySlides(first, {})).toEqual([]);
+    lib.removeEntry("marker");
+    expect(useLibrary.getState().schedules[id]?.entries).toHaveLength(1);
+  });
+  it("live navigation and next-line lookup skip placeholders, and Go live does not project them", () => {
+    const lib = useLibrary.getState();
+    const id = lib.createSchedule("Service");
+    lib.addEntry({ id: "a", type: "text", title: "A", slides: [{ id: "sl_a", text: "Current" }] });
+    lib.addEntry({ id: "marker", type: "placeholder", title: "Prayer" });
+    lib.addEntry({ id: "b", type: "text", title: "B", slides: [{ id: "sl_b", text: "Next lyric\nOther lyric" }] });
+    useLive.getState().goLive("a", 0);
+    const frame = buildFrames(useLibrary.getState().schedules[id] ?? null, {}, DEFAULT_SETTINGS, useLive.getState()).audience;
+    expect(frame.next?.text).toBe("Next lyric\nOther lyric");
+    useLive.getState().selectEntry("marker");
+    sendSelectedLive();
+    expect(useLive.getState().liveEntryId).toBe("a");
+    stepLive(1);
+    expect(useLive.getState().liveEntryId).toBe("b");
+    stepLive(-1);
+    expect(useLive.getState().liveEntryId).toBe("a");
+    useLive.getState().clear();
+    useLive.getState().selectEntry("marker");
+    stepLive(1);
+    expect(useLive.getState().liveEntryId).toBe("b");
+  });
+});

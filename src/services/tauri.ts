@@ -8,9 +8,9 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
 import { availableMonitors, getCurrentWindow, type Monitor } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
+import { readDir, readTextFile, writeTextFile, stat, remove } from "@tauri-apps/plugin-fs";
 import Database from "@tauri-apps/plugin-sql";
-import type { BusMessage, DisplayInfo, DisplayService, FileService, OutputBus, PrintService, StorageService, WindowService } from "./types";
+import type { BusMessage, DisplayInfo, DisplayService, FileService, OutputBus, PrintService, StorageService, WindowService, SongFolderService } from "./types";
 
 let dbPromise: Promise<Database> | null = null;
 function db() {
@@ -126,9 +126,28 @@ export const tauriFiles: FileService = {
     return { name: path.split(/[\\/]/).pop() ?? path, text: await readTextFile(path) };
   },
   async saveTextFile(suggestedName, text) {
-    const path = await save({ defaultPath: suggestedName, filters: [{ name: "Live Lyrics", extensions: ["json"] }] });
+    const path = await save({ defaultPath: suggestedName, filters: [{ name: "Live Lyrics", extensions: [suggestedName.endsWith(".ll") ? "ll" : "json"] }] });
     if (path) await writeTextFile(path, text);
   },
+};
+
+function songPath(id: string, name: string) {
+  if (!name.toLowerCase().endsWith(".ll") || /[/\\]/.test(name) || name === "..") throw new Error("Invalid song filename");
+  return `${id.replace(/[/\\]$/, "")}/${name}`;
+}
+export const tauriSongFolder: SongFolderService = {
+  async connect() {
+    const id = await open({ directory: true, multiple: false, recursive: true, title: "Connect song folder" });
+    return typeof id === "string" ? { id, label: id } : null;
+  },
+  async list(id) { return (await readDir(id)).filter((f) => f.isFile && f.name.toLowerCase().endsWith(".ll")).map((f) => f.name); },
+  async read(id, name) {
+    const path = songPath(id, name);
+    const info = await stat(path);
+    return { name, text: await readTextFile(path), modifiedAt: info.mtime?.getTime() ?? 0 };
+  },
+  async write(id, name, text) { await writeTextFile(songPath(id, name), text); },
+  async remove(id, name) { await remove(songPath(id, name)); },
 };
 
 /** Tauri events reach every window; separate webviews may not share BroadcastChannel on macOS. */

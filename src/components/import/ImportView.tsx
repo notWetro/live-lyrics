@@ -11,6 +11,7 @@ import { SongEditor } from "@/components/editor/SongEditor";
 import { IMPORTERS, plainTextImporter } from "@/domain/import/plainText";
 import type { SongContent } from "@/domain/types";
 import { services } from "@/services";
+import { LL_METADATA, parseLl } from "@/domain/ll";
 
 const SAMPLE = `It Is Well With My Soul
 Verse 1
@@ -29,14 +30,20 @@ export function ImportView() {
   const [title, setTitle] = useState("");
   const [maxLines, setMaxLines] = useState(4);
   const [review, setReview] = useState<{ content: SongContent; key: number } | null>(null);
+  const [llMode, setLlMode] = useState(false);
 
-  const preview = useMemo(() => (text.trim() ? plainTextImporter.parse(text, { maxLinesPerSlide: maxLines, title }) : null), [text, maxLines, title]);
+  const parsed = useMemo(() => {
+    try { return { content: text.trim() ? (llMode || text.includes(LL_METADATA) ? parseLl(text, title || "Untitled.ll").content : plainTextImporter.parse(text, { maxLinesPerSlide: maxLines, title })) : null, error: "" }; }
+    catch (e) { return { content: null, error: e instanceof Error ? e.message : String(e) }; }
+  }, [text, maxLines, title, llMode]);
+  const preview = parsed.content;
 
   const pick = async () => {
-    const accept = IMPORTERS.flatMap((i) => i.extensions);
+    const accept = [".ll", ".md", ...IMPORTERS.flatMap((i) => i.extensions)];
     const file = await services.files.pickTextFile(accept);
     if (!file) return;
     setText(file.text);
+    setLlMode(file.name.toLowerCase().endsWith(".ll"));
     setTitle(file.name.replace(/\.[^.]+$/, ""));
   };
 
@@ -59,7 +66,7 @@ export function ImportView() {
     <div className="flex h-full flex-col">
       <PanelHeader title="Import song — plain text">
         <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => void pick()}>
-          <FileUp className="h-3.5 w-3.5" /> Open .txt file…
+          <FileUp className="h-3.5 w-3.5" /> Open song file…
         </Button>
         <Button size="sm" className="h-6 gap-1 px-2 text-xs" disabled={!preview || preview.sections.length === 0} onClick={() => preview && setReview({ content: preview, key: Date.now() })}>
           <Save className="h-3.5 w-3.5" /> Review & correct
@@ -81,6 +88,7 @@ export function ImportView() {
             Paste lyrics. Headings like “Verse 1”, “[Chorus]”, “Bridge:” start sections; empty lines split slides.
           </Label>
           <Textarea id="imp-text" value={text} onChange={(e) => setText(e.target.value)} className="min-h-0 flex-1 resize-none font-mono text-xs" placeholder={SAMPLE} />
+          {parsed.error && <p role="alert" className="text-xs text-destructive">{parsed.error}</p>}
           {!text && <Button size="sm" variant="ghost" className="h-6 self-start text-xs" onClick={() => setText(SAMPLE)}>Use example text</Button>}
         </div>
         <div className="min-h-0 overflow-y-auto bg-well p-3">

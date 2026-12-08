@@ -1,7 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { uid } from "@/domain/id";
-import { buildSeed } from "@/domain/seed";
 import { DEFAULT_SETTINGS, mergeSettings, type Settings } from "@/domain/settings";
 import { createSong, reviseSong, updateEntryToLatest } from "@/domain/songs";
 import type { Schedule, ScheduleEntry, Song, SongContent, SongRevision } from "@/domain/types";
@@ -9,6 +8,10 @@ import { services } from "@/services";
 
 interface LibraryState {
   hydrated: boolean;
+  songFolder: { id: string; label: string } | null;
+  songSources: Record<string, { name: string; text: string; modifiedAt: number }>;
+  folderError: string | null;
+  folderBusy: boolean;
   songs: Record<string, Song>;
   revisions: Record<string, SongRevision>;
   schedules: Record<string, Schedule>;
@@ -53,6 +56,10 @@ export const useLibrary = create<LibraryState>()(
   persist(
     (set, get) => ({
       hydrated: false,
+      songFolder: null,
+      songSources: {},
+      folderError: null,
+      folderBusy: false,
       songs: {},
       revisions: {},
       schedules: {},
@@ -188,6 +195,8 @@ export const useLibrary = create<LibraryState>()(
         schedules: s.schedules,
         activeScheduleId: s.activeScheduleId,
         settings: s.settings,
+        songFolder: s.songFolder,
+        songSources: s.songSources,
       }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<LibraryState>;
@@ -198,13 +207,13 @@ export const useLibrary = create<LibraryState>()(
 );
 
 let hydrating: Promise<void> | null = null;
-/** Call once on the client. Loads local data, seeds example content on first run. */
+/** Load cached revisions/settings, then refresh the connected folder. Never seed songs. */
 export function hydrateLibrary(): Promise<void> {
   hydrating ??= (async () => {
     await useLibrary.persist.rehydrate();
-    const s = useLibrary.getState();
-    if (Object.keys(s.songs).length === 0 && Object.keys(s.schedules).length === 0) {
-      useLibrary.setState(buildSeed());
+    if (useLibrary.getState().songFolder) {
+      const { refreshSongFolder } = await import("./songFiles");
+      await refreshSongFolder().catch(() => {});
     }
     useLibrary.setState({ hydrated: true });
   })();

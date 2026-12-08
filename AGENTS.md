@@ -42,3 +42,8 @@ use the editor.
 - Output colors/fonts come from user settings (inline styles on a 1920x1080 canvas), not theme tokens. Why: previews must match the real output.
 - Musical logic (ChordPro, transposition, arrangements, print layout) lives in `src/domain/music/` and `src/domain/print.ts`, documented in `docs/MUSIC.md`. Why: complex rules stay pure and tested.
 - Chords are stored inline as ChordPro in slide text; transposition is always computed from the original key, and the chosen version/key/BPM live on the schedule entry. Why: the library song never changes and repeated transposing can't drift.
+- Song files use the pure .ll codec in src/domain/ll.ts: lyrics separated by --- and non-lyric metadata in a JSON footer. Why: editable plain text with lossless song information.
+- Folder access uses SongFolderService; src/state/songFiles.ts serializes scans/writes, caches immutable revisions, and never automatically updates pinned schedules. Why: files are authoritative without changing live services silently.
+- The library only lists connected-folder songs and never seeds example data; persisted revisions remain for schedules. Why: user's folder is the library, not sample content.
+- Audience next-line text is rendered inside AudienceSlide from the same setting and next slide used in thumbnails and live outputs. Why: previews must match the projection.
+- Schedule placeholders are labeled zero-slide entries; live navigation and next-slide lookup skip them, while Go live does nothing on a placeholder. Why: organization must never interrupt projection.

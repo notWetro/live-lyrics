@@ -34,6 +34,7 @@ export function revisionSlides(rev: SongRevision, settings: EntrySettings = {}):
 }
 
 export function entrySlides(entry: ScheduleEntry, revisions: Record<string, SongRevision>): PresentSlide[] {
+  if (entry.type === "placeholder") return [];
   if (entry.type === "text") {
     return entry.slides.map((s, i) => ({
       key: s.id,
@@ -55,6 +56,7 @@ export function entryMusic(entry: ScheduleEntry | undefined, revisions: Record<s
 }
 
 export function entryTitle(entry: ScheduleEntry, revisions: Record<string, SongRevision>): string {
+  if (entry.type === "placeholder") return entry.title || "Placeholder";
   if (entry.type === "text") return entry.title || "Text";
   return revisions[entry.revisionId]?.content.title ?? "Missing song";
 }

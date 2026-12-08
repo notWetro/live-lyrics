@@ -99,6 +99,7 @@ export function resolveAudienceStyle(s: Settings) {
     autoScale: s.audience.autoScale,
     showChords: s.audience.showChords,
     showMusicInfo: s.audience.showMusicInfo,
+    showNextFirstLine: s.workspace.showNextFirstLine,
   };
 }
 export type AudienceStyle = ReturnType<typeof resolveAudienceStyle>;

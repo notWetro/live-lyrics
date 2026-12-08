@@ -49,6 +49,15 @@ export interface FileService {
   saveTextFile(suggestedName: string, text: string): Promise<void>;
 }
 
+export interface FolderFile { name: string; text: string; modifiedAt: number }
+export interface SongFolderService {
+  connect(): Promise<{ id: string; label: string } | null>;
+  list(id: string): Promise<string[]>;
+  read(id: string, name: string): Promise<FolderFile>;
+  write(id: string, name: string, text: string): Promise<void>;
+  remove(id: string, name: string): Promise<void>;
+}
+
 /** Printing of the current page's print sheet (also "Save as PDF" in the system dialog). */
 export interface PrintService {
   print(): Promise<void>;
