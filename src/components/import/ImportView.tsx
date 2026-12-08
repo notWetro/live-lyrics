@@ -1,0 +1,110 @@
+import { useNavigate } from "@tanstack/react-router";
+import { FileUp, Save } from "lucide-react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { PanelHeader } from "@/components/app/AppShell";
+import { SongEditor } from "@/components/editor/SongEditor";
+import { IMPORTERS, plainTextImporter } from "@/domain/import/plainText";
+import type { SongContent } from "@/domain/types";
+import { services } from "@/services";
+
+const SAMPLE = `It Is Well With My Soul
+Verse 1
+When peace like a river attendeth my way,
+When sorrows like sea billows roll;
+Whatever my lot, Thou hast taught me to say,
+It is well, it is well with my soul.
+
+Chorus
+It is well with my soul,
+It is well, it is well with my soul.`;
+
+export function ImportView() {
+  const navigate = useNavigate();
+  const [text, setText] = useState("");
+  const [title, setTitle] = useState("");
+  const [maxLines, setMaxLines] = useState(4);
+  const [review, setReview] = useState<{ content: SongContent; key: number } | null>(null);
+
+  const preview = useMemo(() => (text.trim() ? plainTextImporter.parse(text, { maxLinesPerSlide: maxLines, title }) : null), [text, maxLines, title]);
+
+  const pick = async () => {
+    const accept = IMPORTERS.flatMap((i) => i.extensions);
+    const file = await services.files.pickTextFile(accept);
+    if (!file) return;
+    setText(file.text);
+    setTitle(file.name.replace(/\.[^.]+$/, ""));
+  };
+
+  if (review) {
+    return (
+      <SongEditor
+        key={review.key}
+        songId={null}
+        initial={review.content}
+        revLabel="import review — not saved yet"
+        onSaved={(id) => {
+          toast.success("Imported into the library");
+          void navigate({ to: "/library/$songId", params: { songId: id } });
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      <PanelHeader title="Import song — plain text">
+        <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => void pick()}>
+          <FileUp className="h-3.5 w-3.5" /> Open .txt file…
+        </Button>
+        <Button size="sm" className="h-6 gap-1 px-2 text-xs" disabled={!preview || preview.sections.length === 0} onClick={() => preview && setReview({ content: preview, key: Date.now() })}>
+          <Save className="h-3.5 w-3.5" /> Review & correct
+        </Button>
+      </PanelHeader>
+      <div className="grid min-h-0 flex-1 grid-cols-2">
+        <div className="flex min-h-0 flex-col gap-2 border-r border-border bg-panel p-3">
+          <div className="grid grid-cols-[minmax(0,1fr)_140px] gap-2">
+            <div className="space-y-1">
+              <Label htmlFor="imp-title" className="text-xs text-muted-foreground">Title (blank = first line)</Label>
+              <Input id="imp-title" value={title} onChange={(e) => setTitle(e.target.value)} className="h-8" />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="imp-lines" className="text-xs text-muted-foreground">Max lines / slide</Label>
+              <Input id="imp-lines" type="number" min={1} max={12} value={maxLines} onChange={(e) => setMaxLines(Math.min(12, Math.max(1, Number(e.target.value) || 1)))} className="h-8" />
+            </div>
+          </div>
+          <Label htmlFor="imp-text" className="text-xs text-muted-foreground">
+            Paste lyrics. Headings like “Verse 1”, “[Chorus]”, “Bridge:” start sections; empty lines split slides.
+          </Label>
+          <Textarea id="imp-text" value={text} onChange={(e) => setText(e.target.value)} className="min-h-0 flex-1 resize-none font-mono text-xs" placeholder={SAMPLE} />
+          {!text && <Button size="sm" variant="ghost" className="h-6 self-start text-xs" onClick={() => setText(SAMPLE)}>Use example text</Button>}
+        </div>
+        <div className="min-h-0 overflow-y-auto bg-well p-3">
+          <div className="mb-2 text-[11px] uppercase tracking-wide text-muted-foreground">Detected structure</div>
+          {!preview ? (
+            <p className="text-sm text-muted-foreground">Paste text or open a file to see the preview. Nothing is saved until you review it.</p>
+          ) : (
+            <>
+              <div className="mb-3 text-base font-semibold">{preview.title}</div>
+              {preview.sections.map((s) => (
+                <div key={s.id} className="mb-3">
+                  <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-primary">{s.label} · {s.slides.length} slide{s.slides.length === 1 ? "" : "s"}</div>
+                  {s.slides.map((sl, i) => (
+                    <pre key={sl.id} className="mb-1 whitespace-pre-wrap border border-border bg-panel p-2 font-sans text-xs">
+                      <span className="mr-2 text-muted-foreground">{i + 1}</span>
+                      {sl.text}
+                    </pre>
+                  ))}
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,54 @@
+import type { OutputFrame } from "@/domain/output";
+import type { OutputKind } from "@/domain/types";
+
+/** Local persistence. Web: IndexedDB. Tauri: SQLite via tauri-plugin-sql (see docs/TAURI.md). */
+export interface StorageService {
+  readonly backend: string;
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string): Promise<void>;
+  remove(key: string): Promise<void>;
+}
+
+export interface DisplayInfo {
+  id: string;
+  label: string;
+  width: number;
+  height: number;
+  primary: boolean;
+}
+
+/** Monitor detection. Real multi-monitor detection requires Tauri. */
+export interface DisplayService {
+  readonly native: boolean;
+  listDisplays(): Promise<DisplayInfo[]>;
+}
+
+export interface OpenOutputOptions {
+  displayId: string;
+  fullscreen: boolean;
+}
+
+/** Output window management. */
+export interface WindowService {
+  readonly native: boolean;
+  openOutput(kind: OutputKind, options: OpenOutputOptions): Promise<void>;
+  closeOutput(kind: OutputKind): Promise<void>;
+}
+
+export interface PickedFile {
+  name: string;
+  text: string;
+}
+
+export interface FileService {
+  pickTextFile(accept: string[]): Promise<PickedFile | null>;
+  saveTextFile(suggestedName: string, text: string): Promise<void>;
+}
+
+export type BusMessage = { type: "frame"; frame: OutputFrame } | { type: "hello"; kind: OutputKind };
+
+/** Carries frames from the control window to output windows. */
+export interface OutputBus {
+  post(message: BusMessage): void;
+  subscribe(handler: (message: BusMessage) => void): () => void;
+}

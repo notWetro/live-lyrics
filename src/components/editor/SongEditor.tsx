@@ -1,0 +1,179 @@
+import { useNavigate } from "@tanstack/react-router";
+import { ArrowDown, ArrowUp, Plus, Save, Trash2, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { PanelHeader } from "@/components/app/AppShell";
+import { AudienceSlide } from "@/components/output/AudienceSlide";
+import { ScaledCanvas } from "@/components/output/ScaledCanvas";
+import { uid } from "@/domain/id";
+import { resolveAudienceStyle } from "@/domain/settings";
+import { SECTION_TYPES, type Section, type SectionType, type Slide, type SongContent } from "@/domain/types";
+import { cn } from "@/lib/utils";
+import { useLibrary } from "@/state/library";
+
+export const EMPTY_SONG: SongContent = {
+  title: "",
+  artist: "",
+  key: "",
+  language: "English",
+  tags: [],
+  notes: "",
+  sections: [{ id: "sec_new", type: "verse", label: "Verse 1", slides: [{ id: "sl_new", text: "" }] }],
+};
+
+function move<T>(arr: T[], from: number, to: number): T[] {
+  if (to < 0 || to >= arr.length) return arr;
+  const next = [...arr];
+  const [item] = next.splice(from, 1);
+  if (item !== undefined) next.splice(to, 0, item);
+  return next;
+}
+
+/** Edits a draft; saving creates a new revision (or a new song). Content is passed in, not read from the store. */
+export function SongEditor({ songId, initial, revLabel, onSaved }: { songId: string | null; initial: SongContent; revLabel: string; onSaved?: (id: string) => void }) {
+  const navigate = useNavigate();
+  const settings = useLibrary((s) => s.settings);
+  const [draft, setDraft] = useState<SongContent>(initial);
+  const [tagsText, setTagsText] = useState(initial.tags.join(", "));
+  const [sel, setSel] = useState<{ s: number; i: number }>({ s: 0, i: 0 });
+  const [dirty, setDirty] = useState(false);
+
+  const update = (fn: (d: SongContent) => SongContent) => {
+    setDraft((d) => fn(d));
+    setDirty(true);
+  };
+  const updateSection = (si: number, fn: (s: Section) => Section) =>
+    update((d) => ({ ...d, sections: d.sections.map((s, i) => (i === si ? fn(s) : s)) }));
+  const updateSlide = (si: number, li: number, patch: Partial<Slide>) =>
+    updateSection(si, (s) => ({ ...s, slides: s.slides.map((sl, i) => (i === li ? { ...sl, ...patch } : sl)) }));
+
+  const save = () => {
+    const content: SongContent = { ...draft, title: draft.title.trim() || "Untitled", tags: tagsText.split(",").map((t) => t.trim()).filter(Boolean) };
+    const lib = useLibrary.getState();
+    if (songId) {
+      const song = lib.saveSong(songId, content);
+      if (song) toast.success(`Saved as revision ${song.latestRev}. Schedules keep their pinned version until you update them.`);
+    } else {
+      const song = lib.addSong(content);
+      toast.success("Song created");
+      onSaved?.(song.id);
+    }
+    setDirty(false);
+  };
+
+  const remove = () => {
+    if (!songId) return;
+    useLibrary.getState().deleteSong(songId);
+    void navigate({ to: "/library" });
+  };
+
+  const selected = draft.sections[sel.s]?.slides[sel.i];
+
+  return (
+    <div className="flex h-full flex-col">
+      <PanelHeader title={`Song editor — ${draft.title || "New song"} · ${revLabel}${dirty ? " · unsaved" : ""}`}>
+        {songId && (
+          <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs text-destructive" onClick={remove}>
+            <Trash2 className="h-3.5 w-3.5" /> Delete song
+          </Button>
+        )}
+        <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => void navigate({ to: "/library" })}>
+          <X className="h-3.5 w-3.5" /> Close
+        </Button>
+        <Button size="sm" className="h-6 gap-1 px-2 text-xs" onClick={save} disabled={!dirty && !!songId}>
+          <Save className="h-3.5 w-3.5" /> Save
+        </Button>
+      </PanelHeader>
+      <div className="grid min-h-0 flex-1 grid-cols-[280px_minmax(0,1fr)_420px]">
+        <div className="space-y-3 overflow-y-auto border-r border-border bg-panel p-3">
+          <Field label="Title" id="f-title" value={draft.title} onChange={(v) => update((d) => ({ ...d, title: v }))} />
+          <Field label="Artist / Author" id="f-artist" value={draft.artist} onChange={(v) => update((d) => ({ ...d, artist: v }))} />
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Default key" id="f-key" value={draft.key} onChange={(v) => update((d) => ({ ...d, key: v }))} />
+            <Field label="Language" id="f-lang" value={draft.language} onChange={(v) => update((d) => ({ ...d, language: v }))} />
+          </div>
+          <Field label="Tags (comma separated)" id="f-tags" value={tagsText} onChange={(v) => { setTagsText(v); setDirty(true); }} />
+          <div className="space-y-1">
+            <Label htmlFor="f-notes" className="text-xs text-muted-foreground">Notes (stage only)</Label>
+            <Textarea id="f-notes" rows={4} value={draft.notes} onChange={(e) => update((d) => ({ ...d, notes: e.target.value }))} className="text-xs" />
+          </div>
+        </div>
+
+        <div className="min-h-0 overflow-y-auto bg-well p-3">
+          {draft.sections.map((section, si) => (
+            <div key={section.id} className="mb-3 border border-border bg-panel">
+              <div className="flex items-center gap-1.5 border-b border-border bg-panel-header px-2 py-1">
+                <Select value={section.type} onValueChange={(v) => updateSection(si, (s) => ({ ...s, type: v as SectionType }))}>
+                  <SelectTrigger className="h-6 w-28 text-xs" aria-label="Section type"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {SECTION_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <Input aria-label="Section label" value={section.label} onChange={(e) => updateSection(si, (s) => ({ ...s, label: e.target.value }))} className="h-6 w-40 text-xs" />
+                <div className="ml-auto flex">
+                  <IconBtn label="Move section up" onClick={() => update((d) => ({ ...d, sections: move(d.sections, si, si - 1) }))}><ArrowUp /></IconBtn>
+                  <IconBtn label="Move section down" onClick={() => update((d) => ({ ...d, sections: move(d.sections, si, si + 1) }))}><ArrowDown /></IconBtn>
+                  <IconBtn label="Remove section" onClick={() => update((d) => ({ ...d, sections: d.sections.filter((_, i) => i !== si) }))}><Trash2 /></IconBtn>
+                </div>
+              </div>
+              {section.slides.map((slide, li) => (
+                <div
+                  key={slide.id}
+                  className={cn("grid grid-cols-[minmax(0,1fr)_200px_auto] gap-2 border-b border-border/60 p-2", sel.s === si && sel.i === li && "bg-accent/40")}
+                  onFocusCapture={() => setSel({ s: si, i: li })}
+                >
+                  <Textarea aria-label="Slide text" rows={Math.max(2, slide.text.split("\n").length)} value={slide.text} onChange={(e) => updateSlide(si, li, { text: e.target.value })} className="resize-none text-sm" />
+                  <div className="space-y-1">
+                    <Input aria-label="Chords" placeholder="Chords" value={slide.chords ?? ""} onChange={(e) => updateSlide(si, li, { chords: e.target.value })} className="h-7 font-mono text-xs" />
+                    <Input aria-label="Stage note" placeholder="Stage note" value={slide.stageNotes ?? ""} onChange={(e) => updateSlide(si, li, { stageNotes: e.target.value })} className="h-7 text-xs" />
+                  </div>
+                  <div className="flex flex-col">
+                    <IconBtn label="Move slide up" onClick={() => updateSection(si, (s) => ({ ...s, slides: move(s.slides, li, li - 1) }))}><ArrowUp /></IconBtn>
+                    <IconBtn label="Move slide down" onClick={() => updateSection(si, (s) => ({ ...s, slides: move(s.slides, li, li + 1) }))}><ArrowDown /></IconBtn>
+                    <IconBtn label="Remove slide" onClick={() => updateSection(si, (s) => ({ ...s, slides: s.slides.filter((_, i) => i !== li) }))}><Trash2 /></IconBtn>
+                  </div>
+                </div>
+              ))}
+              <button className="flex w-full items-center gap-1 px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground" onClick={() => updateSection(si, (s) => ({ ...s, slides: [...s.slides, { id: uid("sl"), text: "" }] }))}>
+                <Plus className="h-3 w-3" /> Add slide
+              </button>
+            </div>
+          ))}
+          <Button size="sm" variant="secondary" className="h-7 gap-1 text-xs" onClick={() => update((d) => ({ ...d, sections: [...d.sections, { id: uid("sec"), type: "verse", label: `Verse ${d.sections.filter((s) => s.type === "verse").length + 1}`, slides: [{ id: uid("sl"), text: "" }] }] }))}>
+            <Plus className="h-3.5 w-3.5" /> Add section
+          </Button>
+        </div>
+
+        <div className="space-y-2 overflow-y-auto border-l border-border bg-panel p-3">
+          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Preview — {draft.sections[sel.s]?.label ?? ""}</div>
+          <ScaledCanvas className="aspect-video w-full border border-border">
+            <AudienceSlide text={selected?.text ?? ""} style={resolveAudienceStyle(settings)} />
+          </ScaledCanvas>
+          <p className="text-[11px] text-muted-foreground">Uses the audience output settings. Click a slide to preview it.</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Field({ label, id, value, onChange }: { label: string; id: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id} className="text-xs text-muted-foreground">{label}</Label>
+      <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} className="h-8" />
+    </div>
+  );
+}
+
+function IconBtn({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={onClick} className="flex h-6 w-6 items-center justify-center text-muted-foreground hover:text-foreground [&_svg]:h-3.5 [&_svg]:w-3.5">
+      {children}
+    </button>
+  );
+}

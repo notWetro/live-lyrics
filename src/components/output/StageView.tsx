@@ -1,0 +1,48 @@
+import type { OutputFrame } from "@/domain/output";
+import { visibleSlide } from "@/domain/output";
+import { fitFontSize } from "@/domain/fit";
+import { firstLine } from "@/domain/slides";
+
+/** Stage output on a 1920x1080 canvas: current, next, chords, info and notes per stage settings. */
+export function StageView({ frame }: { frame: OutputFrame }) {
+  const st = frame.stage;
+  const slide = visibleSlide(frame);
+  const blackedOut = !frame.enabled || frame.black;
+  const next = blackedOut ? null : frame.next;
+  const split = st.layout === "split";
+  return (
+    <div style={{ width: 1920, height: 1080, background: blackedOut ? "#000" : st.background, color: st.textColor, fontFamily: '"Inter Variable", system-ui, sans-serif', padding: 48, display: "flex", flexDirection: "column", gap: 32 }}>
+      {!blackedOut && st.showInfo && (
+        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 40, opacity: 0.85, borderBottom: "2px solid #333", paddingBottom: 20 }}>
+          <span style={{ fontWeight: 700 }}>{frame.title}</span>
+          <span style={{ color: st.accentColor }}>{frame.slideCount ? `${frame.slideNumber} / ${frame.slideCount}` : ""}</span>
+        </div>
+      )}
+      {!blackedOut && (
+        <div style={{ flex: 1, display: "flex", flexDirection: split ? "row" : "column", gap: 40, minHeight: 0 }}>
+          {st.showCurrent && (
+            <div style={{ flex: 3, display: "flex", flexDirection: "column", justifyContent: "center" }}>
+              {slide && <div style={{ fontSize: 28, textTransform: "uppercase", letterSpacing: 2, color: st.accentColor, marginBottom: 12 }}>{slide.sectionLabel}</div>}
+              {st.showChords && slide?.chords && <div style={{ fontSize: 44, color: st.accentColor, fontFamily: "monospace", marginBottom: 12, whiteSpace: "pre-line" }}>{slide.chords}</div>}
+              <div style={{ fontSize: slide ? fitFontSize(slide.text, 96, split ? 1100 : 1800, split ? 600 : 460) : 60, lineHeight: 1.2, whiteSpace: "pre-line", fontWeight: 600 }}>
+                {slide ? slide.text : <span style={{ opacity: 0.3 }}>—</span>}
+              </div>
+            </div>
+          )}
+          {(st.showNext || st.showNextFirstLine) && (
+            <div style={{ flex: 2, borderLeft: split ? "2px solid #333" : undefined, borderTop: split ? undefined : "2px solid #333", paddingLeft: split ? 40 : 0, paddingTop: split ? 0 : 24, display: "flex", flexDirection: "column", justifyContent: "center", opacity: 0.7 }}>
+              <div style={{ fontSize: 28, textTransform: "uppercase", letterSpacing: 2, marginBottom: 12 }}>Next{next ? ` · ${next.sectionLabel}` : ""}</div>
+              <div style={{ fontSize: st.showNext ? 52 : 64, lineHeight: 1.25, whiteSpace: "pre-line" }}>
+                {next ? (st.showNext ? next.text : firstLine(next.text)) : "—"}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      {!blackedOut && st.showNotes && slide?.stageNotes && (
+        <div style={{ fontSize: 36, color: st.accentColor, borderTop: "2px solid #333", paddingTop: 20 }}>♪ {slide.stageNotes}</div>
+      )}
+      {!blackedOut && st.showInfo && frame.info && <div style={{ fontSize: 30, opacity: 0.6 }}>{frame.info}</div>}
+    </div>
+  );
+}

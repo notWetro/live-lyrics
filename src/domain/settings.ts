@@ -1,0 +1,105 @@
+export type TextAlign = "left" | "center" | "right";
+
+export interface Settings {
+  general: {
+    theme: "dark" | "light";
+    fontFamily: string;
+    fontSize: number;
+    background: string;
+    textColor: string;
+  };
+  audience: {
+    /** Empty string = use general default. */
+    fontFamily: string;
+    fontSize: number;
+    align: TextAlign;
+    background: string;
+    textColor: string;
+    autoScale: boolean;
+    resolution: string;
+  };
+  stage: {
+    layout: "split" | "stacked";
+    showCurrent: boolean;
+    showNext: boolean;
+    showNextFirstLine: boolean;
+    showChords: boolean;
+    showInfo: boolean;
+    showNotes: boolean;
+    background: string;
+    textColor: string;
+    accentColor: string;
+  };
+  displays: {
+    audienceDisplayId: string;
+    stageDisplayId: string;
+    fullscreen: boolean;
+  };
+  workspace: {
+    showNextFirstLine: boolean;
+  };
+}
+
+export const FONT_OPTIONS = [
+  { value: "Montserrat Variable", label: "Montserrat" },
+  { value: "Inter Variable", label: "Inter" },
+  { value: "Merriweather", label: "Merriweather" },
+  { value: "system-ui", label: "System UI" },
+  { value: "Georgia", label: "Georgia" },
+];
+
+export const DEFAULT_SETTINGS: Settings = {
+  general: {
+    theme: "dark",
+    fontFamily: "Montserrat Variable",
+    fontSize: 84,
+    background: "#000000",
+    textColor: "#ffffff",
+  },
+  audience: {
+    fontFamily: "",
+    fontSize: 84,
+    align: "center",
+    background: "",
+    textColor: "",
+    autoScale: true,
+    resolution: "1920x1080",
+  },
+  stage: {
+    layout: "split",
+    showCurrent: true,
+    showNext: true,
+    showNextFirstLine: true,
+    showChords: true,
+    showInfo: true,
+    showNotes: true,
+    background: "#0b0b0c",
+    textColor: "#f5f5f5",
+    accentColor: "#f5b942",
+  },
+  displays: { audienceDisplayId: "", stageDisplayId: "", fullscreen: true },
+  workspace: { showNextFirstLine: true },
+};
+
+export function resolveAudienceStyle(s: Settings) {
+  return {
+    fontFamily: s.audience.fontFamily || s.general.fontFamily,
+    fontSize: s.audience.fontSize || s.general.fontSize,
+    align: s.audience.align,
+    background: s.audience.background || s.general.background,
+    textColor: s.audience.textColor || s.general.textColor,
+    autoScale: s.audience.autoScale,
+  };
+}
+export type AudienceStyle = ReturnType<typeof resolveAudienceStyle>;
+
+export function mergeSettings(partial: unknown): Settings {
+  const p = (partial ?? {}) as Partial<Settings>;
+  return {
+    general: { ...DEFAULT_SETTINGS.general, ...p.general },
+    audience: { ...DEFAULT_SETTINGS.audience, ...p.audience },
+    stage: { ...DEFAULT_SETTINGS.stage, ...p.stage },
+    displays: { ...DEFAULT_SETTINGS.displays, ...p.displays },
+    workspace: { ...DEFAULT_SETTINGS.workspace, ...p.workspace },
+  };
+}

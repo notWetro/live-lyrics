@@ -1,0 +1,53 @@
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { uid } from "@/domain/id";
+import { textToSlideTexts } from "@/domain/slides";
+import type { ScheduleEntry } from "@/domain/types";
+import { useLibrary } from "@/state/library";
+import { useLive } from "@/state/live";
+
+export function TextEntryDialog({ open, entry, onOpenChange }: { open: boolean; entry?: ScheduleEntry | undefined; onOpenChange: (o: boolean) => void }) {
+  const editing = entry?.type === "text" ? entry : undefined;
+  const [title, setTitle] = useState("");
+  const [text, setText] = useState("");
+  useEffect(() => {
+    if (open) {
+      setTitle(editing?.title ?? "");
+      setText(editing?.slides.map((s) => s.text).join("\n\n") ?? "");
+    }
+  }, [open, editing]);
+
+  const save = () => {
+    const slides = textToSlideTexts(text).map((t) => ({ id: uid("sl"), text: t }));
+    const { addEntry, updateEntry } = useLibrary.getState();
+    if (editing) updateEntry({ ...editing, title: title || "Text", slides });
+    else addEntry({ id: uid("ent"), type: "text", title: title || "Text", slides }, useLive.getState().selectedEntryId ?? undefined);
+    onOpenChange(false);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg gap-3 p-4">
+        <DialogHeader>
+          <DialogTitle className="text-sm">{editing ? "Edit text slides" : "Add text slides"}</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-1">
+          <Label htmlFor="text-title" className="text-xs">Title</Label>
+          <Input id="text-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Announcements" className="h-8" />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="text-body" className="text-xs">Slides — separate slides with an empty line</Label>
+          <Textarea id="text-body" value={text} onChange={(e) => setText(e.target.value)} rows={10} className="font-mono text-xs" />
+        </div>
+        <DialogFooter>
+          <Button size="sm" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button size="sm" onClick={save} disabled={textToSlideTexts(text).length === 0}>{editing ? "Save" : "Add"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

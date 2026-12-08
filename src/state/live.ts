@@ -1,0 +1,40 @@
+import { create } from "zustand";
+import type { OutputState } from "@/domain/output";
+import type { OutputKind } from "@/domain/types";
+
+interface LiveState {
+  /** Entry currently shown in the center panel. */
+  selectedEntryId: string | null;
+  selectedSlideIndex: number;
+  /** What is on air. */
+  liveEntryId: string | null;
+  liveSlideIndex: number;
+  /** Clear removes the slide from every output (background stays). */
+  cleared: boolean;
+  outputs: Record<OutputKind, OutputState>;
+
+  selectEntry(id: string | null): void;
+  selectSlide(index: number): void;
+  goLive(entryId: string, slideIndex: number): void;
+  clear(): void;
+  toggleBlack(kind: OutputKind): void;
+  setEnabled(kind: OutputKind, enabled: boolean): void;
+}
+
+export const useLive = create<LiveState>()((set) => ({
+  selectedEntryId: null,
+  selectedSlideIndex: 0,
+  liveEntryId: null,
+  liveSlideIndex: 0,
+  cleared: true,
+  outputs: { audience: { enabled: true, black: false }, stage: { enabled: true, black: false } },
+
+  selectEntry: (id) => set({ selectedEntryId: id, selectedSlideIndex: 0 }),
+  selectSlide: (index) => set({ selectedSlideIndex: index }),
+  goLive: (entryId, slideIndex) =>
+    set({ liveEntryId: entryId, liveSlideIndex: slideIndex, selectedEntryId: entryId, selectedSlideIndex: slideIndex, cleared: false }),
+  clear: () => set({ cleared: true }),
+  toggleBlack: (kind) =>
+    set((s) => ({ outputs: { ...s.outputs, [kind]: { ...s.outputs[kind], black: !s.outputs[kind].black } } })),
+  setEnabled: (kind, enabled) => set((s) => ({ outputs: { ...s.outputs, [kind]: { ...s.outputs[kind], enabled } } })),
+}));
