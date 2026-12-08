@@ -23,8 +23,9 @@ export const SECTION_TYPES: { value: SectionType; label: string; short: string }
 
 export interface Slide {
   id: string;
+  /** Lyrics in ChordPro form: chords inline in brackets, e.g. "[G]Amazing [C]grace". */
   text: string;
-  /** Chord line(s), shown on stage output only. */
+  /** Legacy separate chord line (older songs). New songs keep chords inline in `text`. */
   chords?: string;
   /** Stage-only notes for musicians. */
   stageNotes?: string;
@@ -37,10 +38,29 @@ export interface Section {
   slides: Slide[];
 }
 
+/**
+ * A version of a song (e.g. "Edu", "Manu"): its own section order (repeats allowed),
+ * optionally its own key and BPM. Sections, and so the original chords, live on the song.
+ */
+export interface Arrangement {
+  id: string;
+  name: string;
+  description: string;
+  /** Section ids in play order. */
+  sectionIds: string[];
+  /** Original key of this version's chords; defaults to the song key. */
+  key?: string;
+  bpm?: number;
+}
+
 export interface SongContent {
   title: string;
   artist: string;
+  /** Original key the chords are written in. Transposing never changes it. */
   key: string;
+  bpm?: number;
+  /** Versions; without one the song plays its sections in order. */
+  arrangements?: Arrangement[];
   language: string;
   tags: string[];
   notes: string;
@@ -71,6 +91,12 @@ export interface SongEntry {
   songId: string;
   /** Pinned revision: later song edits never silently change a schedule. */
   revisionId: string;
+  /** Chosen arrangement; absent = the song's default section order. */
+  arrangementId?: string;
+  /** Key for this entry only; chords are transposed from the original key. */
+  key?: string;
+  /** BPM override for this entry only. */
+  bpm?: number;
 }
 
 export interface TextEntry {
@@ -97,7 +123,11 @@ export interface PresentSlide {
   index: number;
   sectionType: SectionType | "text";
   sectionLabel: string;
+  /** Lyrics only, chords removed. */
   text: string;
+  /** ChordPro source, already transposed for the entry. Only present when the slide has chords. */
+  chordText?: string;
+  /** Legacy chord line, transposed. */
   chords?: string;
   stageNotes?: string;
 }

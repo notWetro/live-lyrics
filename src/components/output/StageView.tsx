@@ -2,6 +2,8 @@ import type { OutputFrame } from "@/domain/output";
 import { visibleSlide } from "@/domain/output";
 import { fitFontSize } from "@/domain/fit";
 import { firstLine } from "@/domain/slides";
+import { formatMusicInfo } from "@/domain/music/arrangements";
+import { CHORD_LINE_HEIGHT, ChordLyrics } from "./ChordLyrics";
 
 /** Stage output on a 1920x1080 canvas: current, next, chords, info and notes per stage settings. */
 export function StageView({ frame }: { frame: OutputFrame }) {
@@ -10,11 +12,14 @@ export function StageView({ frame }: { frame: OutputFrame }) {
   const blackedOut = !frame.enabled || frame.black;
   const next = blackedOut ? null : frame.next;
   const split = st.layout === "split";
+  const chordText = st.showChords && slide?.chordText ? slide.chordText : null;
+  const music = st.showMusicInfo ? formatMusicInfo(frame.key, frame.bpm) : "";
   return (
     <div style={{ width: 1920, height: 1080, background: blackedOut ? "#000" : st.background, color: st.textColor, fontFamily: '"Inter Variable", system-ui, sans-serif', padding: 48, display: "flex", flexDirection: "column", gap: 32 }}>
       {!blackedOut && st.showInfo && (
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 40, opacity: 0.85, borderBottom: "2px solid #333", paddingBottom: 20 }}>
           <span style={{ fontWeight: 700 }}>{frame.title}</span>
+          {music && <span data-testid="stage-music-info" style={{ fontWeight: 700, color: st.accentColor }}>{music}</span>}
           <span style={{ color: st.accentColor }}>{frame.slideCount ? `${frame.slideNumber} / ${frame.slideCount}` : ""}</span>
         </div>
       )}
@@ -24,8 +29,8 @@ export function StageView({ frame }: { frame: OutputFrame }) {
             <div style={{ flex: 3, display: "flex", flexDirection: "column", justifyContent: "center" }}>
               {slide && <div style={{ fontSize: 28, textTransform: "uppercase", letterSpacing: 2, color: st.accentColor, marginBottom: 12 }}>{slide.sectionLabel}</div>}
               {st.showChords && slide?.chords && <div style={{ fontSize: 44, color: st.accentColor, fontFamily: "monospace", marginBottom: 12, whiteSpace: "pre-line" }}>{slide.chords}</div>}
-              <div style={{ fontSize: slide ? fitFontSize(slide.text, 96, split ? 1100 : 1800, split ? 600 : 460) : 60, lineHeight: 1.2, whiteSpace: "pre-line", fontWeight: 600 }}>
-                {slide ? slide.text : <span style={{ opacity: 0.3 }}>—</span>}
+              <div style={{ fontSize: slide ? fitFontSize(slide.text, 96, split ? 1100 : 1800, split ? 600 : 460, chordText ? CHORD_LINE_HEIGHT : 1.2) : 60, lineHeight: 1.2, whiteSpace: "pre-line", fontWeight: 600 }}>
+                {slide ? (chordText ? <ChordLyrics text={chordText} chordColor={st.accentColor} /> : slide.text) : <span style={{ opacity: 0.3 }}>—</span>}
               </div>
             </div>
           )}

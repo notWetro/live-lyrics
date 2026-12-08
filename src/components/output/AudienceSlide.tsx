@@ -1,13 +1,25 @@
 import { fitFontSize } from "@/domain/fit";
+import { formatMusicInfo } from "@/domain/music/arrangements";
+import { audienceContent } from "@/domain/output";
 import type { AudienceStyle } from "@/domain/settings";
+import type { PresentSlide } from "@/domain/types";
+import { CHORD_LINE_HEIGHT, ChordLyrics } from "./ChordLyrics";
+
+type SlideLike = Pick<PresentSlide, "text" | "chordText">;
 
 /** Audience output content on a 1920x1080 canvas. Colors come from user settings, not theme tokens. */
-export function AudienceSlide({ text, style, black }: { text: string | null; style: AudienceStyle; black?: boolean }) {
-  const size = text ? (style.autoScale ? fitFontSize(text, style.fontSize) : style.fontSize) : style.fontSize;
+export function AudienceSlide({ slide, style, black, music }: { slide: SlideLike | null; style: AudienceStyle; black?: boolean; music?: { key: string; bpm: number | null } }) {
+  const content = audienceContent(slide, style);
+  const text = content?.text ?? "";
+  const chords = content?.chordText ?? null;
+  const lineHeight = chords ? CHORD_LINE_HEIGHT : 1.25;
+  const size = text ? (style.autoScale ? fitFontSize(text, style.fontSize, undefined, undefined, lineHeight) : style.fontSize) : style.fontSize;
   const justify = style.align === "left" ? "flex-start" : style.align === "right" ? "flex-end" : "center";
+  const info = style.showMusicInfo && music ? formatMusicInfo(music.key, music.bpm) : "";
   return (
     <div
       style={{
+        position: "relative",
         width: 1920,
         height: 1080,
         background: black ? "#000" : style.background,
@@ -19,10 +31,13 @@ export function AudienceSlide({ text, style, black }: { text: string | null; sty
         padding: "0 115px",
       }}
     >
-      {!black && text ? (
+      {!black && content && text ? (
         <div style={{ fontSize: size, lineHeight: 1.25, whiteSpace: "pre-line", textAlign: style.align, fontWeight: 600, textShadow: "0 2px 8px rgba(0,0,0,.5)" }}>
-          {text}
+          {chords ? <ChordLyrics text={chords} align={style.align} /> : text}
         </div>
+      ) : null}
+      {!black && info ? (
+        <div data-testid="music-info" style={{ position: "absolute", right: 40, bottom: 28, fontSize: 30, opacity: 0.7, fontWeight: 500 }}>{info}</div>
       ) : null}
     </div>
   );

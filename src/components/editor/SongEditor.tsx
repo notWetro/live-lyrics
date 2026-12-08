@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, Plus, Save, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Printer, Save, Trash2, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,10 @@ import { uid } from "@/domain/id";
 import { resolveAudienceStyle } from "@/domain/settings";
 import { SECTION_TYPES, type Section, type SectionType, type Slide, type SongContent } from "@/domain/types";
 import { cn } from "@/lib/utils";
+import { PrintDialog } from "@/components/print/PrintDialog";
+import { hasChords, stripChords } from "@/domain/music/chordpro";
+import { KEY_OPTIONS } from "@/domain/music/transpose";
+import { ArrangementsEditor } from "./ArrangementsEditor";
 import { useLibrary } from "@/state/library";
 
 export const EMPTY_SONG: SongContent = {
@@ -42,6 +46,8 @@ export function SongEditor({ songId, initial, revLabel, onSaved }: { songId: str
   const [tagsText, setTagsText] = useState(initial.tags.join(", "));
   const [sel, setSel] = useState<{ s: number; i: number }>({ s: 0, i: 0 });
   const [dirty, setDirty] = useState(false);
+  const [previewChords, setPreviewChords] = useState(true);
+  const [printOpen, setPrintOpen] = useState(false);
 
   const update = (fn: (d: SongContent) => SongContent) => {
     setDraft((d) => fn(d));
@@ -82,6 +88,9 @@ export function SongEditor({ songId, initial, revLabel, onSaved }: { songId: str
             <Trash2 className="h-3.5 w-3.5" /> Delete song
           </Button>
         )}
+        <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => setPrintOpen(true)}>
+          <Printer className="h-3.5 w-3.5" /> Print
+        </Button>
         <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => void navigate({ to: "/library" })}>
           <X className="h-3.5 w-3.5" /> Close
         </Button>
@@ -94,14 +103,43 @@ export function SongEditor({ songId, initial, revLabel, onSaved }: { songId: str
           <Field label="Title" id="f-title" value={draft.title} onChange={(v) => update((d) => ({ ...d, title: v }))} />
           <Field label="Artist / Author" id="f-artist" value={draft.artist} onChange={(v) => update((d) => ({ ...d, artist: v }))} />
           <div className="grid grid-cols-2 gap-2">
-            <Field label="Default key" id="f-key" value={draft.key} onChange={(v) => update((d) => ({ ...d, key: v }))} />
-            <Field label="Language" id="f-lang" value={draft.language} onChange={(v) => update((d) => ({ ...d, language: v }))} />
+            <div className="space-y-1">
+              <Label htmlFor="f-key" className="text-xs text-muted-foreground">Original key</Label>
+              <Select value={draft.key || "__none"} onValueChange={(v) => update((d) => ({ ...d, key: v === "__none" ? "" : v }))}>
+                <SelectTrigger id="f-key" className="h-8 font-mono"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none">—</SelectItem>
+                  {draft.key && !KEY_OPTIONS.includes(draft.key) && <SelectItem value={draft.key}>{draft.key}</SelectItem>}
+                  {KEY_OPTIONS.map((k) => <SelectItem key={k} value={k}>{k}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="f-bpm" className="text-xs text-muted-foreground">BPM</Label>
+              <Input
+                id="f-bpm"
+                type="number"
+                min={20}
+                max={300}
+                value={draft.bpm ?? ""}
+                onChange={(e) =>
+                  update((d) => {
+                    const { bpm: _b, ...rest } = d;
+                    const n = Number(e.target.value);
+                    return n > 0 ? { ...rest, bpm: Math.round(n) } : rest;
+                  })
+                }
+                className="h-8"
+              />
+            </div>
           </div>
+          <Field label="Language" id="f-lang" value={draft.language} onChange={(v) => update((d) => ({ ...d, language: v }))} />
           <Field label="Tags (comma separated)" id="f-tags" value={tagsText} onChange={(v) => { setTagsText(v); setDirty(true); }} />
           <div className="space-y-1">
             <Label htmlFor="f-notes" className="text-xs text-muted-foreground">Notes (stage only)</Label>
             <Textarea id="f-notes" rows={4} value={draft.notes} onChange={(e) => update((d) => ({ ...d, notes: e.target.value }))} className="text-xs" />
           </div>
+          <ArrangementsEditor content={draft} onChange={(arrangements) => update((d) => ({ ...d, arrangements }))} />
         </div>
 
         <div className="min-h-0 overflow-y-auto bg-well p-3">
@@ -118,7 +156,13 @@ export function SongEditor({ songId, initial, revLabel, onSaved }: { songId: str
                 <div className="ml-auto flex">
                   <IconBtn label="Move section up" onClick={() => update((d) => ({ ...d, sections: move(d.sections, si, si - 1) }))}><ArrowUp /></IconBtn>
                   <IconBtn label="Move section down" onClick={() => update((d) => ({ ...d, sections: move(d.sections, si, si + 1) }))}><ArrowDown /></IconBtn>
-                  <IconBtn label="Remove section" onClick={() => update((d) => ({ ...d, sections: d.sections.filter((_, i) => i !== si) }))}><Trash2 /></IconBtn>
+                  <IconBtn label="Remove section" onClick={() =>
+                    update((d) => ({
+                      ...d,
+                      sections: d.sections.filter((_, i) => i !== si),
+                      ...(d.arrangements ? { arrangements: d.arrangements.map((a) => ({ ...a, sectionIds: a.sectionIds.filter((id) => id !== section.id) })) } : {}),
+                    }))
+                  }><Trash2 /></IconBtn>
                 </div>
               </div>
               {section.slides.map((slide, li) => (
@@ -127,9 +171,11 @@ export function SongEditor({ songId, initial, revLabel, onSaved }: { songId: str
                   className={cn("grid grid-cols-[minmax(0,1fr)_200px_auto] gap-2 border-b border-border/60 p-2", sel.s === si && sel.i === li && "bg-accent/40")}
                   onFocusCapture={() => setSel({ s: si, i: li })}
                 >
-                  <Textarea aria-label="Slide text" rows={Math.max(2, slide.text.split("\n").length)} value={slide.text} onChange={(e) => updateSlide(si, li, { text: e.target.value })} className="resize-none text-sm" />
+                  <Textarea aria-label="Slide text" placeholder="[G]Amazing [C]grace, how [G]sweet the sound" rows={Math.max(2, slide.text.split("\n").length)} value={slide.text} onChange={(e) => updateSlide(si, li, { text: e.target.value })} className="resize-none font-mono text-sm" />
                   <div className="space-y-1">
-                    <Input aria-label="Chords" placeholder="Chords" value={slide.chords ?? ""} onChange={(e) => updateSlide(si, li, { chords: e.target.value })} className="h-7 font-mono text-xs" />
+                    {slide.chords !== undefined && (
+                      <Input aria-label="Chord line (old format)" title="Old separate chord line. New chords go inline in the text, e.g. [G]Amazing" placeholder="Chord line (old format)" value={slide.chords} onChange={(e) => updateSlide(si, li, { chords: e.target.value })} className="h-7 font-mono text-xs" />
+                    )}
                     <Input aria-label="Stage note" placeholder="Stage note" value={slide.stageNotes ?? ""} onChange={(e) => updateSlide(si, li, { stageNotes: e.target.value })} className="h-7 text-xs" />
                   </div>
                   <div className="flex flex-col">
@@ -152,11 +198,20 @@ export function SongEditor({ songId, initial, revLabel, onSaved }: { songId: str
         <div className="space-y-2 overflow-y-auto border-l border-border bg-panel p-3">
           <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Preview — {draft.sections[sel.s]?.label ?? ""}</div>
           <ScaledCanvas className="aspect-video w-full border border-border">
-            <AudienceSlide text={selected?.text ?? ""} style={resolveAudienceStyle(settings)} />
+            <AudienceSlide
+              slide={selected ? { text: stripChords(selected.text), ...(hasChords(selected.text) ? { chordText: selected.text } : {}) } : null}
+              style={{ ...resolveAudienceStyle(settings), showChords: previewChords }}
+            />
           </ScaledCanvas>
-          <p className="text-[11px] text-muted-foreground">Uses the audience output settings. Click a slide to preview it.</p>
+          <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <input type="checkbox" checked={previewChords} onChange={(e) => setPreviewChords(e.target.checked)} /> Show chords in preview
+          </label>
+          <p className="text-[11px] text-muted-foreground">
+            Uses the audience output settings. Write chords in ChordPro form right before the syllable: <code className="font-mono">[G]Amazing [C]grace</code>. Whether chords appear on the audience or stage display is set per display in Settings.
+          </p>
         </div>
       </div>
+      <PrintDialog content={draft} open={printOpen} onOpenChange={setPrintOpen} />
     </div>
   );
 }

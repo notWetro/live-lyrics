@@ -15,6 +15,9 @@ export interface OutputFrame {
   next: PresentSlide | null;
   title: string;
   info: string;
+  /** Key and BPM in effect for the live entry ("" for text slides). */
+  key: string;
+  bpm: number | null;
   slideNumber: number;
   slideCount: number;
   audience: AudienceStyle;
@@ -25,4 +28,13 @@ export interface OutputFrame {
 export function visibleSlide(frame: Pick<OutputFrame, "enabled" | "black" | "slide">): PresentSlide | null {
   if (!frame.enabled || frame.black) return null;
   return frame.slide;
+}
+
+/** What the audience canvas renders. Chords only when that output has them switched on. */
+export function audienceContent(
+  slide: Pick<PresentSlide, "text" | "chordText"> | null,
+  style: Pick<AudienceStyle, "showChords">,
+): { text: string; chordText: string | null } | null {
+  if (!slide) return null;
+  return { text: slide.text, chordText: style.showChords && slide.chordText ? slide.chordText : null };
 }

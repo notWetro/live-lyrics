@@ -17,6 +17,10 @@ export interface Settings {
     textColor: string;
     autoScale: boolean;
     resolution: string;
+    /** Chords above the lyrics. Off by default: the congregation sees lyrics only. */
+    showChords: boolean;
+    /** "Key: G | BPM: 120" in a bottom corner. */
+    showMusicInfo: boolean;
   };
   stage: {
     layout: "split" | "stacked";
@@ -26,6 +30,7 @@ export interface Settings {
     showChords: boolean;
     showInfo: boolean;
     showNotes: boolean;
+    showMusicInfo: boolean;
     background: string;
     textColor: string;
     accentColor: string;
@@ -64,6 +69,8 @@ export const DEFAULT_SETTINGS: Settings = {
     textColor: "",
     autoScale: true,
     resolution: "1920x1080",
+    showChords: false,
+    showMusicInfo: false,
   },
   stage: {
     layout: "split",
@@ -73,6 +80,7 @@ export const DEFAULT_SETTINGS: Settings = {
     showChords: true,
     showInfo: true,
     showNotes: true,
+    showMusicInfo: true,
     background: "#0b0b0c",
     textColor: "#f5f5f5",
     accentColor: "#f5b942",
@@ -89,6 +97,8 @@ export function resolveAudienceStyle(s: Settings) {
     background: s.audience.background || s.general.background,
     textColor: s.audience.textColor || s.general.textColor,
     autoScale: s.audience.autoScale,
+    showChords: s.audience.showChords,
+    showMusicInfo: s.audience.showMusicInfo,
   };
 }
 export type AudienceStyle = ReturnType<typeof resolveAudienceStyle>;

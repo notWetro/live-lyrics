@@ -51,7 +51,7 @@ function OutputPage() {
         ) : kind === "stage" ? (
           <StageView frame={frame} />
         ) : (
-          <AudienceSlide text={visibleSlide(frame)?.text ?? null} style={frame.audience} black={!frame.enabled || frame.black} />
+          <AudienceSlide slide={visibleSlide(frame)} style={frame.audience} black={!frame.enabled || frame.black} music={frame} />
         )}
       </ScaledCanvas>
     </div>

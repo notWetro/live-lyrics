@@ -188,3 +188,26 @@
     font-size: 12px;
   }
 }
+
+/* Song sheet printing: only the print sheet is printed, on A4 with 12 mm margins. */
+.print-root {
+  display: none;
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  body > *:not(.print-root) {
+    display: none !important;
+  }
+  .print-root {
+    display: block;
+  }
+}

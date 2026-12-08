@@ -40,3 +40,5 @@ use the editor.
 - Every route uses `ssr: false`. Why: client-only app that can be bundled as static files.
 - Schedule song entries pin a `revisionId`; saving a song always creates a new revision. Why: schedules must never change silently.
 - Output colors/fonts come from user settings (inline styles on a 1920x1080 canvas), not theme tokens. Why: previews must match the real output.
+- Musical logic (ChordPro, transposition, arrangements, print layout) lives in `src/domain/music/` and `src/domain/print.ts`, documented in `docs/MUSIC.md`. Why: complex rules stay pure and tested.
+- Chords are stored inline as ChordPro in slide text; transposition is always computed from the original key, and the chosen version/key/BPM live on the schedule entry. Why: the library song never changes and repeated transposing can't drift.

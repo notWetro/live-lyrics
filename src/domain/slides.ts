@@ -1,17 +1,27 @@
-import type { PresentSlide, ScheduleEntry, SongRevision } from "./types";
+import { resolveEntryMusic, type EntryMusic } from "./music/arrangements";
+import { hasChords, stripChords, transposeChordPro } from "./music/chordpro";
+import { transposeChordLine } from "./music/transpose";
+import type { PresentSlide, ScheduleEntry, SongContent, SongEntry, SongRevision } from "./types";
 
-export function revisionSlides(rev: SongRevision): PresentSlide[] {
+type EntrySettings = Partial<Pick<SongEntry, "arrangementId" | "key" | "bpm">>;
+
+/** Slides of a song for an arrangement and key. Chords are transposed from the stored originals. */
+export function contentSlides(content: SongContent, settings: EntrySettings = {}, music: EntryMusic = resolveEntryMusic(content, settings)): PresentSlide[] {
   const out: PresentSlide[] = [];
-  for (const section of rev.content.sections) {
+  const seen = new Map<string, number>();
+  for (const section of music.sections) {
+    const occurrence = seen.get(section.id) ?? 0;
+    seen.set(section.id, occurrence + 1);
     for (const s of section.slides) {
       const slide: PresentSlide = {
-        key: s.id,
+        key: `${section.id}:${occurrence}:${s.id}`,
         index: out.length,
         sectionType: section.type,
         sectionLabel: section.label,
-        text: s.text,
+        text: stripChords(s.text),
       };
-      if (s.chords) slide.chords = s.chords;
+      if (hasChords(s.text)) slide.chordText = transposeChordPro(s.text, music.semitones, music.flats);
+      if (s.chords) slide.chords = transposeChordLine(s.chords, music.semitones, music.flats);
       if (s.stageNotes) slide.stageNotes = s.stageNotes;
       out.push(slide);
     }
@@ -19,10 +29,11 @@ export function revisionSlides(rev: SongRevision): PresentSlide[] {
   return out;
 }
 
-export function entrySlides(
-  entry: ScheduleEntry,
-  revisions: Record<string, SongRevision>,
-): PresentSlide[] {
+export function revisionSlides(rev: SongRevision, settings: EntrySettings = {}): PresentSlide[] {
+  return contentSlides(rev.content, settings);
+}
+
+export function entrySlides(entry: ScheduleEntry, revisions: Record<string, SongRevision>): PresentSlide[] {
   if (entry.type === "text") {
     return entry.slides.map((s, i) => ({
       key: s.id,
@@ -33,7 +44,14 @@ export function entrySlides(
     }));
   }
   const rev = revisions[entry.revisionId];
-  return rev ? revisionSlides(rev) : [];
+  return rev ? revisionSlides(rev, entry) : [];
+}
+
+/** Key, BPM and arrangement in effect for a song entry. */
+export function entryMusic(entry: ScheduleEntry | undefined, revisions: Record<string, SongRevision>): EntryMusic | null {
+  if (!entry || entry.type !== "song") return null;
+  const rev = revisions[entry.revisionId];
+  return rev ? resolveEntryMusic(rev.content, entry) : null;
 }
 
 export function entryTitle(entry: ScheduleEntry, revisions: Record<string, SongRevision>): string {

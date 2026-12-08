@@ -2,13 +2,14 @@
  * Tauri 2 implementations of the native services (Windows, macOS, Linux).
  * Rust side: src-tauri/ (plugins sql, dialog, fs). Permissions: src-tauri/capabilities/default.json.
  */
+import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { availableMonitors, getCurrentWindow, type Monitor } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import Database from "@tauri-apps/plugin-sql";
-import type { BusMessage, DisplayInfo, DisplayService, FileService, OutputBus, StorageService, WindowService } from "./types";
+import type { BusMessage, DisplayInfo, DisplayService, FileService, OutputBus, PrintService, StorageService, WindowService } from "./types";
 
 let dbPromise: Promise<Database> | null = null;
 function db() {
@@ -96,6 +97,13 @@ export const tauriWindows: WindowService = {
   },
   async quit() {
     await getCurrentWindow().close();
+  },
+};
+
+/** Native print dialog of the webview (src-tauri/src/lib.rs `print_page`); offers PDF export too. */
+export const tauriPrint: PrintService = {
+  async print() {
+    await invoke("print_page");
   },
 };
 

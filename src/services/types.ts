@@ -49,6 +49,11 @@ export interface FileService {
   saveTextFile(suggestedName: string, text: string): Promise<void>;
 }
 
+/** Printing of the current page's print sheet (also "Save as PDF" in the system dialog). */
+export interface PrintService {
+  print(): Promise<void>;
+}
+
 export type BusMessage = { type: "frame"; frame: OutputFrame } | { type: "hello"; kind: OutputKind };
 
 /** Carries frames from the control window to output windows. */

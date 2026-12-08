@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { stepPosition } from "@/domain/live";
 import type { OutputFrame } from "@/domain/output";
 import { resolveAudienceStyle } from "@/domain/settings";
-import { entrySlides, entryTitle } from "@/domain/slides";
+import { entryMusic, entrySlides, entryTitle } from "@/domain/slides";
 import type { OutputKind, PresentSlide, Schedule, SongRevision } from "@/domain/types";
 import type { Settings } from "@/domain/settings";
 import { useActiveSchedule, useLibrary } from "./library";
@@ -67,14 +67,15 @@ export function buildFrames(
     next = nextEntry ? (entrySlides(nextEntry, revisions)[0] ?? null) : null;
   }
   const rev = entry?.type === "song" ? revisions[entry.revisionId] : undefined;
-  const info = rev
-    ? [rev.content.artist, rev.content.key && `Key ${rev.content.key}`, rev.content.notes].filter(Boolean).join(" · ")
-    : "";
+  const music = entryMusic(entry, revisions);
+  const info = rev ? [rev.content.artist, music?.arrangement?.name, rev.content.notes].filter(Boolean).join(" · ") : "";
   const base = {
     slide,
     next: live.cleared ? null : next,
     title: entry ? entryTitle(entry, revisions) : "",
     info,
+    key: music?.key ?? "",
+    bpm: music?.bpm ?? null,
     slideNumber: slide ? live.liveSlideIndex + 1 : 0,
     slideCount: slides.length,
     audience: resolveAudienceStyle(settings),

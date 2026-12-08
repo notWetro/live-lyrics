@@ -30,9 +30,16 @@ export function LivePanel() {
             </span>
           </div>
           <ScaledCanvas className="aspect-video w-full border border-border">
-            <AudienceSlide text={visibleSlide(a)?.text ?? null} style={a.audience} black={!a.enabled || a.black} />
+            <AudienceSlide slide={visibleSlide(a)} style={a.audience} black={!a.enabled || a.black} music={a} />
           </ScaledCanvas>
-          <div className="truncate text-xs text-muted-foreground">{a.title || "Nothing on air"}</div>
+          <div className="flex items-baseline gap-2">
+            <div className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{a.title || "Nothing on air"}</div>
+            {(a.key || a.bpm) && (
+              <div className="shrink-0 font-mono text-sm font-semibold text-primary" data-testid="live-music-info">
+                {a.key || "–"} · {a.bpm ?? "–"} BPM
+              </div>
+            )}
+          </div>
           {a.next && <div className="truncate text-[11px] text-muted-foreground">Next: {firstLine(a.next.text)}</div>}
         </div>
 

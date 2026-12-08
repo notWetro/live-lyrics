@@ -3,7 +3,7 @@ import type { OutputKind } from "@/domain/types";
 import type {
   BusMessage,
   DisplayService,
-  FileService,
+  FileService, PrintService,
   OutputBus,
   StorageService,
   WindowService,
@@ -71,6 +71,12 @@ export const webWindows: WindowService = {
   },
   async quit() {
     window.close();
+  },
+};
+
+export const webPrint: PrintService = {
+  async print() {
+    window.print();
   },
 };
 

@@ -57,6 +57,8 @@ export function SettingsView() {
             <Row label="Background color"><Color value={a.background || g.background} onChange={(v) => set("audience", { background: v })} /></Row>
             <Row label="Text color"><Color value={a.textColor || g.textColor} onChange={(v) => set("audience", { textColor: v })} /></Row>
             <Row label="Automatic font scaling"><Switch checked={a.autoScale} onCheckedChange={(v) => set("audience", { autoScale: v })} aria-label="Automatic font scaling" /></Row>
+            <Row label="Show chords"><Switch checked={a.showChords} onCheckedChange={(v) => set("audience", { showChords: v })} aria-label="Show chords on audience display" /></Row>
+            <Row label="Show key & BPM"><Switch checked={a.showMusicInfo} onCheckedChange={(v) => set("audience", { showMusicInfo: v })} aria-label="Show key and BPM on audience display" /></Row>
             <Row label="Display resolution">
               <Choice value={a.resolution} onChange={(v) => set("audience", { resolution: v })} options={["1920x1080", "1280x720", "3840x2160"].map((r) => ({ value: r, label: r }))} />
             </Row>
@@ -73,6 +75,7 @@ export function SettingsView() {
               ["showChords", "Chords"],
               ["showInfo", "Song title & information"],
               ["showNotes", "Musician notes"],
+              ["showMusicInfo", "Key & BPM"],
             ] as const).map(([k, label]) => (
               <Row key={k} label={label}><Switch checked={st[k]} onCheckedChange={(v) => set("stage", { [k]: v })} aria-label={label} /></Row>
             ))}
@@ -87,7 +90,7 @@ export function SettingsView() {
         <div className="space-y-3 border-l border-border bg-panel p-3">
           <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Audience preview</div>
           <ScaledCanvas className="aspect-video w-full border border-border">
-            <AudienceSlide text={frames.audience.slide?.text ?? sampleText} style={resolveAudienceStyle(settings)} />
+            <AudienceSlide slide={frames.audience.slide ?? { text: sampleText }} style={resolveAudienceStyle(settings)} music={frames.audience.key ? frames.audience : { key: "G", bpm: 76 }} />
           </ScaledCanvas>
           <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Stage preview</div>
           <ScaledCanvas className="aspect-video w-full border border-border">

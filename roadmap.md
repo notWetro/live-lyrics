@@ -2,5 +2,6 @@
 - [x] Workspace (schedule, slides, live), library, editor, import, settings, audience/stage outputs, local storage
 - [x] Classic desktop UI: menu bar, toolbar, status bar, keyboard shortcuts
 - [x] Tauri 2 project + native services (SQLite, monitors, output windows, file dialogs) + CI installers
+- [x] Chords (ChordPro), key/BPM, transposition, song versions, per-display chord settings, printing
 - [ ] First real Windows/macOS build via GitHub Actions — needs the project connected to GitHub
 - [ ] More content types (media, scripture), more import formats

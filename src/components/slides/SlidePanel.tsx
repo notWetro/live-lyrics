@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { useActiveSchedule, useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
 import { useEntrySlides } from "@/state/presentation";
+import { EntryMusicBar } from "@/components/schedule/EntryMusicBar";
 
 export function SlidePanel() {
   const schedule = useActiveSchedule();
@@ -50,6 +51,7 @@ export function SlidePanel() {
           </Button>
         )}
       </PanelHeader>
+      {entry.type === "song" && <EntryMusicBar entry={entry} />}
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
           {slides.map((slide, i) => {
@@ -70,7 +72,7 @@ export function SlidePanel() {
                 )}
               >
                 <ScaledCanvas className="aspect-video w-full">
-                  <AudienceSlide text={slide.text} style={style} />
+                  <AudienceSlide slide={slide} style={style} />
                 </ScaledCanvas>
                 <div className={cn("flex h-6 items-center gap-1.5 px-1.5 text-[11px]", live ? "bg-live text-live-foreground" : "text-muted-foreground")}>
                   <span className="tabular-nums">{i + 1}</span>

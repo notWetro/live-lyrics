@@ -1,5 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { FileInput, Plus, Search } from "lucide-react";
+import { FileInput, Plus, Printer, Search } from "lucide-react";
+import { PrintDialog } from "@/components/print/PrintDialog";
+import type { SongContent } from "@/domain/types";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +16,7 @@ export function LibraryView() {
   const navigate = useNavigate();
   const [q, setQ] = useState("");
   const [tag, setTag] = useState<string | null>(null);
+  const [printing, setPrinting] = useState<SongContent | null>(null);
 
   const rows = useMemo(
     () =>
@@ -62,10 +65,13 @@ export function LibraryView() {
               <th className="px-3 py-1.5 font-medium">Title</th>
               <th className="px-3 py-1.5 font-medium">Artist / Author</th>
               <th className="px-3 py-1.5 font-medium">Key</th>
+              <th className="px-3 py-1.5 font-medium">BPM</th>
+              <th className="px-3 py-1.5 font-medium">Versions</th>
               <th className="px-3 py-1.5 font-medium">Language</th>
               <th className="px-3 py-1.5 font-medium">Tags</th>
               <th className="px-3 py-1.5 font-medium">Slides</th>
               <th className="px-3 py-1.5 font-medium">Rev</th>
+              <th className="w-10 px-3 py-1.5 font-medium"><span className="sr-only">Print</span></th>
             </tr>
           </thead>
           <tbody>
@@ -79,16 +85,24 @@ export function LibraryView() {
                   <Link to="/library/$songId" params={{ songId: song.id }} className="hover:underline">{c.title}</Link>
                 </td>
                 <td className="px-3 py-1.5 text-muted-foreground">{c.artist}</td>
-                <td className="px-3 py-1.5">{c.key}</td>
+                <td className="px-3 py-1.5 font-mono">{c.key}</td>
+                <td className="px-3 py-1.5 tabular-nums">{c.bpm ?? ""}</td>
+                <td className="px-3 py-1.5 text-[11px] text-muted-foreground">{(c.arrangements ?? []).map((a) => a.name).join(", ")}</td>
                 <td className="px-3 py-1.5 text-muted-foreground">{c.language}</td>
                 <td className="px-3 py-1.5 text-[11px] text-muted-foreground">{c.tags.join(", ")}</td>
                 <td className="px-3 py-1.5 tabular-nums">{c.sections.reduce((n, s) => n + s.slides.length, 0)}</td>
                 <td className="px-3 py-1.5 tabular-nums text-muted-foreground">{song.latestRev}</td>
+                <td className="px-2 py-1">
+                  <Button size="icon" variant="ghost" className="h-6 w-6" aria-label={`Print ${c.title}`} title="Print preview" onClick={() => setPrinting(c)}>
+                    <Printer className="h-3.5 w-3.5" />
+                  </Button>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
         {filtered.length === 0 && <p className="p-4 text-sm text-muted-foreground">No songs match.</p>}
+        {printing && <PrintDialog content={printing} open onOpenChange={(o) => !o && setPrinting(null)} />}
       </div>
     </div>
   );

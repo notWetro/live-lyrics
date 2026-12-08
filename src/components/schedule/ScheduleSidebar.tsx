@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PanelHeader } from "@/components/app/AppShell";
-import { entrySlides, entryTitle } from "@/domain/slides";
+import { entryMusic, entrySlides, entryTitle } from "@/domain/slides";
 import { isOutdated } from "@/domain/songs";
 import type { ScheduleEntry } from "@/domain/types";
 import { cn } from "@/lib/utils";
@@ -77,6 +77,8 @@ function EntryRow({ entry, index, onEditText }: { entry: ScheduleEntry; index: n
   const outdated = entry.type === "song" && isOutdated(entry.revisionId, songs[entry.songId]);
   const rev = entry.type === "song" ? revisions[entry.revisionId] : undefined;
   const count = entrySlides(entry, revisions).length;
+  const music = entryMusic(entry, revisions);
+  const musicLabel = music ? [music.arrangement?.name, music.key, music.bpm ? `${music.bpm} BPM` : ""].filter(Boolean).join(" · ") : "";
 
   return (
     <li
@@ -99,7 +101,7 @@ function EntryRow({ entry, index, onEditText }: { entry: ScheduleEntry; index: n
       <div className="min-w-0 flex-1">
         <div className="truncate leading-tight">{entryTitle(entry, revisions)}</div>
         <div className="truncate text-[11px] leading-tight text-muted-foreground">
-          {entry.type === "song" ? `Song · rev ${rev?.rev ?? "?"}` : "Text"} · {count} slides
+          {entry.type === "song" ? (musicLabel ? `${musicLabel} · rev ${rev?.rev ?? "?"}` : `Song · rev ${rev?.rev ?? "?"}`) : "Text"} · {count} slides
         </div>
       </div>
       {outdated && (
