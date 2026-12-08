@@ -12,6 +12,7 @@ import {
   Send,
   Settings2,
   type LucideIcon,
+  PanelRight,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import {
@@ -65,6 +66,9 @@ export function useDesktopShortcuts() {
       } else if (m && e.shiftKey && k === "n") {
         e.preventDefault();
         useUi.getState().set({ schedulePrompt: { mode: "new", value: "" } });
+      } else if (m && !e.shiftKey && k === "l") {
+        e.preventDefault();
+        useUi.getState().toggleLivePanel();
       } else if (m && k === "o") {
         e.preventDefault();
         void importScheduleFile();
@@ -87,6 +91,7 @@ export function MenuBar() {
   const theme = useLibrary((s) => s.settings.general.theme);
   const outputs = useLive((s) => s.outputs);
   const ui = useUi.getState;
+  const livePanelOpen = useUi((s) => s.livePanelOpen);
   const live = useLive.getState;
   const M = mod();
 
@@ -146,6 +151,10 @@ export function MenuBar() {
         <MenubarContent className="menu-content">
           <MenubarItem onClick={() => void navigate({ to: "/" })}>Workspace</MenubarItem>
           <MenubarItem onClick={() => void navigate({ to: "/library" })}>Song library</MenubarItem>
+          <MenubarSeparator />
+          <MenubarCheckboxItem checked={livePanelOpen} onCheckedChange={() => ui().toggleLivePanel()}>
+            Live panel<MenubarShortcut>Ctrl+L</MenubarShortcut>
+          </MenubarCheckboxItem>
           <MenubarSeparator />
           <MenubarCheckboxItem checked={theme === "dark"} onCheckedChange={() => setTheme("dark")}>Dark theme</MenubarCheckboxItem>
           <MenubarCheckboxItem checked={theme === "light"} onCheckedChange={() => setTheme("light")}>Light theme</MenubarCheckboxItem>
@@ -240,6 +249,7 @@ const Sep = () => <div className="mx-1 h-8 w-px bg-border" />;
 
 export function Toolbar() {
   const outputs = useLive((s) => s.outputs);
+  const livePanelOpen = useUi((s) => s.livePanelOpen);
   const live = useLive.getState;
   return (
     <div className="flex h-12 shrink-0 items-center gap-0.5 border-b border-border bg-panel px-1">
@@ -257,6 +267,8 @@ export function Toolbar() {
       <Sep />
       <ToolButton icon={MonitorPlay} label="Audience" onClick={() => openOutput("audience")} />
       <ToolButton icon={MonitorSpeaker} label="Stage" onClick={() => openOutput("stage")} />
+      <div className="ml-auto" />
+      <ToolButton icon={PanelRight} label="Live panel" active={livePanelOpen} onClick={() => useUi.getState().toggleLivePanel()} />
     </div>
   );
 }

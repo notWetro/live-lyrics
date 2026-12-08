@@ -1,3 +1,4 @@
+import { useUi } from "@/state/ui";
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/app/AppShell";
 import { LivePanel } from "@/components/live/LivePanel";
@@ -30,11 +31,12 @@ function Workspace() {
 
 function WorkspaceBody() {
   useLiveHotkeys();
+  const liveOpen = useUi((s) => s.livePanelOpen);
   return (
-    <div className="grid h-full grid-cols-[290px_minmax(0,1fr)_320px]">
+    <div className={liveOpen ? "grid h-full grid-cols-[290px_minmax(0,1fr)_320px]" : "grid h-full grid-cols-[290px_minmax(0,1fr)]"}>
       <ScheduleSidebar />
       <SlidePanel />
-      <LivePanel />
+      {liveOpen ? <LivePanel /> : null}
     </div>
   );
 }

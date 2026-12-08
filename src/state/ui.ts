@@ -8,7 +8,10 @@ interface UiState {
   confirmDeleteSchedule: boolean;
   aboutOpen: boolean;
   shortcutsOpen: boolean;
-  set(patch: Partial<Omit<UiState, "set">>): void;
+  /** Right live-controls panel on the workspace; remembered between sessions. */
+  livePanelOpen: boolean;
+  toggleLivePanel(): void;
+  set(patch: Partial<Omit<UiState, "set" | "toggleLivePanel">>): void;
 }
 
 export const useUi = create<UiState>()((set) => ({
@@ -16,5 +19,12 @@ export const useUi = create<UiState>()((set) => ({
   confirmDeleteSchedule: false,
   aboutOpen: false,
   shortcutsOpen: false,
+  livePanelOpen: typeof localStorage === "undefined" || localStorage.getItem("ll.livePanelOpen") !== "0",
+  toggleLivePanel: () =>
+    set((s) => {
+      const open = !s.livePanelOpen;
+      try { localStorage.setItem("ll.livePanelOpen", open ? "1" : "0"); } catch { /* ignore */ }
+      return { livePanelOpen: open };
+    }),
   set: (patch) => set(patch),
 }));
