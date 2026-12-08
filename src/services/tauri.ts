@@ -5,6 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
 import { availableMonitors, getCurrentWindow, type Monitor } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
@@ -68,17 +69,18 @@ export const tauriWindows: WindowService = {
     // Default: a monitor other than the one the control window is on.
     const target = monitors.find((m) => monitorId(m) === displayId) ?? monitors.find((m) => m.position.x !== 0 || m.position.y !== 0) ?? monitors[0];
     const scale = target?.scaleFactor ?? 1;
-    const x = (target?.position.x ?? 0) / scale;
-    const y = (target?.position.y ?? 0) / scale;
-    const width = (target?.size.width ?? 1920) / scale;
-    const height = (target?.size.height ?? 1080) / scale;
+    const pos = target?.position ?? { x: 0, y: 0 };
+    const size = target?.size ?? { width: 1920, height: 1080 };
+    // macOS native fullscreen opens a separate Space (animation, hides the control window's Space);
+    // there a borderless window covering the monitor is used instead.
+    const mac = navigator.userAgent.includes("Mac");
     const win = new WebviewWindow(outputLabel(kind), {
       url: `/output/${kind}`,
       title: kind === "audience" ? "Live Lyrics – Audience" : "Live Lyrics – Stage",
-      x,
-      y,
-      width: fullscreen ? width : Math.min(960, width),
-      height: fullscreen ? height : Math.min(540, height),
+      x: pos.x / scale,
+      y: pos.y / scale,
+      width: fullscreen ? size.width / scale : 960,
+      height: fullscreen ? size.height / scale : 540,
       decorations: !fullscreen,
       focus: false,
     });
@@ -86,7 +88,13 @@ export const tauriWindows: WindowService = {
       void win.once("tauri://created", () => resolve());
       void win.once("tauri://error", (e) => reject(new Error(String(e.payload))));
     });
-    if (fullscreen) await win.setFullscreen(true);
+    // Physical units: logical coordinates are wrong across monitors with different scaling (Windows).
+    await win.setPosition(new PhysicalPosition(pos.x, pos.y));
+    if (fullscreen) {
+      await win.setSize(new PhysicalSize(size.width, size.height));
+      if (mac) await win.setAlwaysOnTop(true);
+      else await win.setFullscreen(true);
+    }
   },
   async closeOutput(kind) {
     await (await WebviewWindow.getByLabel(outputLabel(kind)))?.close();
