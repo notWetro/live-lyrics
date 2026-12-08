@@ -1,4 +1,5 @@
 export type TextAlign = "left" | "center" | "right";
+export type TextPosition = "top" | "middle" | "bottom";
 
 export interface Settings {
   general: {
@@ -13,6 +14,8 @@ export interface Settings {
     fontFamily: string;
     fontSize: number;
     align: TextAlign;
+    /** Vertical position of the text block on the audience screen. */
+    position: TextPosition;
     background: string;
     textColor: string;
     autoScale: boolean;
@@ -65,6 +68,7 @@ export const DEFAULT_SETTINGS: Settings = {
     fontFamily: "",
     fontSize: 84,
     align: "center",
+    position: "middle",
     background: "",
     textColor: "",
     autoScale: true,
@@ -94,6 +98,7 @@ export function resolveAudienceStyle(s: Settings) {
     fontFamily: s.audience.fontFamily || s.general.fontFamily,
     fontSize: s.audience.fontSize || s.general.fontSize,
     align: s.audience.align,
+    position: s.audience.position ?? "middle",
     background: s.audience.background || s.general.background,
     textColor: s.audience.textColor || s.general.textColor,
     autoScale: s.audience.autoScale,

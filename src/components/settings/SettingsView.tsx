@@ -54,6 +54,9 @@ export function SettingsView() {
             <Row label="Text alignment">
               <Choice value={a.align} onChange={(v) => set("audience", { align: v as "left" | "center" | "right" })} options={[{ value: "left", label: "Left" }, { value: "center", label: "Center" }, { value: "right", label: "Right" }]} />
             </Row>
+            <Row label="Text position">
+              <Choice value={a.position ?? "middle"} onChange={(v) => set("audience", { position: v as "top" | "middle" | "bottom" })} options={[{ value: "top", label: "Top" }, { value: "middle", label: "Middle" }, { value: "bottom", label: "Bottom" }]} />
+            </Row>
             <Row label="Background color"><Color value={a.background || g.background} onChange={(v) => set("audience", { background: v })} /></Row>
             <Row label="Text color"><Color value={a.textColor || g.textColor} onChange={(v) => set("audience", { textColor: v })} /></Row>
             <Row label="Automatic font scaling"><Switch checked={a.autoScale} onCheckedChange={(v) => set("audience", { autoScale: v })} aria-label="Automatic font scaling" /></Row>

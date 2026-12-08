@@ -16,6 +16,8 @@ export function AudienceSlide({ slide, next = null, style, black, music }: { sli
   const lineHeight = chords ? CHORD_LINE_HEIGHT : 1.25;
   const size = text ? (style.autoScale ? fitFontSize(text, style.fontSize, undefined, nextLine ? 780 : undefined, lineHeight) : style.fontSize) : style.fontSize;
   const justify = style.align === "left" ? "flex-start" : style.align === "right" ? "flex-end" : "center";
+  const vertical = style.position === "top" ? "flex-start" : style.position === "bottom" ? "flex-end" : "center";
+  const nextSize = nextLine ? Math.min(size * 0.8, fitFontSize(nextLine, size * 0.8, 1690, 140)) : 0;
   const info = style.showMusicInfo && music ? formatMusicInfo(music.key, music.bpm) : "";
   return (
     <div
@@ -27,9 +29,10 @@ export function AudienceSlide({ slide, next = null, style, black, music }: { sli
         color: style.textColor,
         fontFamily: `"${style.fontFamily}", system-ui, sans-serif`,
         display: "flex",
-        alignItems: "center",
-        justifyContent: justify,
-        padding: nextLine ? "0 115px 140px" : "0 115px",
+        flexDirection: "column",
+        alignItems: justify,
+        justifyContent: vertical,
+        padding: "90px 115px",
       }}
     >
       {!black && content && text ? (
@@ -38,7 +41,7 @@ export function AudienceSlide({ slide, next = null, style, black, music }: { sli
         </div>
       ) : null}
       {!black && nextLine ? (
-        <div data-testid="audience-next-line" style={{ position: "absolute", left: 115, right: 115, bottom: 100, fontSize: fitFontSize(nextLine, 38, 1690, 80), lineHeight: 1.25, textAlign: style.align, opacity: 0.65 }}>{nextLine}</div>
+        <div data-testid="audience-next-line" style={{ marginTop: nextSize * 0.35, fontSize: nextSize, lineHeight: 1.25, textAlign: style.align, fontWeight: 500, opacity: 0.6, textShadow: "0 2px 8px rgba(0,0,0,.5)" }}>{nextLine}</div>
       ) : null}
       {!black && info ? (
         <div data-testid="music-info" style={{ position: "absolute", right: 40, bottom: 28, fontSize: 30, opacity: 0.7, fontWeight: 500 }}>{info}</div>
