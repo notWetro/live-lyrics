@@ -1,37 +1,127 @@
 /**
- * Tauri 2 implementations — NOT IMPLEMENTED YET.
- * Each method documents the native command it needs. See docs/TAURI.md.
+ * Tauri 2 implementations of the native services (Windows, macOS, Linux).
+ * Rust side: src-tauri/ (plugins sql, dialog, fs). Permissions: src-tauri/capabilities/default.json.
  */
-import type { DisplayService, FileService, StorageService, WindowService } from "./types";
+import { emit, listen } from "@tauri-apps/api/event";
+import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { availableMonitors, getCurrentWindow, type Monitor } from "@tauri-apps/api/window";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
+import Database from "@tauri-apps/plugin-sql";
+import type { BusMessage, DisplayInfo, DisplayService, FileService, OutputBus, StorageService, WindowService } from "./types";
 
-const todo = (what: string): never => {
-  throw new Error(`Tauri implementation missing: ${what} (see docs/TAURI.md)`);
-};
+let dbPromise: Promise<Database> | null = null;
+function db() {
+  dbPromise ??= (async () => {
+    const d = await Database.load("sqlite:livelyrics.db");
+    await d.execute("CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+    return d;
+  })();
+  return dbPromise;
+}
 
 export const tauriStorage: StorageService = {
-  backend: "SQLite (Tauri)",
-  // TODO: tauri-plugin-sql -> SELECT value FROM kv WHERE key = ?
-  get: async () => todo("storage.get"),
-  set: async () => todo("storage.set"),
-  remove: async () => todo("storage.remove"),
+  backend: "SQLite (on this computer)",
+  async get(key) {
+    const rows = await (await db()).select<{ value: string }[]>("SELECT value FROM kv WHERE key = $1", [key]);
+    return rows[0]?.value ?? null;
+  },
+  async set(key, value) {
+    await (await db()).execute(
+      "INSERT INTO kv (key, value) VALUES ($1, $2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      [key, value],
+    );
+  },
+  async remove(key) {
+    await (await db()).execute("DELETE FROM kv WHERE key = $1", [key]);
+  },
 };
+
+const monitorId = (m: Monitor) => `${m.name ?? "display"}@${m.position.x},${m.position.y}`;
 
 export const tauriDisplays: DisplayService = {
   native: true,
-  // TODO: availableMonitors() from @tauri-apps/api/window
-  listDisplays: async () => todo("displays.listDisplays"),
+  async listDisplays(): Promise<DisplayInfo[]> {
+    const monitors = await availableMonitors();
+    return monitors.map((m, i) => ({
+      id: monitorId(m),
+      label: `${m.name ?? `Display ${i + 1}`} (${m.size.width}×${m.size.height})`,
+      width: m.size.width,
+      height: m.size.height,
+      primary: m.position.x === 0 && m.position.y === 0,
+    }));
+  },
 };
+
+const outputLabel = (kind: string) => `output-${kind}`;
 
 export const tauriWindows: WindowService = {
   native: true,
-  // TODO: new WebviewWindow(`output-${kind}`, { url: `/output/${kind}`, x, y of monitor, fullscreen, decorations: false })
-  openOutput: async () => todo("windows.openOutput"),
-  closeOutput: async () => todo("windows.closeOutput"),
+  async openOutput(kind, { displayId, fullscreen }) {
+    const existing = await WebviewWindow.getByLabel(outputLabel(kind));
+    if (existing) {
+      await existing.setFocus();
+      return;
+    }
+    const monitors = await availableMonitors();
+    // Default: a monitor other than the one the control window is on.
+    const target = monitors.find((m) => monitorId(m) === displayId) ?? monitors.find((m) => m.position.x !== 0 || m.position.y !== 0) ?? monitors[0];
+    const scale = target?.scaleFactor ?? 1;
+    const x = (target?.position.x ?? 0) / scale;
+    const y = (target?.position.y ?? 0) / scale;
+    const width = (target?.size.width ?? 1920) / scale;
+    const height = (target?.size.height ?? 1080) / scale;
+    const win = new WebviewWindow(outputLabel(kind), {
+      url: `/output/${kind}`,
+      title: kind === "audience" ? "Live Lyrics – Audience" : "Live Lyrics – Stage",
+      x,
+      y,
+      width: fullscreen ? width : Math.min(960, width),
+      height: fullscreen ? height : Math.min(540, height),
+      decorations: !fullscreen,
+      focus: false,
+    });
+    await new Promise<void>((resolve, reject) => {
+      void win.once("tauri://created", () => resolve());
+      void win.once("tauri://error", (e) => reject(new Error(String(e.payload))));
+    });
+    if (fullscreen) await win.setFullscreen(true);
+  },
+  async closeOutput(kind) {
+    await (await WebviewWindow.getByLabel(outputLabel(kind)))?.close();
+  },
+  async toggleFullscreen() {
+    const w = getCurrentWindow();
+    await w.setFullscreen(!(await w.isFullscreen()));
+  },
+  async quit() {
+    await getCurrentWindow().close();
+  },
 };
 
 export const tauriFiles: FileService = {
-  // TODO: @tauri-apps/plugin-dialog open() + @tauri-apps/plugin-fs readTextFile()
-  pickTextFile: async () => todo("files.pickTextFile"),
-  // TODO: plugin-dialog save() + plugin-fs writeTextFile()
-  saveTextFile: async () => todo("files.saveTextFile"),
+  async pickTextFile(accept) {
+    const path = await open({
+      multiple: false,
+      directory: false,
+      filters: [{ name: "Supported files", extensions: accept.map((a) => a.replace(/^\./, "")) }],
+    });
+    if (typeof path !== "string") return null;
+    return { name: path.split(/[\\/]/).pop() ?? path, text: await readTextFile(path) };
+  },
+  async saveTextFile(suggestedName, text) {
+    const path = await save({ defaultPath: suggestedName, filters: [{ name: "Live Lyrics", extensions: ["json"] }] });
+    if (path) await writeTextFile(path, text);
+  },
 };
+
+/** Tauri events reach every window; separate webviews may not share BroadcastChannel on macOS. */
+export function createTauriBus(): OutputBus {
+  return {
+    post: (m: BusMessage) => void emit("live-lyrics-bus", m),
+    subscribe(handler) {
+      const off = listen<BusMessage>("live-lyrics-bus", (e) => handler(e.payload));
+      return () => void off.then((u) => u());
+    },
+  };
+}

@@ -1,10 +1,9 @@
-import { tauriDisplays, tauriFiles, tauriStorage, tauriWindows } from "./tauri";
+import { createTauriBus, tauriDisplays, tauriFiles, tauriStorage, tauriWindows } from "./tauri";
 import type { OutputBus } from "./types";
 import { createBroadcastBus, webDisplays, webFiles, webStorage, webWindows } from "./web";
 
-/** True inside a Tauri webview. Until docs/TAURI.md is done, keep web services there too. */
-export const isTauri = (): boolean =>
-  typeof window !== "undefined" && "__TAURI_INTERNALS__" in window && import.meta.env["VITE_USE_TAURI_SERVICES"] === "1";
+/** True inside the Tauri desktop app (Windows, macOS, Linux). */
+export const isTauri = (): boolean => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 export const services = {
   get storage() {
@@ -22,9 +21,8 @@ export const services = {
 };
 
 let bus: OutputBus | null = null;
-/** Tauri can keep BroadcastChannel (same origin webviews) or switch to emit/listen events. */
 export function getOutputBus(): OutputBus {
-  bus ??= createBroadcastBus();
+  bus ??= isTauri() ? createTauriBus() : createBroadcastBus();
   return bus;
 }
 

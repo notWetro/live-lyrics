@@ -31,7 +31,10 @@ use the editor.
 
 # Live Lyrics — project rules
 - Offline-only desktop app (target: Tauri 2). No Lovable Cloud, Supabase, auth or network services; fonts are bundled via @fontsource. Why: must run with no internet.
-- All native/browser-platform access (storage, displays, windows, files, output bus) goes through `src/services/` interfaces; web impls in `web.ts`, Tauri stubs in `tauri.ts`, remaining work in `docs/TAURI.md`. Why: swap to Tauri without touching UI.
+- All native/browser-platform access (storage, displays, windows, files, output bus) goes through `src/services/` interfaces; web impls in `web.ts`, Tauri impls in `tauri.ts`, chosen by `isTauri()`. Why: one UI for browser preview and desktop.
+- Native shell lives in `src-tauri/` (Tauri 2; plugins sql, dialog, fs); new native APIs need a permission in `src-tauri/capabilities/default.json`. Installers are built by `.github/workflows/desktop.yml`. Why: Windows/macOS can't be built in the sandbox.
+- Desktop builds are a static SPA: vite.config.ts enables TanStack Start SPA mode when `TAURI_ENV_PLATFORM` is set (output `dist/client/index.html`). Why: Tauri loads files from disk, no server.
+- UI is classic desktop chrome (menu bar, toolbar, status bar in `src/components/app/DesktopChrome.tsx`); app-wide dialogs open via the `useUi` store. Why: menus on every page can trigger them.
 - `src/domain/` is pure TypeScript (no React/DOM) and holds the rules; tests in `src/test/domain.test.ts`. Why: testable, portable logic.
 - State lives in zustand stores in `src/state/` (library persisted via StorageService, live state in memory). Why: one source of truth for control and outputs.
 - Every route uses `ssr: false`. Why: client-only app that can be bundled as static files.

@@ -65,6 +65,13 @@ export const webWindows: WindowService = {
     windows[kind]?.close();
     delete windows[kind];
   },
+  async toggleFullscreen() {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  },
+  async quit() {
+    window.close();
+  },
 };
 
 export const webFiles: FileService = {

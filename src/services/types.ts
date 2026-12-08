@@ -33,6 +33,10 @@ export interface WindowService {
   readonly native: boolean;
   openOutput(kind: OutputKind, options: OpenOutputOptions): Promise<void>;
   closeOutput(kind: OutputKind): Promise<void>;
+  /** Toggle full screen for the control window. */
+  toggleFullscreen(): Promise<void>;
+  /** Quit the app (desktop only). */
+  quit(): Promise<void>;
 }
 
 export interface PickedFile {

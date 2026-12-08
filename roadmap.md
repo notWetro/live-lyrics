@@ -1,4 +1,6 @@
 # Roadmap
 - [x] Workspace (schedule, slides, live), library, editor, import, settings, audience/stage outputs, local storage
-- [ ] Tauri 2 shell + native services (SQLite, monitors, output windows, file dialogs) — see docs/TAURI.md; needs a local desktop build
+- [x] Classic desktop UI: menu bar, toolbar, status bar, keyboard shortcuts
+- [x] Tauri 2 project + native services (SQLite, monitors, output windows, file dialogs) + CI installers
+- [ ] First real Windows/macOS build via GitHub Actions — needs the project connected to GitHub
 - [ ] More content types (media, scripture), more import formats

@@ -9,10 +9,15 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
+// The Tauri CLI sets TAURI_ENV_PLATFORM when it runs the build; desktop builds are a static SPA
+// (dist/client/index.html) that the native window loads from disk.
+const desktop = Boolean(process.env["TAURI_ENV_PLATFORM"]);
+
 export default defineConfig({
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
     server: { entry: "server" },
+    ...(desktop ? { spa: { enabled: true, prerender: { outputPath: "/index.html" } } } : {}),
   },
 });
