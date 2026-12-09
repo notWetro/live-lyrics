@@ -28,26 +28,17 @@ import {
   MenubarSubTrigger,
   MenubarTrigger,
 } from "@/components/ui/menubar";
-import type { OutputKind } from "@/domain/types";
 import { OUTPUT_KINDS } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { isTauri, services } from "@/services";
 import { useActiveSchedule, useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
-import { sendSelectedLive, stepLive, useFrames } from "@/state/presentation";
+import { sendSelectedLive, setOutputEnabled, stepLive, toggleOutput, useFrames } from "@/state/presentation";
 import { exportActiveSchedule, importScheduleFile } from "@/state/scheduleFiles";
 import { useUi } from "@/state/ui";
 
 const isMac = () => typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 const mod = () => (isMac() ? "⌘" : "Ctrl+");
-
-function openOutput(kind: OutputKind) {
-  const d = useLibrary.getState().settings.displays;
-  void services.windows.openOutput(kind, {
-    displayId: kind === "audience" ? d.audienceDisplayId : d.stageDisplayId,
-    fullscreen: d.fullscreen,
-  });
-}
 
 function setTheme(theme: "dark" | "light") {
   useLibrary.getState().updateSettings((s) => ({ ...s, general: { ...s.general, theme } }));
@@ -189,15 +180,15 @@ export function MenuBar() {
             <MenubarSub key={k}>
               <MenubarSubTrigger>{k === "audience" ? "Audience output" : "Stage output"}</MenubarSubTrigger>
               <MenubarSubContent className="menu-content">
-                <MenubarItem onClick={() => openOutput(k)}>Open window</MenubarItem>
-                <MenubarItem onClick={() => void services.windows.closeOutput(k)}>Close window</MenubarItem>
+                <MenubarItem onClick={() => void setOutputEnabled(k, true)}>Turn on</MenubarItem>
+                <MenubarItem onClick={() => void setOutputEnabled(k, false)}>Turn off</MenubarItem>
                 <MenubarSeparator />
-                <MenubarCheckboxItem checked={outputs[k].enabled} onCheckedChange={(v) => live().setEnabled(k, v)}>Enabled</MenubarCheckboxItem>
+                <MenubarCheckboxItem checked={outputs[k].enabled} onCheckedChange={(v) => void setOutputEnabled(k, v)}>Output on</MenubarCheckboxItem>
               </MenubarSubContent>
             </MenubarSub>
           ))}
           <MenubarSeparator />
-          <MenubarItem onClick={() => void navigate({ to: "/settings" })}>Display settings…</MenubarItem>
+          <MenubarItem onClick={() => void navigate({ to: "/settings", search: { tab: "displays" } })}>Display settings…</MenubarItem>
         </MenubarContent>
       </MenubarMenu>
 
@@ -265,8 +256,8 @@ export function Toolbar() {
       <ToolButton icon={Eraser} label="Clear" onClick={() => live().clear()} />
       <ToolButton icon={Moon} label="Black" active={outputs.audience.black} onClick={() => live().toggleBlack("audience")} />
       <Sep />
-      <ToolButton icon={MonitorPlay} label="Audience" onClick={() => openOutput("audience")} />
-      <ToolButton icon={MonitorSpeaker} label="Stage" onClick={() => openOutput("stage")} />
+      <ToolButton icon={MonitorPlay} label="Audience" active={outputs.audience.enabled} onClick={() => void toggleOutput("audience")} />
+      <ToolButton icon={MonitorSpeaker} label="Stage" active={outputs.stage.enabled} onClick={() => void toggleOutput("stage")} />
       <div className="ml-auto" />
       <ToolButton icon={PanelRight} label="Live panel" active={livePanelOpen} onClick={() => useUi.getState().toggleLivePanel()} />
     </div>

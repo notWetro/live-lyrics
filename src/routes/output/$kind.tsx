@@ -35,7 +35,12 @@ function OutputPage() {
       if (m.type === "frame" && m.frame.kind === kind) setFrame(m.frame);
     });
     bus.post({ type: "hello", kind: kind as OutputKind });
-    return off;
+    const onUnload = () => bus.post({ type: "closed", kind: kind as OutputKind });
+    window.addEventListener("beforeunload", onUnload);
+    return () => {
+      window.removeEventListener("beforeunload", onUnload);
+      off();
+    };
   }, [kind]);
 
   const toggleFullscreen = () => {

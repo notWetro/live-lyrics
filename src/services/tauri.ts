@@ -47,7 +47,7 @@ export const tauriDisplays: DisplayService = {
     const monitors = await availableMonitors();
     return monitors.map((m, i) => ({
       id: monitorId(m),
-      label: `${m.name ?? `Display ${i + 1}`} (${m.size.width}×${m.size.height})`,
+      label: m.name ? `Monitor ${i + 1} (${m.name})` : `Monitor ${i + 1}`,
       width: m.size.width,
       height: m.size.height,
       primary: m.position.x === 0 && m.position.y === 0,
@@ -60,11 +60,6 @@ const outputLabel = (kind: string) => `output-${kind}`;
 export const tauriWindows: WindowService = {
   native: true,
   async openOutput(kind, { displayId, fullscreen }) {
-    const existing = await WebviewWindow.getByLabel(outputLabel(kind));
-    if (existing) {
-      await existing.setFocus();
-      return;
-    }
     const monitors = await availableMonitors();
     // Default: a monitor other than the one the control window is on.
     const target = monitors.find((m) => monitorId(m) === displayId) ?? monitors.find((m) => m.position.x !== 0 || m.position.y !== 0) ?? monitors[0];
@@ -74,6 +69,20 @@ export const tauriWindows: WindowService = {
     // macOS native fullscreen opens a separate Space (animation, hides the control window's Space);
     // there a borderless window covering the monitor is used instead.
     const mac = navigator.userAgent.includes("Mac");
+    const existing = await WebviewWindow.getByLabel(outputLabel(kind));
+    if (existing) {
+      if (!mac) await existing.setFullscreen(false);
+      await existing.setPosition(new PhysicalPosition(pos.x, pos.y));
+      if (fullscreen) {
+        await existing.setSize(new PhysicalSize(size.width, size.height));
+        if (mac) await existing.setAlwaysOnTop(true);
+        else await existing.setFullscreen(true);
+      } else {
+        if (mac) await existing.setAlwaysOnTop(false);
+        await existing.setSize(new PhysicalSize(Math.round(960 * scale), Math.round(540 * scale)));
+      }
+      return;
+    }
     const win = new WebviewWindow(outputLabel(kind), {
       url: `/output/${kind}`,
       title: kind === "audience" ? "Live Lyrics – Audience" : "Live Lyrics – Stage",

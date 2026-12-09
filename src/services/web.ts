@@ -59,7 +59,8 @@ export const webWindows: WindowService = {
       return;
     }
     const w = window.open(`/output/${kind}`, `live-lyrics-${kind}`, "popup,width=960,height=540");
-    if (w) windows[kind] = w;
+    if (!w) throw new Error("Output window was blocked by the browser. Allow popups to open it.");
+    windows[kind] = w;
   },
   async closeOutput(kind) {
     windows[kind]?.close();

@@ -1,5 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Info } from "lucide-react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Info, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -12,7 +13,7 @@ import { StageView } from "@/components/output/StageView";
 import { FONT_OPTIONS, resolveAudienceStyle, type Settings } from "@/domain/settings";
 import { services, type DisplayInfo } from "@/services";
 import { useLibrary } from "@/state/library";
-import { useFrames } from "@/state/presentation";
+import { syncOpenOutputDisplay, useFrames } from "@/state/presentation";
 
 type Section = keyof Settings;
 function useSet() {
@@ -20,19 +21,48 @@ function useSet() {
   return <K extends Section>(section: K, patch: Partial<Settings[K]>) => update((s) => ({ ...s, [section]: { ...s[section], ...patch } }));
 }
 
-export function SettingsView() {
+const TABS = ["general", "audience", "stage", "displays"] as const;
+
+function monitorOptions(list: DisplayInfo[], currentId: string) {
+  const opts = [
+    { value: "__none", label: "Automatic (secondary monitor)" },
+    ...list.map((x) => ({ value: x.id, label: `${x.label}${x.primary ? " · Primary" : ""} — ${x.width}×${x.height}` })),
+  ];
+  if (currentId && !list.some((x) => x.id === currentId)) {
+    opts.push({ value: currentId, label: `${currentId} (disconnected)` });
+  }
+  return opts;
+}
+
+export function SettingsView({ initialTab }: { initialTab?: string }) {
   const settings = useLibrary((s) => s.settings);
   const set = useSet();
   const frames = useFrames();
+  const [tab, setTab] = useState<string>(() => (initialTab && (TABS as readonly string[]).includes(initialTab) ? initialTab : "general"));
+  const [monitors, setMonitors] = useState<DisplayInfo[]>([]);
+  const refreshMonitors = useCallback(() => {
+    void services.displays.listDisplays().then(setMonitors).catch(() => setMonitors([]));
+  }, []);
+  useEffect(() => {
+    refreshMonitors();
+  }, [refreshMonitors]);
+  useEffect(() => {
+    if (initialTab && (TABS as readonly string[]).includes(initialTab)) setTab(initialTab);
+  }, [initialTab]);
+  const updateDisplays = (patch: Partial<Settings["displays"]>) => {
+    set("displays", patch);
+    if ("audienceDisplayId" in patch || "fullscreen" in patch) void syncOpenOutputDisplay("audience");
+    if ("stageDisplayId" in patch || "fullscreen" in patch) void syncOpenOutputDisplay("stage");
+  };
   const sampleText = "Amazing grace! How sweet the sound\nThat saved a wretch like me!";
   const { general: g, audience: a, stage: st, displays: d } = settings;
 
   return (
     <div className="flex h-full flex-col">
       <PanelHeader title="Settings" />
-      <Tabs defaultValue="general" className="grid min-h-0 flex-1 grid-cols-[200px_minmax(0,1fr)_480px] gap-0">
+      <Tabs value={tab} onValueChange={setTab} className="grid min-h-0 flex-1 grid-cols-[200px_minmax(0,1fr)_480px] gap-0">
         <TabsList className="flex h-full flex-col items-stretch justify-start rounded-none border-r border-border bg-panel p-1">
-          {["general", "audience", "stage", "displays"].map((t) => (
+          {TABS.map((t) => (
             <TabsTrigger key={t} value={t} className="justify-start rounded-sm capitalize">{t === "audience" ? "Audience display" : t === "stage" ? "Stage display" : t}</TabsTrigger>
           ))}
         </TabsList>
@@ -47,6 +77,9 @@ export function SettingsView() {
             <Row label="Default text color"><Color value={g.textColor} onChange={(v) => set("general", { textColor: v })} /></Row>
           </TabsContent>
           <TabsContent value="audience" className="mt-0 max-w-lg space-y-3">
+            <Row label="Output monitor">
+              <Choice value={d.audienceDisplayId || "__none"} onChange={(v) => updateDisplays({ audienceDisplayId: v === "__none" ? "" : v })} options={monitorOptions(monitors, d.audienceDisplayId)} />
+            </Row>
             <Row label="Font family">
               <Choice value={a.fontFamily || "__default"} onChange={(v) => set("audience", { fontFamily: v === "__default" ? "" : v })} options={[{ value: "__default", label: "Use default" }, ...FONT_OPTIONS]} />
             </Row>
@@ -68,6 +101,9 @@ export function SettingsView() {
             <Hint>Slides are laid out on a 16:9 canvas and scaled to the output; resolution is applied to native output windows in the desktop build.</Hint>
           </TabsContent>
           <TabsContent value="stage" className="mt-0 max-w-lg space-y-3">
+            <Row label="Output monitor">
+              <Choice value={d.stageDisplayId || "__none"} onChange={(v) => updateDisplays({ stageDisplayId: v === "__none" ? "" : v })} options={monitorOptions(monitors, d.stageDisplayId)} />
+            </Row>
             <Row label="Layout">
               <Choice value={st.layout} onChange={(v) => set("stage", { layout: v as "split" | "stacked" })} options={[{ value: "split", label: "Current | Next (side by side)" }, { value: "stacked", label: "Current over next" }]} />
             </Row>
@@ -87,17 +123,17 @@ export function SettingsView() {
             <Row label="Accent color"><Color value={st.accentColor} onChange={(v) => set("stage", { accentColor: v })} /></Row>
           </TabsContent>
           <TabsContent value="displays" className="mt-0 max-w-lg space-y-3">
-            <DisplaysTab displays={d} onChange={(p) => set("displays", p)} />
+            <DisplaysTab displays={d} list={monitors} onRefresh={refreshMonitors} onChange={updateDisplays} />
           </TabsContent>
         </div>
         <div className="space-y-3 border-l border-border bg-panel p-3">
           <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Audience preview</div>
           <ScaledCanvas className="aspect-video w-full border border-border">
-            <AudienceSlide slide={frames.audience.slide ?? { text: sampleText }} style={resolveAudienceStyle(settings)} music={frames.audience.key ? frames.audience : { key: "G", bpm: 76 }} />
+            <AudienceSlide slide={frames.audience.slide ?? { text: sampleText }} next={frames.audience.next} style={resolveAudienceStyle(settings)} music={frames.audience.key ? frames.audience : { key: "G", bpm: 76 }} />
           </ScaledCanvas>
           <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Stage preview</div>
           <ScaledCanvas className="aspect-video w-full border border-border">
-            <StageView frame={frames.stage} />
+            <StageView frame={{ ...frames.stage, enabled: true }} />
           </ScaledCanvas>
         </div>
       </Tabs>
@@ -105,13 +141,18 @@ export function SettingsView() {
   );
 }
 
-function DisplaysTab({ displays, onChange }: { displays: Settings["displays"]; onChange: (p: Partial<Settings["displays"]>) => void }) {
-  const [list, setList] = useState<DisplayInfo[]>([]);
+function DisplaysTab({
+  displays,
+  list,
+  onRefresh,
+  onChange,
+}: {
+  displays: Settings["displays"];
+  list: DisplayInfo[];
+  onRefresh: () => void;
+  onChange: (p: Partial<Settings["displays"]>) => void;
+}) {
   const native = services.displays.native;
-  useEffect(() => {
-    void services.displays.listDisplays().then(setList).catch(() => setList([]));
-  }, []);
-  const opts = [{ value: "__none", label: "Not assigned" }, ...list.map((x) => ({ value: x.id, label: `${x.label} — ${x.width}×${x.height}` }))];
   return (
     <>
       {!native && (
@@ -121,7 +162,12 @@ function DisplaysTab({ displays, onChange }: { displays: Settings["displays"]; o
         </Hint>
       )}
       <div className="border border-border">
-        <div className="bg-panel-header px-2 py-1 text-[11px] uppercase tracking-wide text-muted-foreground">Detected monitors</div>
+        <div className="flex items-center justify-between bg-panel-header px-2 py-1 text-[11px] uppercase tracking-wide text-muted-foreground">
+          <span>Detected monitors</span>
+          <Button type="button" size="sm" variant="ghost" className="h-5 gap-1 px-1.5 text-[11px]" onClick={onRefresh}>
+            <RefreshCw className="h-3 w-3" /> Refresh
+          </Button>
+        </div>
         {list.map((x) => (
           <div key={x.id} className="flex justify-between border-t border-border px-2 py-1.5 text-xs">
             <span>{x.label}{x.primary ? " (primary)" : ""}</span>
@@ -129,10 +175,10 @@ function DisplaysTab({ displays, onChange }: { displays: Settings["displays"]; o
           </div>
         ))}
       </div>
-      <Row label="Audience output"><Choice value={displays.audienceDisplayId || "__none"} onChange={(v) => onChange({ audienceDisplayId: v === "__none" ? "" : v })} options={opts} /></Row>
-      <Row label="Stage output"><Choice value={displays.stageDisplayId || "__none"} onChange={(v) => onChange({ stageDisplayId: v === "__none" ? "" : v })} options={opts} /></Row>
+      <Row label="Audience monitor"><Choice value={displays.audienceDisplayId || "__none"} onChange={(v) => onChange({ audienceDisplayId: v === "__none" ? "" : v })} options={monitorOptions(list, displays.audienceDisplayId)} /></Row>
+      <Row label="Stage monitor"><Choice value={displays.stageDisplayId || "__none"} onChange={(v) => onChange({ stageDisplayId: v === "__none" ? "" : v })} options={monitorOptions(list, displays.stageDisplayId)} /></Row>
       <Row label="Open outputs fullscreen"><Switch checked={displays.fullscreen} onCheckedChange={(v) => onChange({ fullscreen: v })} aria-label="Open outputs fullscreen" /></Row>
-      <Hint>Turn individual outputs on or off from the Live panel in the workspace.</Hint>
+      <Hint>Turn each output on or off from the Live panel or toolbar to open or close its window on the chosen monitor.</Hint>
     </>
   );
 }

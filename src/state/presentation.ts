@@ -1,12 +1,49 @@
 import { useMemo } from "react";
+import { toast } from "sonner";
 import { stepPosition } from "@/domain/live";
 import type { OutputFrame } from "@/domain/output";
 import { resolveAudienceStyle } from "@/domain/settings";
 import { entryMusic, entrySlides, entryTitle } from "@/domain/slides";
 import type { OutputKind, PresentSlide, Schedule, SongRevision } from "@/domain/types";
 import type { Settings } from "@/domain/settings";
+import { services } from "@/services";
 import { useActiveSchedule, useLibrary } from "./library";
 import { useLive } from "./live";
+
+function outputOptions(kind: OutputKind) {
+  const d = useLibrary.getState().settings.displays;
+  return { displayId: kind === "audience" ? d.audienceDisplayId : d.stageDisplayId, fullscreen: d.fullscreen };
+}
+
+/** Turn a display output on (open its window on the assigned monitor) or off (close it). */
+export async function setOutputEnabled(kind: OutputKind, enabled: boolean) {
+  if (enabled) {
+    try {
+      await services.windows.openOutput(kind, outputOptions(kind));
+      useLive.getState().setEnabled(kind, true);
+    } catch (err) {
+      useLive.getState().setEnabled(kind, false);
+      toast.error(err instanceof Error ? err.message : `Could not open ${kind} output.`);
+    }
+  } else {
+    await services.windows.closeOutput(kind);
+    useLive.getState().setEnabled(kind, false);
+  }
+}
+
+export async function toggleOutput(kind: OutputKind) {
+  await setOutputEnabled(kind, !useLive.getState().outputs[kind].enabled);
+}
+
+/** If an output is already open, move/resize it to match updated display settings. */
+export async function syncOpenOutputDisplay(kind: OutputKind) {
+  if (!useLive.getState().outputs[kind].enabled) return;
+  try {
+    await services.windows.openOutput(kind, outputOptions(kind));
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : `Could not update ${kind} output display.`);
+  }
+}
 
 export function useEntrySlides(entryId: string | null): PresentSlide[] {
   const schedule = useActiveSchedule();
@@ -66,12 +103,13 @@ export function buildFrames(
   const entry = schedule?.entries.find((e) => e.id === live.liveEntryId);
   const slides = entry ? entrySlides(entry, revisions) : [];
   const slide = live.cleared ? null : (slides[live.liveSlideIndex] ?? null);
-  let next = slides[live.liveSlideIndex + 1] ?? null;
-  if (!next && schedule && entry) {
+  const nextInEntry = slides[live.liveSlideIndex + 1] ?? null;
+  let stageNext = nextInEntry;
+  if (!stageNext && schedule && entry) {
     const idx = schedule.entries.findIndex((e) => e.id === entry.id);
     for (const nextEntry of schedule.entries.slice(idx + 1)) {
-      next = entrySlides(nextEntry, revisions)[0] ?? null;
-      if (next) break;
+      stageNext = entrySlides(nextEntry, revisions)[0] ?? null;
+      if (stageNext) break;
     }
   }
   const rev = entry?.type === "song" ? revisions[entry.revisionId] : undefined;
@@ -79,7 +117,6 @@ export function buildFrames(
   const info = rev ? [rev.content.artist, music?.arrangement?.name, rev.content.notes].filter(Boolean).join(" · ") : "";
   const base = {
     slide,
-    next: live.cleared ? null : next,
     title: entry ? entryTitle(entry, revisions) : "",
     info,
     key: music?.key ?? "",
@@ -90,8 +127,8 @@ export function buildFrames(
     stage: settings.stage,
   };
   return {
-    audience: { kind: "audience", ...live.outputs.audience, ...base },
-    stage: { kind: "stage", ...live.outputs.stage, ...base },
+    audience: { kind: "audience", ...live.outputs.audience, ...base, next: live.cleared ? null : nextInEntry },
+    stage: { kind: "stage", ...live.outputs.stage, ...base, next: live.cleared ? null : stageNext },
   };
 }
 

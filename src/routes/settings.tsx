@@ -4,6 +4,8 @@ import { SettingsView } from "@/components/settings/SettingsView";
 
 export const Route = createFileRoute("/settings")({
   ssr: false,
+  validateSearch: (search: Record<string, unknown>): { tab?: string } =>
+    typeof search["tab"] === "string" ? { tab: search["tab"] } : {},
   head: () => ({
     meta: [
       { title: "Settings — Live Lyrics" },
@@ -18,5 +20,6 @@ export const Route = createFileRoute("/settings")({
 });
 
 function Page() {
-  return <AppShell><SettingsView /></AppShell>;
+  const { tab } = Route.useSearch();
+  return <AppShell><SettingsView {...(tab ? { initialTab: tab } : {})} /></AppShell>;
 }

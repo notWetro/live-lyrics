@@ -63,7 +63,10 @@ export interface PrintService {
   print(): Promise<void>;
 }
 
-export type BusMessage = { type: "frame"; frame: OutputFrame } | { type: "hello"; kind: OutputKind };
+export type BusMessage =
+  | { type: "frame"; frame: OutputFrame }
+  | { type: "hello"; kind: OutputKind }
+  | { type: "closed"; kind: OutputKind };
 
 /** Carries frames from the control window to output windows. */
 export interface OutputBus {

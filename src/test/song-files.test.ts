@@ -4,9 +4,20 @@ import { audienceNextLine } from "@/domain/output";
 import { entrySlides } from "@/domain/slides";
 import type { SongContent } from "@/domain/types";
 
-const disk = vi.hoisted(() => ({ files: new Map<string, { text: string; modifiedAt: number }>(), folder: { id: "/songs", label: "Songs" } }));
+const disk = vi.hoisted(() => ({
+  files: new Map<string, { text: string; modifiedAt: number }>(),
+  folder: { id: "/songs", label: "Songs" },
+  windowCalls: [] as string[],
+}));
 vi.mock("@/services", () => ({ services: {
   storage: { get: async () => null, set: async () => {}, remove: async () => {} },
+  windows: {
+    native: false,
+    openOutput: async (kind: string, opts: { displayId: string; fullscreen: boolean }) => { disk.windowCalls.push(`open:${kind}:${opts.displayId}:${opts.fullscreen}`); },
+    closeOutput: async (kind: string) => { disk.windowCalls.push(`close:${kind}`); },
+    toggleFullscreen: async () => {},
+    quit: async () => {},
+  },
   songFolder: {
     connect: async () => disk.folder,
     list: async () => [...disk.files.keys()].filter((n) => n.endsWith(".ll")),
@@ -17,7 +28,7 @@ vi.mock("@/services", () => ({ services: {
 } }));
 import { hydrateLibrary, useLibrary } from "@/state/library";
 import { checkSongFile, connectSongFolder, deleteSongFile, refreshSongFolder, saveSongFile } from "@/state/songFiles";
-import { buildFrames, sendSelectedLive, stepLive } from "@/state/presentation";
+import { buildFrames, sendSelectedLive, setOutputEnabled, stepLive, syncOpenOutputDisplay } from "@/state/presentation";
 import { useLive } from "@/state/live";
 import { DEFAULT_SETTINGS } from "@/domain/settings";
 
@@ -141,12 +152,19 @@ describe("audience next line and placeholders", () => {
   it("live navigation and next-line lookup skip placeholders, and Go live does not project them", () => {
     const lib = useLibrary.getState();
     const id = lib.createSchedule("Service");
-    lib.addEntry({ id: "a", type: "text", title: "A", slides: [{ id: "sl_a", text: "Current" }] });
+    lib.addEntry({ id: "a", type: "text", title: "A", slides: [{ id: "sl_a1", text: "Line one" }, { id: "sl_a2", text: "Last slide" }] });
     lib.addEntry({ id: "marker", type: "placeholder", title: "Prayer" });
     lib.addEntry({ id: "b", type: "text", title: "B", slides: [{ id: "sl_b", text: "Next lyric\nOther lyric" }] });
+    // Inside a song, audience next line shows the next slide of the same song.
     useLive.getState().goLive("a", 0);
-    const frame = buildFrames(useLibrary.getState().schedules[id] ?? null, {}, DEFAULT_SETTINGS, useLive.getState()).audience;
-    expect(frame.next?.text).toBe("Next lyric\nOther lyric");
+    const firstFrames = buildFrames(useLibrary.getState().schedules[id] ?? null, {}, DEFAULT_SETTINGS, useLive.getState());
+    expect(firstFrames.audience.next?.text).toBe("Last slide");
+    // On the last slide of a song, audience next line is empty (never crosses to the next song), while stage still looks ahead skipping placeholders.
+    useLive.getState().goLive("a", 1);
+    const lastFrames = buildFrames(useLibrary.getState().schedules[id] ?? null, {}, DEFAULT_SETTINGS, useLive.getState());
+    expect(lastFrames.audience.next).toBeNull();
+    expect(audienceNextLine(lastFrames.audience.slide, lastFrames.audience.next, true)).toBe("");
+    expect(lastFrames.stage.next?.text).toBe("Next lyric\nOther lyric");
     useLive.getState().selectEntry("marker");
     sendSelectedLive();
     expect(useLive.getState().liveEntryId).toBe("a");
@@ -158,5 +176,21 @@ describe("audience next line and placeholders", () => {
     useLive.getState().selectEntry("marker");
     stepLive(1);
     expect(useLive.getState().liveEntryId).toBe("b");
+  });
+
+  it("output on/off switch opens and closes the output window on the configured monitor", async () => {
+    disk.windowCalls.length = 0;
+    useLibrary.getState().updateSettings((s) => ({ ...s, displays: { ...s.displays, audienceDisplayId: "mon-2", stageDisplayId: "mon-3", fullscreen: true } }));
+    await setOutputEnabled("audience", true);
+    expect(useLive.getState().outputs.audience.enabled).toBe(true);
+    expect(disk.windowCalls).toEqual(["open:audience:mon-2:true"]);
+
+    useLibrary.getState().updateSettings((s) => ({ ...s, displays: { ...s.displays, audienceDisplayId: "mon-4" } }));
+    await syncOpenOutputDisplay("audience");
+    expect(disk.windowCalls).toEqual(["open:audience:mon-2:true", "open:audience:mon-4:true"]);
+
+    await setOutputEnabled("audience", false);
+    expect(useLive.getState().outputs.audience.enabled).toBe(false);
+    expect(disk.windowCalls).toEqual(["open:audience:mon-2:true", "open:audience:mon-4:true", "close:audience"]);
   });
 });

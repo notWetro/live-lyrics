@@ -16,7 +16,14 @@ export function useOutputPublisher() {
       bus.post({ type: "frame", frame: frames.audience });
       bus.post({ type: "frame", frame: frames.stage });
     };
-    const unsubs = [useLibrary.subscribe(publish), useLive.subscribe(publish), bus.subscribe((m) => m.type === "hello" && publish())];
+    const unsubs = [
+      useLibrary.subscribe(publish),
+      useLive.subscribe(publish),
+      bus.subscribe((m) => {
+        if (m.type === "hello") publish();
+        else if (m.type === "closed") useLive.getState().setEnabled(m.kind, false);
+      }),
+    ];
     publish();
     return () => unsubs.forEach((u) => u());
   }, []);
