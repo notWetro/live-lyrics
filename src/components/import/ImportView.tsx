@@ -8,7 +8,10 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PanelHeader } from "@/components/app/AppShell";
 import { SongEditor } from "@/components/editor/SongEditor";
-import { IMPORTERS, plainTextImporter } from "@/domain/import/plainText";
+import { plainTextImporter } from "@/domain/import/plainText";
+import { looksLikeSongBeamer, songBeamerImporter } from "@/domain/import/songbeamer";
+
+const IMPORTERS = [plainTextImporter, songBeamerImporter];
 import type { SongContent } from "@/domain/types";
 import { services } from "@/services";
 import { LL_METADATA, parseLl } from "@/domain/ll";
@@ -33,7 +36,7 @@ export function ImportView() {
   const [llMode, setLlMode] = useState(false);
 
   const parsed = useMemo(() => {
-    try { return { content: text.trim() ? (llMode || text.includes(LL_METADATA) ? parseLl(text, title || "Untitled.ll").content : plainTextImporter.parse(text, { maxLinesPerSlide: maxLines, title })) : null, error: "" }; }
+    try { return { content: text.trim() ? (llMode || text.includes(LL_METADATA) ? parseLl(text, title || "Untitled.ll").content : (looksLikeSongBeamer(text) ? songBeamerImporter : plainTextImporter).parse(text, { maxLinesPerSlide: maxLines, title })) : null, error: "" }; }
     catch (e) { return { content: null, error: e instanceof Error ? e.message : String(e) }; }
   }, [text, maxLines, title, llMode]);
   const preview = parsed.content;
@@ -64,7 +67,7 @@ export function ImportView() {
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title="Import song — plain text">
+      <PanelHeader title="Import song — plain text / SongBeamer">
         <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => void pick()}>
           <FileUp className="h-3.5 w-3.5" /> Open song file…
         </Button>
@@ -97,7 +100,7 @@ export function ImportView() {
             <p className="text-sm text-muted-foreground">Paste text or open a file to see the preview. Nothing is saved until you review it.</p>
           ) : (
             <>
-              <div className="mb-3 text-base font-semibold">{preview.title}</div>
+              <div className="mb-3 text-base font-semibold">{preview.title}{!llMode && looksLikeSongBeamer(text) && <span className="ml-2 text-[11px] font-normal text-muted-foreground">SongBeamer format · song order applied</span>}</div>
               {preview.sections.map((s) => (
                 <div key={s.id} className="mb-3">
                   <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-primary">{s.label} · {s.slides.length} slide{s.slides.length === 1 ? "" : "s"}</div>

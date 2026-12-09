@@ -115,4 +115,4 @@ export const plainTextImporter: SongImporter = {
   parse: parsePlainText,
 };
 
-export const IMPORTERS: SongImporter[] = [plainTextImporter];
+
