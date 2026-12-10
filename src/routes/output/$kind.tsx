@@ -5,7 +5,7 @@ import { ScaledCanvas } from "@/components/output/ScaledCanvas";
 import { StageView } from "@/components/output/StageView";
 import { visibleSlide, type OutputFrame } from "@/domain/output";
 import { OUTPUT_KINDS, type OutputKind } from "@/domain/types";
-import { getOutputBus } from "@/services";
+import { getOutputBus, services } from "@/services";
 
 export const Route = createFileRoute("/output/$kind")({
   ssr: false,
@@ -44,8 +44,7 @@ function OutputPage() {
   }, [kind]);
 
   const toggleFullscreen = () => {
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void document.documentElement.requestFullscreen();
+    void services.windows.toggleFullscreen();
   };
 
   return (

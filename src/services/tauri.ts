@@ -56,6 +56,7 @@ export const tauriDisplays: DisplayService = {
 };
 
 const outputLabel = (kind: string) => `output-${kind}`;
+const isMac = () => navigator.userAgent.includes("Mac");
 
 export const tauriWindows: WindowService = {
   native: true,
@@ -66,19 +67,17 @@ export const tauriWindows: WindowService = {
     const scale = target?.scaleFactor ?? 1;
     const pos = target?.position ?? { x: 0, y: 0 };
     const size = target?.size ?? { width: 1920, height: 1080 };
-    // macOS native fullscreen opens a separate Space (animation, hides the control window's Space);
-    // there a borderless window covering the monitor is used instead.
-    const mac = navigator.userAgent.includes("Mac");
+    // On macOS, simple fullscreen covers the full monitor (including menu bar and dock) without creating a separate Space.
+    const mac = isMac();
+    const setWindowFullscreen = (w: WebviewWindow, on: boolean) => (mac ? w.setSimpleFullscreen(on) : w.setFullscreen(on));
     const existing = await WebviewWindow.getByLabel(outputLabel(kind));
     if (existing) {
-      if (!mac) await existing.setFullscreen(false);
+      await setWindowFullscreen(existing, false);
       await existing.setPosition(new PhysicalPosition(pos.x, pos.y));
       if (fullscreen) {
         await existing.setSize(new PhysicalSize(size.width, size.height));
-        if (mac) await existing.setAlwaysOnTop(true);
-        else await existing.setFullscreen(true);
+        await setWindowFullscreen(existing, true);
       } else {
-        if (mac) await existing.setAlwaysOnTop(false);
         await existing.setSize(new PhysicalSize(Math.round(960 * scale), Math.round(540 * scale)));
       }
       return;
@@ -101,16 +100,20 @@ export const tauriWindows: WindowService = {
     await win.setPosition(new PhysicalPosition(pos.x, pos.y));
     if (fullscreen) {
       await win.setSize(new PhysicalSize(size.width, size.height));
-      if (mac) await win.setAlwaysOnTop(true);
-      else await win.setFullscreen(true);
+      await setWindowFullscreen(win, true);
     }
   },
   async closeOutput(kind) {
-    await (await WebviewWindow.getByLabel(outputLabel(kind)))?.close();
+    const win = await WebviewWindow.getByLabel(outputLabel(kind));
+    if (!win) return;
+    if (isMac()) await win.setSimpleFullscreen(false).catch(() => {});
+    await win.close();
   },
   async toggleFullscreen() {
     const w = getCurrentWindow();
-    await w.setFullscreen(!(await w.isFullscreen()));
+    const next = !(await w.isFullscreen());
+    if (isMac() && w.label.startsWith("output-")) await w.setSimpleFullscreen(next);
+    else await w.setFullscreen(next);
   },
   async quit() {
     await getCurrentWindow().close();

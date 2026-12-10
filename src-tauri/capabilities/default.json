@@ -6,10 +6,10 @@
   "permissions": [
     "core:default",
     "core:window:allow-set-fullscreen",
+    "core:window:allow-set-simple-fullscreen",
     "core:window:allow-set-focus",
     "core:window:allow-set-position",
     "core:window:allow-set-size",
-    "core:window:allow-set-always-on-top",
     "core:window:allow-close",
     "core:window:allow-available-monitors",
     "core:webview:allow-create-webview-window",
