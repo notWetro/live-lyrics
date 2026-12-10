@@ -1,5 +1,7 @@
 # Live Lyrics
 
+If you want to support the further development you can [buy me a coffee](https://buymeacoffee.com/wetro)
+
 Offline desktop presentation software for churches and live music: song library, service schedules and separate audience/stage outputs on multiple displays. Built with React + TypeScript + Vite and packaged as a native app with **Tauri 2** (Windows, macOS, optional Linux). All data is stored locally (SQLite in the desktop app, IndexedDB in the browser preview).
 
 ## Install (end users)
