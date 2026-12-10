@@ -47,3 +47,4 @@ use the editor.
 - The library only lists connected-folder songs and never seeds example data; persisted revisions remain for schedules. Why: user's folder is the library, not sample content.
 - Audience next-line text is rendered inside AudienceSlide from the same setting and next slide used in thumbnails and live outputs. Why: previews must match the projection.
 - Schedule placeholders are labeled zero-slide entries; live navigation and next-slide lookup skip them, while Go live does nothing on a placeholder. Why: organization must never interrupt projection.
+- Schedule Up/Down keys are scoped to the focused entry list and select entries without changing live output; click and keyboard selection share file freshness checks. Why: browsing a schedule must not interrupt projection or bypass folder updates.

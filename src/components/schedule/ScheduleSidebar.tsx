@@ -19,6 +19,13 @@ import { TextEntryDialog } from "./TextEntryDialog";
 import { ScheduleMenu } from "./ScheduleMenu";
 import { PlaceholderDialog } from "./PlaceholderDialog";
 
+function selectScheduleEntry(entry: ScheduleEntry) {
+  useLive.getState().selectEntry(entry.id);
+  if (entry.type === "song") void checkSongFile(entry.songId).then((changed) => {
+    if (changed) toast.info("Song file changed. Click Update to use the newer version in this schedule.");
+  }).catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)));
+}
+
 export function ScheduleSidebar() {
   const schedule = useActiveSchedule();
   const moveEntry = useLibrary((s) => s.moveEntry);
@@ -58,7 +65,28 @@ export function ScheduleSidebar() {
         ) : (
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
             <SortableContext items={schedule.entries.map((e) => e.id)} strategy={verticalListSortingStrategy}>
-              <ul>
+              <ul
+                tabIndex={0}
+                aria-label="Schedule entries"
+                onKeyDown={(e) => {
+                  if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+                  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+                  const target = e.target;
+                  if (!(target instanceof HTMLElement) || target.closest("button, input, textarea, select, [contenteditable], [role='menu']")) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const current = schedule.entries.findIndex((entry) => entry.id === useLive.getState().selectedEntryId);
+                  const index = current < 0
+                    ? (e.key === "ArrowDown" ? 0 : schedule.entries.length - 1)
+                    : Math.max(0, Math.min(schedule.entries.length - 1, current + (e.key === "ArrowDown" ? 1 : -1)));
+                  const entry = schedule.entries[index];
+                  if (!entry) return;
+                  if (entry.id !== useLive.getState().selectedEntryId) selectScheduleEntry(entry);
+                  const row = e.currentTarget.querySelectorAll<HTMLElement>('[data-testid="schedule-entry"]')[index];
+                  row?.focus({ preventScroll: true });
+                  row?.scrollIntoView?.({ block: "nearest" });
+                }}
+              >
                 {schedule.entries.map((entry, i) => (
                   <EntryRow key={entry.id} entry={entry} index={i} onEditText={() => setTextEdit({ open: true, entry })} onEditPlaceholder={() => { if (entry.type === "placeholder") setPlaceholder({ open: true, entry }); }} />
                 ))}
@@ -80,7 +108,6 @@ function EntryRow({ entry, index, onEditText, onEditPlaceholder }: { entry: Sche
   const { removeEntry, duplicateEntry, updateEntryToLatest } = useLibrary.getState();
   const selected = useLive((s) => s.selectedEntryId === entry.id);
   const isLive = useLive((s) => !s.cleared && s.liveEntryId === entry.id);
-  const selectEntry = useLive((s) => s.selectEntry);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: entry.id });
   const outdated = entry.type === "song" && isOutdated(entry.revisionId, songs[entry.songId]);
   const rev = entry.type === "song" ? revisions[entry.revisionId] : undefined;
@@ -91,6 +118,8 @@ function EntryRow({ entry, index, onEditText, onEditPlaceholder }: { entry: Sche
   return (
     <li
       ref={setNodeRef}
+      tabIndex={selected ? 0 : -1}
+      aria-current={selected ? "true" : undefined}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
         "group flex h-11 cursor-default items-center gap-1.5 border-b border-border/60 pr-1 text-sm",
@@ -98,11 +127,9 @@ function EntryRow({ entry, index, onEditText, onEditPlaceholder }: { entry: Sche
         isDragging && "relative z-10 opacity-80 shadow-lg",
         entry.type === "placeholder" && "border-y border-border bg-panel-header",
       )}
-      onClick={() => {
-        selectEntry(entry.id);
-        if (entry.type === "song") void checkSongFile(entry.songId).then((changed) => {
-          if (changed) toast.info("Song file changed. Click Update to use the newer version in this schedule.");
-        }).catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)));
+      onClick={(e) => {
+        selectScheduleEntry(entry);
+        if (e.target instanceof HTMLElement && !e.target.closest("button")) e.currentTarget.focus({ preventScroll: true });
       }}
       data-testid="schedule-entry"
     >
