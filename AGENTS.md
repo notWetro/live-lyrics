@@ -48,3 +48,4 @@ use the editor.
 - Audience next-line text is rendered inside AudienceSlide from the same setting and next slide used in thumbnails and live outputs. Why: previews must match the projection.
 - Schedule placeholders are labeled zero-slide entries; live navigation and next-slide lookup skip them, while Go live does nothing on a placeholder. Why: organization must never interrupt projection.
 - Schedule Up/Down keys are scoped to the focused entry list and select entries without changing live output; click and keyboard selection share file freshness checks. Why: browsing a schedule must not interrupt projection or bypass folder updates.
+- Chord-sheet PDFs (e.g. SongSelect) are read with bundled pdfjs-dist in src/lib/pdfText.ts; layout-to-ChordPro rules are pure in src/domain/import/pdfChords.ts. Why: offline, testable from a JSON fixture.

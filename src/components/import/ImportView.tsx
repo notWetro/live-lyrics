@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
-import { FileUp, Save } from "lucide-react";
-import { useMemo, useState } from "react";
+import { FileText, FileUp, Save } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,9 @@ import { looksLikeSongBeamer, songBeamerImporter } from "@/domain/import/songbea
 const IMPORTERS = [plainTextImporter, songBeamerImporter];
 import type { SongContent } from "@/domain/types";
 import { services } from "@/services";
-import { LL_METADATA, parseLl } from "@/domain/ll";
+import { LL_METADATA, parseLl, serializeLl } from "@/domain/ll";
+import { parseChordPdf } from "@/domain/import/pdfChords";
+import { uid } from "@/domain/id";
 
 const SAMPLE = `It Is Well With My Soul
 Verse 1
@@ -50,6 +52,22 @@ export function ImportView() {
     setTitle(file.name.replace(/\.[^.]+$/, ""));
   };
 
+  const pdfInput = useRef<HTMLInputElement>(null);
+  const openPdf = async (file: File) => {
+    try {
+      const { readPdfPages } = await import("@/lib/pdfText");
+      const pages = await readPdfPages(await file.arrayBuffer());
+      const content = parseChordPdf(pages, { maxLinesPerSlide: maxLines, fileName: file.name });
+      if (content.sections.length === 0) throw new Error("No song sections found in this PDF.");
+      setText(serializeLl(content, uid("song")));
+      setLlMode(true);
+      setTitle(content.title);
+      toast.success(`Read “${content.title}” from PDF`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not read this PDF");
+    }
+  };
+
   if (review) {
     return (
       <SongEditor
@@ -67,10 +85,14 @@ export function ImportView() {
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title="Import song — plain text / SongBeamer">
+      <PanelHeader title="Import song — plain text / SongBeamer / PDF">
         <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => void pick()}>
           <FileUp className="h-3.5 w-3.5" /> Open song file…
         </Button>
+        <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => pdfInput.current?.click()}>
+          <FileText className="h-3.5 w-3.5" /> Open chord PDF…
+        </Button>
+        <input ref={pdfInput} type="file" accept=".pdf,application/pdf" className="hidden" data-testid="pdf-input" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void openPdf(f); }} />
         <Button size="sm" className="h-6 gap-1 px-2 text-xs" disabled={!preview || preview.sections.length === 0} onClick={() => preview && setReview({ content: preview, key: Date.now() })}>
           <Save className="h-3.5 w-3.5" /> Review & correct
         </Button>
