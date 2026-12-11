@@ -4,15 +4,17 @@ import { audienceContent, audienceNextLine } from "@/domain/output";
 import type { AudienceStyle } from "@/domain/settings";
 import type { PresentSlide } from "@/domain/types";
 import { CHORD_LINE_HEIGHT, ChordLyrics } from "./ChordLyrics";
+import { PresentationImage } from "./PresentationImage";
 
-type SlideLike = Pick<PresentSlide, "text" | "chordText">;
+type SlideLike = Pick<PresentSlide, "text" | "chordText" | "presentation">;
 
 /** Audience output content on a 1920x1080 canvas. Colors come from user settings, not theme tokens. */
 export function AudienceSlide({ slide, next = null, style, black, music }: { slide: SlideLike | null; next?: SlideLike | null; style: AudienceStyle; black?: boolean; music?: { key: string; bpm: number | null } }) {
   const content = audienceContent(slide, style);
   const text = content?.text ?? "";
   const chords = content?.chordText ?? null;
-  const nextLine = audienceNextLine(slide, next, style.showNextFirstLine);
+  const media = !black ? (slide?.presentation ?? null) : null;
+  const nextLine = media ? "" : audienceNextLine(slide, next, style.showNextFirstLine);
   const lineHeight = chords ? CHORD_LINE_HEIGHT : 1.25;
   const size = text ? (style.autoScale ? fitFontSize(text, style.fontSize, undefined, nextLine ? 780 : undefined, lineHeight) : style.fontSize) : style.fontSize;
   const justify = style.align === "left" ? "flex-start" : style.align === "right" ? "flex-end" : "center";
@@ -35,7 +37,12 @@ export function AudienceSlide({ slide, next = null, style, black, music }: { sli
         padding: "90px 115px",
       }}
     >
-      {!black && content && text ? (
+      {!black && media ? (
+        <div style={{ position: "absolute", inset: 0 }}>
+          <PresentationImage presentation={media} />
+        </div>
+      ) : null}
+      {!black && !media && content && text ? (
         <div style={{ fontSize: size, lineHeight: 1.25, whiteSpace: "pre-line", textAlign: style.align, fontWeight: 600, textShadow: "0 2px 8px rgba(0,0,0,.5)" }}>
           {chords ? <ChordLyrics text={chords} align={style.align} /> : text}
         </div>

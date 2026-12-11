@@ -4,6 +4,7 @@ import { fitFontSize } from "@/domain/fit";
 import { firstLine } from "@/domain/slides";
 import { formatMusicInfo } from "@/domain/music/arrangements";
 import { CHORD_LINE_HEIGHT, ChordLyrics } from "./ChordLyrics";
+import { PresentationImage } from "./PresentationImage";
 
 /** Stage output on a 1920x1080 canvas: current, next, chords, info and notes per stage settings. */
 export function StageView({ frame }: { frame: OutputFrame }) {
@@ -11,6 +12,8 @@ export function StageView({ frame }: { frame: OutputFrame }) {
   const slide = visibleSlide(frame);
   const blackedOut = !frame.enabled || frame.black;
   const next = blackedOut ? null : frame.next;
+  const slideMedia = slide?.presentation ?? null;
+  const nextMedia = next?.presentation ?? null;
   const split = st.layout === "split";
   const chordText = st.showChords && slide?.chordText ? slide.chordText : null;
   const music = st.showMusicInfo ? formatMusicInfo(frame.key, frame.bpm) : "";
@@ -26,20 +29,34 @@ export function StageView({ frame }: { frame: OutputFrame }) {
       {!blackedOut && (
         <div style={{ flex: 1, display: "flex", flexDirection: split ? "row" : "column", gap: 40, minHeight: 0 }}>
           {st.showCurrent && (
-            <div style={{ flex: 3, display: "flex", flexDirection: "column", justifyContent: "center" }}>
-              {slide && <div style={{ fontSize: 28, textTransform: "uppercase", letterSpacing: 2, color: st.accentColor, marginBottom: 12 }}>{slide.sectionLabel}</div>}
-              {st.showChords && slide?.chords && <div style={{ fontSize: 44, color: st.accentColor, fontFamily: "monospace", marginBottom: 12, whiteSpace: "pre-line" }}>{slide.chords}</div>}
-              <div style={{ fontSize: slide ? fitFontSize(slide.text, 96, split ? 1100 : 1800, split ? 600 : 460, chordText ? CHORD_LINE_HEIGHT : 1.2) : 60, lineHeight: 1.2, whiteSpace: "pre-line", fontWeight: 600 }}>
-                {slide ? (chordText ? <ChordLyrics text={chordText} chordColor={st.accentColor} /> : slide.text) : <span style={{ opacity: 0.3 }}>—</span>}
-              </div>
+            <div style={{ flex: 3, display: "flex", flexDirection: "column", justifyContent: "center", minHeight: 0 }}>
+              {slideMedia ? (
+                <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
+                  <PresentationImage presentation={slideMedia} />
+                </div>
+              ) : (
+                <>
+                  {slide && <div style={{ fontSize: 28, textTransform: "uppercase", letterSpacing: 2, color: st.accentColor, marginBottom: 12 }}>{slide.sectionLabel}</div>}
+                  {st.showChords && slide?.chords && <div style={{ fontSize: 44, color: st.accentColor, fontFamily: "monospace", marginBottom: 12, whiteSpace: "pre-line" }}>{slide.chords}</div>}
+                  <div style={{ fontSize: slide ? fitFontSize(slide.text, 96, split ? 1100 : 1800, split ? 600 : 460, chordText ? CHORD_LINE_HEIGHT : 1.2) : 60, lineHeight: 1.2, whiteSpace: "pre-line", fontWeight: 600 }}>
+                    {slide ? (chordText ? <ChordLyrics text={chordText} chordColor={st.accentColor} /> : slide.text) : <span style={{ opacity: 0.3 }}>—</span>}
+                  </div>
+                </>
+              )}
             </div>
           )}
           {(st.showNext || st.showNextFirstLine) && (
-            <div style={{ flex: 2, borderLeft: split ? "2px solid #333" : undefined, borderTop: split ? undefined : "2px solid #333", paddingLeft: split ? 40 : 0, paddingTop: split ? 0 : 24, display: "flex", flexDirection: "column", justifyContent: "center", opacity: 0.7 }}>
+            <div style={{ flex: 2, minHeight: 0, borderLeft: split ? "2px solid #333" : undefined, borderTop: split ? undefined : "2px solid #333", paddingLeft: split ? 40 : 0, paddingTop: split ? 0 : 24, display: "flex", flexDirection: "column", justifyContent: "center", opacity: 0.7 }}>
               <div style={{ fontSize: 28, textTransform: "uppercase", letterSpacing: 2, marginBottom: 12 }}>Next{next ? ` · ${next.sectionLabel}` : ""}</div>
-              <div style={{ fontSize: st.showNext ? 52 : 64, lineHeight: 1.25, whiteSpace: "pre-line" }}>
-                {next ? (st.showNext ? next.text : firstLine(next.text)) : "—"}
-              </div>
+              {nextMedia ? (
+                <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
+                  <PresentationImage presentation={nextMedia} />
+                </div>
+              ) : (
+                <div style={{ fontSize: st.showNext ? 52 : 64, lineHeight: 1.25, whiteSpace: "pre-line" }}>
+                  {next ? (st.showNext ? next.text : firstLine(next.text)) : "—"}
+                </div>
+              )}
             </div>
           )}
         </div>

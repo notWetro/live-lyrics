@@ -1,7 +1,7 @@
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowUpCircle, Copy, FileText, GripVertical, MoreHorizontal, Music, Plus, Trash2, Type, ListMinus } from "lucide-react";
+import { ArrowUpCircle, Copy, FileText, GripVertical, MoreHorizontal, Music, Plus, Presentation, Trash2, Type, ListMinus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import type { PlaceholderEntry, ScheduleEntry } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { useActiveSchedule, useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
+import { importPresentationFile, removePresentationIfUnused } from "@/state/presentations";
 import { checkSongFile } from "@/state/songFiles";
 import { AddSongDialog } from "./AddSongDialog";
 import { TextEntryDialog } from "./TextEntryDialog";
@@ -52,6 +53,9 @@ export function ScheduleSidebar() {
         </Button>
         <Button size="sm" variant="secondary" className="h-7 flex-1 gap-1 text-xs" onClick={() => setTextEdit({ open: true })} disabled={!schedule}>
           <Type className="h-3.5 w-3.5" /> Text slide
+        </Button>
+        <Button size="sm" variant="secondary" className="h-7 flex-1 gap-1 text-xs" onClick={() => void importPresentationFile()} disabled={!schedule}>
+          <Presentation className="h-3.5 w-3.5" /> PDF deck
         </Button>
         <Button size="sm" variant="ghost" className="h-6 w-full justify-start gap-1 text-xs" onClick={() => setPlaceholder({ open: true })} disabled={!schedule}>
           <ListMinus className="h-3.5 w-3.5" /> Placeholder
@@ -114,6 +118,10 @@ function EntryRow({ entry, index, onEditText, onEditPlaceholder }: { entry: Sche
   const count = entrySlides(entry, revisions).length;
   const music = entryMusic(entry, revisions);
   const musicLabel = music ? [music.arrangement?.name, music.key, music.bpm ? `${music.bpm} BPM` : ""].filter(Boolean).join(" · ") : "";
+  const remove = () => {
+    removeEntry(entry.id);
+    if (entry.type === "presentation") void removePresentationIfUnused(entry.presentationId);
+  };
 
   return (
     <li
@@ -138,11 +146,25 @@ function EntryRow({ entry, index, onEditText, onEditPlaceholder }: { entry: Sche
         <GripVertical className="h-3.5 w-3.5" />
       </button>
       <span className="w-4 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">{index + 1}</span>
-      {entry.type === "song" ? <Music className="h-3.5 w-3.5 shrink-0 text-primary" /> : entry.type === "placeholder" ? <ListMinus className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> : <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+      {entry.type === "song" ? (
+        <Music className="h-3.5 w-3.5 shrink-0 text-primary" />
+      ) : entry.type === "presentation" ? (
+        <Presentation className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+      ) : entry.type === "placeholder" ? (
+        <ListMinus className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+      ) : (
+        <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+      )}
       <div className="min-w-0 flex-1">
         <div className={cn("truncate leading-tight", entry.type === "placeholder" && "text-xs font-semibold uppercase")}>{entryTitle(entry, revisions)}</div>
         <div className="truncate text-[11px] leading-tight text-muted-foreground">
-          {entry.type === "placeholder" ? "Placeholder" : <>{entry.type === "song" ? (musicLabel ? `${musicLabel} · rev ${rev?.rev ?? "?"}` : `Song · rev ${rev?.rev ?? "?"}`) : "Text"} · {count} slides</>}
+          {entry.type === "placeholder" ? (
+            "Placeholder"
+          ) : (
+            <>
+              {entry.type === "song" ? (musicLabel ? `${musicLabel} · rev ${rev?.rev ?? "?"}` : `Song · rev ${rev?.rev ?? "?"}`) : entry.type === "presentation" ? "PDF deck" : "Text"} · {count} slides
+            </>
+          )}
         </div>
       </div>
       {outdated && (
@@ -171,7 +193,7 @@ function EntryRow({ entry, index, onEditText, onEditPlaceholder }: { entry: Sche
             <Copy className="h-3.5 w-3.5" /> Duplicate
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => removeEntry(entry.id)}>
+          <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={remove}>
             <Trash2 className="h-3.5 w-3.5" /> Remove
           </DropdownMenuItem>
         </DropdownMenuContent>

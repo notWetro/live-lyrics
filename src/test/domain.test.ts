@@ -3,6 +3,7 @@ import { parsePlainText } from "@/domain/import/plainText";
 import { stepPosition } from "@/domain/live";
 import { createSong, isOutdated, reviseSong, updateEntryToLatest } from "@/domain/songs";
 import { visibleSlide } from "@/domain/output";
+import { entrySlides, entryTitle } from "@/domain/slides";
 import type { Schedule, SongContent } from "@/domain/types";
 
 const content = (title: string): SongContent => ({ title, artist: "", key: "", language: "", tags: [], notes: "", sections: [] });
@@ -35,6 +36,26 @@ describe("song versioning", () => {
     const e2 = updated.entries[0];
     expect(e2?.type === "song" && e2.revisionId).toBe(revised.revision.id);
     expect(revised.song.latestRev).toBe(2);
+  });
+});
+
+describe("presentation entries", () => {
+  it("turns every stored PDF page into a presentable slide", () => {
+    const entry = { id: "e", type: "presentation" as const, title: "Announcements", presentationId: "deck", pageCount: 3 };
+    const slides = entrySlides(entry, {});
+    expect(slides.map((s) => s.presentation)).toEqual([
+      { id: "deck", page: 0 },
+      { id: "deck", page: 1 },
+      { id: "deck", page: 2 },
+    ]);
+    expect(slides.map((s) => s.text)).toEqual(["Slide 1", "Slide 2", "Slide 3"]);
+    expect(entryTitle(entry, {})).toBe("Announcements");
+  });
+
+  it("participates in live stepping like any other entry", () => {
+    const counts = [1, 3, 0, 2];
+    expect(stepPosition(counts, { entryIndex: 1, slideIndex: 2 }, 1)).toEqual({ entryIndex: 3, slideIndex: 0 });
+    expect(stepPosition(counts, { entryIndex: 3, slideIndex: 0 }, -1)).toEqual({ entryIndex: 1, slideIndex: 2 });
   });
 });
 

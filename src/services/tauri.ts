@@ -8,7 +8,7 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
 import { availableMonitors, getCurrentWindow, type Monitor } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { readDir, readTextFile, writeTextFile, stat, remove } from "@tauri-apps/plugin-fs";
+import { readDir, readFile, readTextFile, writeTextFile, stat, remove } from "@tauri-apps/plugin-fs";
 import Database from "@tauri-apps/plugin-sql";
 import type { BusMessage, DisplayInfo, DisplayService, FileService, OutputBus, PrintService, StorageService, WindowService, SongFolderService } from "./types";
 
@@ -136,6 +136,19 @@ export const tauriFiles: FileService = {
     });
     if (typeof path !== "string") return null;
     return { name: path.split(/[\\/]/).pop() ?? path, text: await readTextFile(path) };
+  },
+  async pickBinaryFile(accept) {
+    const path = await open({
+      multiple: false,
+      directory: false,
+      filters: [{ name: "Supported files", extensions: accept.map((a) => a.replace(/^\./, "")) }],
+    });
+    if (typeof path !== "string") return null;
+    const bytes = await readFile(path);
+    return {
+      name: path.split(/[\\/]/).pop() ?? path,
+      data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
+    };
   },
   async saveTextFile(suggestedName, text) {
     const path = await save({ defaultPath: suggestedName, filters: [{ name: "Live Lyrics", extensions: [suggestedName.endsWith(".ll") ? "ll" : "json"] }] });

@@ -81,18 +81,25 @@ export const webPrint: PrintService = {
   },
 };
 
+function pickFile(accept: string[]): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = accept.join(",");
+    input.onchange = () => resolve(input.files?.[0] ?? null);
+    input.oncancel = () => resolve(null);
+    input.click();
+  });
+}
+
 export const webFiles: FileService = {
-  pickTextFile(accept) {
-    return new Promise((resolve) => {
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = accept.join(",");
-      input.onchange = async () => {
-        const file = input.files?.[0];
-        resolve(file ? { name: file.name, text: await file.text() } : null);
-      };
-      input.click();
-    });
+  async pickTextFile(accept) {
+    const file = await pickFile(accept);
+    return file ? { name: file.name, text: await file.text() } : null;
+  },
+  async pickBinaryFile(accept) {
+    const file = await pickFile(accept);
+    return file ? { name: file.name, data: await file.arrayBuffer() } : null;
   },
   async saveTextFile(name, text) {
     const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));

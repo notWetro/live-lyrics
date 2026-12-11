@@ -1,11 +1,9 @@
 import type { PdfPage } from "@/domain/import/pdfChords";
+import { openPdf } from "./pdfDocument";
 
 /** Reads positioned text from a PDF in the browser, fully offline (bundled pdf.js worker). */
 export async function readPdfPages(data: ArrayBuffer): Promise<PdfPage[]> {
-  const pdfjs = await import("pdfjs-dist");
-  const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
-  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-  const doc = await pdfjs.getDocument({ data }).promise;
+  const doc = await openPdf(data);
   const pages: PdfPage[] = [];
   for (let p = 1; p <= doc.numPages; p++) {
     const page = await doc.getPage(p);

@@ -1,7 +1,7 @@
 import { resolveEntryMusic, type EntryMusic } from "./music/arrangements";
 import { hasChords, stripChords, transposeChordPro } from "./music/chordpro";
 import { transposeChordLine } from "./music/transpose";
-import type { PresentSlide, ScheduleEntry, SongContent, SongEntry, SongRevision } from "./types";
+import type { PresentSlide, PresentationEntry, ScheduleEntry, SongContent, SongEntry, SongRevision } from "./types";
 
 type EntrySettings = Partial<Pick<SongEntry, "arrangementId" | "key" | "bpm">>;
 
@@ -33,8 +33,22 @@ export function revisionSlides(rev: SongRevision, settings: EntrySettings = {}):
   return contentSlides(rev.content, settings);
 }
 
+/** One presentable slide per imported PDF page; the image itself is loaded from local storage. */
+export function presentationSlides(entry: PresentationEntry): PresentSlide[] {
+  const count = Math.max(0, entry.pageCount);
+  return Array.from({ length: count }, (_, i) => ({
+    key: `${entry.presentationId}:${i}`,
+    index: i,
+    sectionType: "media" as const,
+    sectionLabel: entry.title || "Presentation",
+    text: `Slide ${i + 1}`,
+    presentation: { id: entry.presentationId, page: i },
+  }));
+}
+
 export function entrySlides(entry: ScheduleEntry, revisions: Record<string, SongRevision>): PresentSlide[] {
   if (entry.type === "placeholder") return [];
+  if (entry.type === "presentation") return presentationSlides(entry);
   if (entry.type === "text") {
     return entry.slides.map((s, i) => ({
       key: s.id,
@@ -57,6 +71,7 @@ export function entryMusic(entry: ScheduleEntry | undefined, revisions: Record<s
 
 export function entryTitle(entry: ScheduleEntry, revisions: Record<string, SongRevision>): string {
   if (entry.type === "placeholder") return entry.title || "Placeholder";
+  if (entry.type === "presentation") return entry.title || "Presentation";
   if (entry.type === "text") return entry.title || "Text";
   return revisions[entry.revisionId]?.content.title ?? "Missing song";
 }

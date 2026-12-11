@@ -44,8 +44,14 @@ export interface PickedFile {
   text: string;
 }
 
+export interface PickedBinaryFile {
+  name: string;
+  data: ArrayBuffer;
+}
+
 export interface FileService {
   pickTextFile(accept: string[]): Promise<PickedFile | null>;
+  pickBinaryFile(accept: string[]): Promise<PickedBinaryFile | null>;
   saveTextFile(suggestedName: string, text: string): Promise<void>;
 }
 

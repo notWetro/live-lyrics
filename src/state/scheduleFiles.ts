@@ -1,7 +1,8 @@
 import { toast } from "sonner";
-import type { Schedule, SongRevision } from "@/domain/types";
+import type { PresentationBundle, Schedule, SongRevision } from "@/domain/types";
 import { services } from "@/services";
 import { useLibrary } from "./library";
+import { exportPresentationBundles, importPresentationBundles } from "./presentations";
 
 export async function exportActiveSchedule() {
   const lib = useLibrary.getState();
@@ -11,9 +12,17 @@ export async function exportActiveSchedule() {
     const r = e.type === "song" ? lib.revisions[e.revisionId] : undefined;
     return r ? [r] : [];
   });
+  const presentationIds = schedule.entries.flatMap((e) =>
+    e.type === "presentation" ? [e.presentationId] : [],
+  );
+  const presentations = await exportPresentationBundles(presentationIds);
   await services.files.saveTextFile(
     `${schedule.name}.livelyrics.json`,
-    JSON.stringify({ format: "live-lyrics-schedule", version: 1, schedule, revisions: used }, null, 2),
+    JSON.stringify(
+      { format: "live-lyrics-schedule", version: 2, schedule, revisions: used, presentations },
+      null,
+      2,
+    ),
   );
 }
 
@@ -21,8 +30,14 @@ export async function importScheduleFile() {
   const file = await services.files.pickTextFile([".json"]);
   if (!file) return;
   try {
-    const data = JSON.parse(file.text) as { format?: string; schedule?: Schedule; revisions?: SongRevision[] };
+    const data = JSON.parse(file.text) as {
+      format?: string;
+      schedule?: Schedule;
+      revisions?: SongRevision[];
+      presentations?: PresentationBundle[];
+    };
     if (data.format !== "live-lyrics-schedule" || !data.schedule) throw new Error("format");
+    if (data.presentations?.length) await importPresentationBundles(data.presentations);
     useLibrary.getState().importSchedule(data.schedule, data.revisions ?? []);
     toast.success(`Opened “${data.schedule.name}”`);
   } catch {

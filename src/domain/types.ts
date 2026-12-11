@@ -106,9 +106,42 @@ export interface TextEntry {
   slides: Slide[];
 }
 
+/**
+ * A PDF deck imported into the schedule. The pages are rendered once at import and stored
+ * locally as 1920x1080 images, so presenting them never needs PowerPoint or the internet.
+ */
+export interface PresentationEntry {
+  id: string;
+  type: "presentation";
+  title: string;
+  presentationId: string;
+  pageCount: number;
+}
+
+/** Metadata for a stored presentation; page images live under their own storage keys. */
+export interface PresentationMedia {
+  id: string;
+  name: string;
+  pageCount: number;
+  createdAt: number;
+}
+
+/** One rendered slide, already letterboxed onto a 1920x1080 canvas. */
+export interface PresentationPage {
+  data: string;
+  width: number;
+  height: number;
+}
+
+/** A presentation together with its pages, used by schedule file export/import. */
+export interface PresentationBundle {
+  meta: PresentationMedia;
+  pages: PresentationPage[];
+}
+
 /** Extend this union for media, scripture, countdowns, … */
 export interface PlaceholderEntry { id: string; type: "placeholder"; title: string }
-export type ScheduleEntry = SongEntry | TextEntry | PlaceholderEntry;
+export type ScheduleEntry = SongEntry | TextEntry | PresentationEntry | PlaceholderEntry;
 
 export interface Schedule {
   id: string;
@@ -122,15 +155,17 @@ export interface Schedule {
 export interface PresentSlide {
   key: string;
   index: number;
-  sectionType: SectionType | "text";
+  sectionType: SectionType | "text" | "media";
   sectionLabel: string;
-  /** Lyrics only, chords removed. */
+  /** Lyrics only, chords removed. For a presentation page this is a short label ("Slide 3"). */
   text: string;
   /** ChordPro source, already transposed for the entry. Only present when the slide has chords. */
   chordText?: string;
   /** Legacy chord line, transposed. */
   chords?: string;
   stageNotes?: string;
+  /** Reference to an imported PDF page. Small enough to send through the output bus. */
+  presentation?: { id: string; page: number };
 }
 
 /** Output kinds; add more (e.g. "livestream") without touching the live engine. */

@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { services } from "@/services";
 import { useActiveSchedule, useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
+import { removePresentationIfUnused } from "@/state/presentations";
 import { useUi } from "@/state/ui";
 
 export const SHORTCUTS: [string, string][] = [
@@ -70,7 +71,11 @@ export function AppDialogs() {
               size="sm"
               variant="destructive"
               onClick={() => {
-                if (schedule) lib().deleteSchedule(schedule.id);
+                if (schedule) {
+                  const presentationIds = schedule.entries.flatMap((entry) => (entry.type === "presentation" ? [entry.presentationId] : []));
+                  lib().deleteSchedule(schedule.id);
+                  for (const id of presentationIds) void removePresentationIfUnused(id);
+                }
                 useLive.getState().selectEntry(null);
                 ui.set({ confirmDeleteSchedule: false });
               }}
