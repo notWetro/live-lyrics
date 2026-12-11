@@ -19,11 +19,11 @@ export function StageView({ frame }: { frame: OutputFrame }) {
   const music = st.showMusicInfo ? formatMusicInfo(frame.key, frame.bpm) : "";
   return (
     <div style={{ width: 1920, height: 1080, background: blackedOut ? "#000" : st.background, color: st.textColor, fontFamily: '"Inter Variable", system-ui, sans-serif', padding: 48, display: "flex", flexDirection: "column", gap: 32 }}>
-      {!blackedOut && st.showInfo && (
+      {!blackedOut && (st.showSongTitle || st.showInfo || music) && (
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 40, opacity: 0.85, borderBottom: "2px solid #333", paddingBottom: 20 }}>
-          <span style={{ fontWeight: 700 }}>{frame.title}</span>
+          {st.showSongTitle && <span style={{ fontWeight: 700 }}>{frame.title}</span>}
           {music && <span data-testid="stage-music-info" style={{ fontWeight: 700, color: st.accentColor }}>{music}</span>}
-          <span style={{ color: st.accentColor }}>{frame.slideCount ? `${frame.slideNumber} / ${frame.slideCount}` : ""}</span>
+          {st.showInfo && <span style={{ color: st.accentColor }}>{frame.slideCount ? `${frame.slideNumber} / ${frame.slideCount}` : ""}</span>}
         </div>
       )}
       {!blackedOut && (

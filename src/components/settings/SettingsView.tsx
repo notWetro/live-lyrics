@@ -97,6 +97,7 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
             <Row label="Show key & BPM"><Switch checked={a.showMusicInfo} onCheckedChange={(v) => set("audience", { showMusicInfo: v })} aria-label="Show key and BPM on audience display" /></Row>
             <Row label="Song title on first slide"><Switch checked={a.showSongTitle ?? false} onCheckedChange={(v) => set("audience", { showSongTitle: v })} aria-label="Show song title on first slide" /></Row>
             <Row label="Slide section name"><Switch checked={a.showSectionName ?? false} onCheckedChange={(v) => set("audience", { showSectionName: v })} aria-label="Show slide section name" /></Row>
+            <Row label="Next line"><Switch checked={settings.workspace.showNextFirstLine} onCheckedChange={(v) => set("workspace", { showNextFirstLine: v })} aria-label="Show next line on audience display" /></Row>
             <Row label="Display resolution">
               <Choice value={a.resolution} onChange={(v) => set("audience", { resolution: v })} options={["1920x1080", "1280x720", "3840x2160"].map((r) => ({ value: r, label: r }))} />
             </Row>
@@ -114,7 +115,8 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
               ["showNext", "Next slide"],
               ["showNextFirstLine", "Next slide first line"],
               ["showChords", "Chords"],
-              ["showInfo", "Song title & information"],
+              ["showSongTitle", "Song title"],
+              ["showInfo", "Information"],
               ["showNotes", "Musician notes"],
               ["showMusicInfo", "Key & BPM"],
             ] as const).map(([k, label]) => (

@@ -16,7 +16,6 @@ export function SlidePanel() {
   const schedule = useActiveSchedule();
   const revisions = useLibrary((s) => s.revisions);
   const settings = useLibrary((s) => s.settings);
-  const showNextLine = settings.workspace.showNextFirstLine;
   const { selectedEntryId, selectedSlideIndex, liveEntryId, liveSlideIndex, cleared, selectSlide, goLive } = useLive();
   const entry = schedule?.entries.find((e) => e.id === selectedEntryId);
   const slides = useEntrySlides(selectedEntryId);
@@ -39,16 +38,6 @@ export function SlidePanel() {
   return (
     <section className="flex h-full min-h-0 flex-col bg-well">
       <PanelHeader title={`Slides — ${entryTitle(entry, revisions)}`}>
-        {entry.type !== "presentation" && (
-          <label className="mr-2 flex items-center gap-1 text-[11px] text-muted-foreground">
-            <input
-              type="checkbox"
-              checked={showNextLine}
-              onChange={(e) => useLibrary.getState().updateSettings((s) => ({ ...s, workspace: { ...s.workspace, showNextFirstLine: e.target.checked } }))}
-            />
-            Next line
-          </label>
-        )}
         {entry.type === "song" && (
           <Button asChild size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs">
             <Link to="/library/$songId" params={{ songId: entry.songId }}>

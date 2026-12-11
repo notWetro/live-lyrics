@@ -33,6 +33,7 @@ export interface Settings {
     showNext: boolean;
     showNextFirstLine: boolean;
     showChords: boolean;
+    showSongTitle: boolean;
     showInfo: boolean;
     showNotes: boolean;
     showMusicInfo: boolean;
@@ -86,6 +87,7 @@ export const DEFAULT_SETTINGS: Settings = {
     showNext: true,
     showNextFirstLine: true,
     showChords: true,
+    showSongTitle: true,
     showInfo: true,
     showNotes: true,
     showMusicInfo: true,
@@ -120,7 +122,7 @@ export function mergeSettings(partial: unknown): Settings {
   return {
     general: { ...DEFAULT_SETTINGS.general, ...p.general },
     audience: { ...DEFAULT_SETTINGS.audience, ...p.audience },
-    stage: { ...DEFAULT_SETTINGS.stage, ...p.stage },
+    stage: { ...DEFAULT_SETTINGS.stage, ...p.stage, showSongTitle: p.stage?.showSongTitle ?? p.stage?.showInfo ?? DEFAULT_SETTINGS.stage.showSongTitle },
     displays: { ...DEFAULT_SETTINGS.displays, ...p.displays },
     workspace: { ...DEFAULT_SETTINGS.workspace, ...p.workspace },
   };
