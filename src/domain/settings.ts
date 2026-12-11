@@ -24,6 +24,8 @@ export interface Settings {
     showChords: boolean;
     /** "Key: G | BPM: 120" in a bottom corner. */
     showMusicInfo: boolean;
+    showSongTitle: boolean;
+    showSectionName: boolean;
   };
   stage: {
     layout: "split" | "stacked";
@@ -75,6 +77,8 @@ export const DEFAULT_SETTINGS: Settings = {
     resolution: "1920x1080",
     showChords: false,
     showMusicInfo: false,
+    showSongTitle: false,
+    showSectionName: false,
   },
   stage: {
     layout: "split",
@@ -104,6 +108,8 @@ export function resolveAudienceStyle(s: Settings) {
     autoScale: s.audience.autoScale,
     showChords: s.audience.showChords,
     showMusicInfo: s.audience.showMusicInfo,
+    showSongTitle: s.audience.showSongTitle ?? false,
+    showSectionName: s.audience.showSectionName ?? false,
     showNextFirstLine: s.workspace.showNextFirstLine,
   };
 }

@@ -78,7 +78,7 @@ export function SlidePanel() {
                 )}
               >
                 <ScaledCanvas className="aspect-video w-full">
-                  <AudienceSlide slide={slide} next={next ?? null} style={style} />
+                  <AudienceSlide slide={slide} title={entryTitle(entry, revisions)} next={next ?? null} style={style} />
                 </ScaledCanvas>
                 <div className={cn("flex h-6 items-center gap-1.5 px-1.5 text-[11px]", live ? "bg-live text-live-foreground" : "text-muted-foreground")}>
                   <span className="tabular-nums">{i + 1}</span>

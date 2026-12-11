@@ -95,6 +95,8 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
             <Row label="Automatic font scaling"><Switch checked={a.autoScale} onCheckedChange={(v) => set("audience", { autoScale: v })} aria-label="Automatic font scaling" /></Row>
             <Row label="Show chords"><Switch checked={a.showChords} onCheckedChange={(v) => set("audience", { showChords: v })} aria-label="Show chords on audience display" /></Row>
             <Row label="Show key & BPM"><Switch checked={a.showMusicInfo} onCheckedChange={(v) => set("audience", { showMusicInfo: v })} aria-label="Show key and BPM on audience display" /></Row>
+            <Row label="Song title on first slide"><Switch checked={a.showSongTitle ?? false} onCheckedChange={(v) => set("audience", { showSongTitle: v })} aria-label="Show song title on first slide" /></Row>
+            <Row label="Slide section name"><Switch checked={a.showSectionName ?? false} onCheckedChange={(v) => set("audience", { showSectionName: v })} aria-label="Show slide section name" /></Row>
             <Row label="Display resolution">
               <Choice value={a.resolution} onChange={(v) => set("audience", { resolution: v })} options={["1920x1080", "1280x720", "3840x2160"].map((r) => ({ value: r, label: r }))} />
             </Row>
@@ -129,7 +131,7 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
         <div className="space-y-3 border-l border-border bg-panel p-3">
           <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Audience preview</div>
           <ScaledCanvas className="aspect-video w-full border border-border">
-            <AudienceSlide slide={frames.audience.slide ?? { text: sampleText }} next={frames.audience.next} style={resolveAudienceStyle(settings)} music={frames.audience.key ? frames.audience : { key: "G", bpm: 76 }} />
+            <AudienceSlide slide={frames.audience.slide ?? { text: sampleText, index: 0, sectionType: "verse", sectionLabel: "Verse 1" }} title={frames.audience.slide ? frames.audience.title : "Amazing Grace"} next={frames.audience.next} style={resolveAudienceStyle(settings)} music={frames.audience.key ? frames.audience : { key: "G", bpm: 76 }} />
           </ScaledCanvas>
           <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Stage preview</div>
           <ScaledCanvas className="aspect-video w-full border border-border">

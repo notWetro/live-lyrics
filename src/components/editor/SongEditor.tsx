@@ -203,7 +203,8 @@ export function SongEditor({ songId, initial, revLabel, onSaved }: { songId: str
           <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Preview — {draft.sections[sel.s]?.label ?? ""}</div>
           <ScaledCanvas className="aspect-video w-full border border-border">
             <AudienceSlide
-              slide={selected ? { text: stripChords(selected.text), ...(hasChords(selected.text) ? { chordText: selected.text } : {}) } : null}
+              slide={selected ? { text: stripChords(selected.text), index: draft.sections.slice(0, sel.s).reduce((count, section) => count + section.slides.length, 0) + sel.i, sectionType: draft.sections[sel.s]?.type ?? "custom", sectionLabel: draft.sections[sel.s]?.label ?? "", ...(hasChords(selected.text) ? { chordText: selected.text } : {}) } : null}
+              title={draft.title}
               style={{ ...resolveAudienceStyle(settings), showChords: previewChords }}
             />
           </ScaledCanvas>

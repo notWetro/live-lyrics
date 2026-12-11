@@ -1,22 +1,24 @@
 import { fitFontSize } from "@/domain/fit";
 import { formatMusicInfo } from "@/domain/music/arrangements";
-import { audienceContent, audienceNextLine } from "@/domain/output";
+import { audienceContent, audienceLabels, audienceNextLine } from "@/domain/output";
 import type { AudienceStyle } from "@/domain/settings";
 import type { PresentSlide } from "@/domain/types";
 import { CHORD_LINE_HEIGHT, ChordLyrics } from "./ChordLyrics";
 import { PresentationImage } from "./PresentationImage";
 
-type SlideLike = Pick<PresentSlide, "text" | "chordText" | "presentation">;
+type SlideLike = Pick<PresentSlide, "text" | "chordText" | "presentation"> & Partial<Pick<PresentSlide, "index" | "sectionType" | "sectionLabel">>;
 
 /** Audience output content on a 1920x1080 canvas. Colors come from user settings, not theme tokens. */
-export function AudienceSlide({ slide, next = null, style, black, music }: { slide: SlideLike | null; next?: SlideLike | null; style: AudienceStyle; black?: boolean; music?: { key: string; bpm: number | null } }) {
+export function AudienceSlide({ slide, next = null, title = "", style, black, music }: { slide: SlideLike | null; next?: SlideLike | null; title?: string; style: AudienceStyle; black?: boolean; music?: { key: string; bpm: number | null } }) {
   const content = audienceContent(slide, style);
   const text = content?.text ?? "";
   const chords = content?.chordText ?? null;
   const media = !black ? (slide?.presentation ?? null) : null;
   const nextLine = media ? "" : audienceNextLine(slide, next, style.showNextFirstLine);
+  const labels = audienceLabels(black ? null : slide, title, style);
+  const labelHeight = (labels.title ? 90 : 0) + (labels.section ? 65 : 0);
   const lineHeight = chords ? CHORD_LINE_HEIGHT : 1.25;
-  const size = text ? (style.autoScale ? fitFontSize(text, style.fontSize, undefined, nextLine ? 780 : undefined, lineHeight) : style.fontSize) : style.fontSize;
+  const size = text ? (style.autoScale ? fitFontSize(text, style.fontSize, undefined, (nextLine ? 780 : 864) - labelHeight, lineHeight) : style.fontSize) : style.fontSize;
   const justify = style.align === "left" ? "flex-start" : style.align === "right" ? "flex-end" : "center";
   const vertical = style.position === "top" ? "flex-start" : style.position === "bottom" ? "flex-end" : "center";
   const nextSize = nextLine ? Math.min(size * 0.8, fitFontSize(nextLine, size * 0.8, 1690, 140)) : 0;
@@ -41,6 +43,12 @@ export function AudienceSlide({ slide, next = null, style, black, music }: { sli
         <div style={{ position: "absolute", inset: 0 }}>
           <PresentationImage presentation={media} />
         </div>
+      ) : null}
+      {labels.title ? (
+        <div data-testid="audience-song-title" style={{ fontSize: fitFontSize(labels.title, 56, 1690, 70), lineHeight: 1.25, marginBottom: 20, textAlign: style.align, fontWeight: 600 }}>{labels.title}</div>
+      ) : null}
+      {labels.section ? (
+        <div data-testid="audience-section-name" style={{ fontSize: fitFontSize(labels.section, 36, 1690, 45), lineHeight: 1.25, marginBottom: 20, textAlign: style.align, fontWeight: 500, opacity: 0.7 }}>{labels.section}</div>
       ) : null}
       {!black && !media && content && text ? (
         <div style={{ fontSize: size, lineHeight: 1.25, whiteSpace: "pre-line", textAlign: style.align, fontWeight: 600, textShadow: "0 2px 8px rgba(0,0,0,.5)" }}>

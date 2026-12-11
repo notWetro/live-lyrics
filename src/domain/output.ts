@@ -43,3 +43,18 @@ export function audienceContent(
 export function audienceNextLine(slide: { text: string } | null, next: { text: string } | null, show: boolean): string {
   return show && slide && next ? firstLine(next.text) : "";
 }
+
+/** Labels apply to songs only; index is the slide's position in the chosen arrangement. */
+export function audienceLabels(
+  slide: Partial<Pick<PresentSlide, "index" | "sectionType" | "sectionLabel" | "presentation">> | null,
+  title: string,
+  style: Pick<AudienceStyle, "showSongTitle" | "showSectionName">,
+): { title: string; section: string } {
+  if (!slide?.sectionType || slide.sectionType === "text" || slide.sectionType === "media" || slide.presentation) {
+    return { title: "", section: "" };
+  }
+  return {
+    title: style.showSongTitle && slide.index === 0 ? title : "",
+    section: style.showSectionName ? (slide.sectionLabel ?? "") : "",
+  };
+}
