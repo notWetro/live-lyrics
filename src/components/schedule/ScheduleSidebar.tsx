@@ -1,7 +1,7 @@
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowUpCircle, Copy, FileText, GripVertical, MoreHorizontal, Music, Plus, Presentation, Trash2, Type, ListMinus } from "lucide-react";
+import { ArrowUpCircle, Copy, FileText, GripVertical, MoreHorizontal, Music, Plus, Presentation, Trash2, Type, ListMinus, BookOpen } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import { AddSongDialog } from "./AddSongDialog";
 import { TextEntryDialog } from "./TextEntryDialog";
 import { ScheduleMenu } from "./ScheduleMenu";
 import { PlaceholderDialog } from "./PlaceholderDialog";
+import { BibleDialog } from "./BibleDialog";
 
 function selectScheduleEntry(entry: ScheduleEntry) {
   useLive.getState().selectEntry(entry.id);
@@ -32,6 +33,7 @@ export function ScheduleSidebar() {
   const moveEntry = useLibrary((s) => s.moveEntry);
   const [addSong, setAddSong] = useState(false);
   const [textEdit, setTextEdit] = useState<{ open: boolean; entry?: ScheduleEntry }>({ open: false });
+  const [bibleOpen, setBibleOpen] = useState(false);
   const [placeholder, setPlaceholder] = useState<{ open: boolean; entry?: PlaceholderEntry }>({ open: false });
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
@@ -57,7 +59,10 @@ export function ScheduleSidebar() {
         <Button size="sm" variant="secondary" className="h-7 flex-1 gap-1 text-xs" onClick={() => void importPresentationFile()} disabled={!schedule}>
           <Presentation className="h-3.5 w-3.5" /> PDF deck
         </Button>
-        <Button size="sm" variant="ghost" className="h-6 w-full justify-start gap-1 text-xs" onClick={() => setPlaceholder({ open: true })} disabled={!schedule}>
+        <Button size="sm" variant="ghost" className="h-6 flex-1 justify-start gap-1 text-xs" onClick={() => setBibleOpen(true)} disabled={!schedule}>
+          <BookOpen className="h-3.5 w-3.5" /> Bible
+        </Button>
+        <Button size="sm" variant="ghost" className="h-6 flex-1 justify-start gap-1 text-xs" onClick={() => setPlaceholder({ open: true })} disabled={!schedule}>
           <ListMinus className="h-3.5 w-3.5" /> Placeholder
         </Button>
       </div>
@@ -101,6 +106,7 @@ export function ScheduleSidebar() {
       </div>
       <AddSongDialog open={addSong} onOpenChange={setAddSong} />
       <TextEntryDialog open={textEdit.open} entry={textEdit.entry} onOpenChange={(open) => setTextEdit({ open })} />
+      <BibleDialog open={bibleOpen} onOpenChange={setBibleOpen} />
       <PlaceholderDialog open={placeholder.open} entry={placeholder.entry} onOpenChange={(open) => setPlaceholder({ open })} />
     </aside>
   );

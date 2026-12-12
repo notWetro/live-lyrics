@@ -51,3 +51,4 @@ use the editor.
 - Schedule placeholders are labeled zero-slide entries; live navigation and next-slide lookup skip them, while Go live does nothing on a placeholder. Why: organization must never interrupt projection.
 - Schedule Up/Down keys are scoped to the focused entry list and select entries without changing live output; click and keyboard selection share file freshness checks. Why: browsing a schedule must not interrupt projection or bypass folder updates.
 - Chord-sheet PDFs (e.g. SongSelect) are read with bundled pdfjs-dist in src/lib/pdfText.ts; layout-to-ChordPro rules are pure in src/domain/import/pdfChords.ts. Why: offline, testable from a JSON fixture.
+- Bibles are imported Zefania/OpenSong XML parsed by pure src/domain/bible.ts, stored per translation via StorageService (src/state/bibles.ts); passages are added as ordinary text schedule entries. Why: offline, no licensing/API dependency, outputs and schedule export need no new entry type.
