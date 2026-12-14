@@ -5,8 +5,9 @@ import type { AudienceStyle } from "@/domain/settings";
 import type { PresentSlide } from "@/domain/types";
 import { CHORD_LINE_HEIGHT, ChordLyrics } from "./ChordLyrics";
 import { PresentationImage } from "./PresentationImage";
+import { CountdownView } from "./Countdown";
 
-type SlideLike = Pick<PresentSlide, "text" | "chordText" | "presentation"> & Partial<Pick<PresentSlide, "index" | "sectionType" | "sectionLabel">>;
+type SlideLike = Pick<PresentSlide, "text" | "chordText" | "presentation" | "countdown"> & Partial<Pick<PresentSlide, "index" | "sectionType" | "sectionLabel">>;
 
 /** Audience output content on a 1920x1080 canvas. Colors come from user settings, not theme tokens. */
 export function AudienceSlide({ slide, next = null, title = "", style, black, music }: { slide: SlideLike | null; next?: SlideLike | null; title?: string; style: AudienceStyle; black?: boolean; music?: { key: string; bpm: number | null } }) {
@@ -14,7 +15,8 @@ export function AudienceSlide({ slide, next = null, title = "", style, black, mu
   const text = content?.text ?? "";
   const chords = content?.chordText ?? null;
   const media = !black ? (slide?.presentation ?? null) : null;
-  const nextLine = media ? "" : audienceNextLine(slide, next, style.showNextFirstLine);
+  const countdown = !black ? (slide?.countdown ?? null) : null;
+  const nextLine = media || countdown ? "" : audienceNextLine(slide, next, style.showNextFirstLine);
   const labels = audienceLabels(black ? null : slide, title, style);
   const labelHeight = (labels.title ? 90 : 0) + (labels.section ? 65 : 0);
   const lineHeight = chords ? CHORD_LINE_HEIGHT : 1.25;
@@ -44,13 +46,14 @@ export function AudienceSlide({ slide, next = null, title = "", style, black, mu
           <PresentationImage presentation={media} />
         </div>
       ) : null}
+      {countdown ? <CountdownView countdown={countdown} fontFamily={`"${style.fontFamily}", system-ui, sans-serif`} color={style.textColor} /> : null}
       {labels.title ? (
         <div data-testid="audience-song-title" style={{ fontSize: fitFontSize(labels.title, 56, 1690, 70), lineHeight: 1.25, marginBottom: 20, textAlign: style.align, fontWeight: 600 }}>{labels.title}</div>
       ) : null}
       {labels.section ? (
         <div data-testid="audience-section-name" style={{ fontSize: fitFontSize(labels.section, 36, 1690, 45), lineHeight: 1.25, marginBottom: 20, textAlign: style.align, fontWeight: 500, opacity: 0.7 }}>{labels.section}</div>
       ) : null}
-      {!black && !media && content && text ? (
+      {!black && !media && !countdown && content && text ? (
         <div style={{ fontSize: size, lineHeight: 1.25, whiteSpace: "pre-line", textAlign: style.align, fontWeight: 600, textShadow: "0 2px 8px rgba(0,0,0,.5)" }}>
           {chords ? <ChordLyrics text={chords} align={style.align} /> : text}
         </div>

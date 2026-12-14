@@ -141,7 +141,22 @@ export interface PresentationBundle {
 
 /** Extend this union for media, scripture, countdowns, … */
 export interface PlaceholderEntry { id: string; type: "placeholder"; title: string }
-export type ScheduleEntry = SongEntry | TextEntry | PresentationEntry | PlaceholderEntry;
+/** Where the countdown sits on the audience screen. */
+export type TimerPosition = "top-left" | "top-center" | "top-right" | "middle-left" | "middle-center" | "middle-right" | "bottom-left" | "bottom-center" | "bottom-right";
+/** Counts down to a time of day (e.g. "10:00"), optionally over a background picture. */
+export interface CountdownEntry {
+  id: string;
+  type: "countdown";
+  title: string;
+  /** Target time of day, 24-hour "HH:MM". */
+  target: string;
+  position: TimerPosition;
+  /** Text shown above the timer, e.g. "Service starts in". */
+  message?: string;
+  /** Background picture as a downscaled JPEG data URL. */
+  background?: string;
+}
+export type ScheduleEntry = SongEntry | TextEntry | PresentationEntry | PlaceholderEntry | CountdownEntry;
 
 export interface Schedule {
   id: string;
@@ -166,6 +181,7 @@ export interface PresentSlide {
   stageNotes?: string;
   /** Reference to an imported PDF page. Small enough to send through the output bus. */
   presentation?: { id: string; page: number };
+  countdown?: { target: string; position: TimerPosition; message?: string; background?: string };
 }
 
 /** Output kinds; add more (e.g. "livestream") without touching the live engine. */

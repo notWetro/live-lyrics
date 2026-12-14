@@ -1,3 +1,4 @@
+import { formatClock } from "@/domain/countdown";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ChevronLeft,
@@ -265,12 +266,13 @@ export function Toolbar() {
 }
 
 function Clock() {
+  const format = useLibrary((s) => s.settings.general.timeFormat ?? "24h");
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(t);
   }, []);
-  return <span className="tabular-nums">{now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>;
+  return <span className="tabular-nums">{formatClock(now.getHours(), now.getMinutes(), format, now.getSeconds())}</span>;
 }
 
 function Cell({ children, className }: { children: ReactNode; className?: string }) {

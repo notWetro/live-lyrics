@@ -1,5 +1,6 @@
 export type TextAlign = "left" | "center" | "right";
 export type TextPosition = "top" | "middle" | "bottom";
+export type TimeFormat = "24h" | "12h";
 
 export interface Settings {
   general: {
@@ -8,6 +9,8 @@ export interface Settings {
     fontSize: number;
     background: string;
     textColor: string;
+    /** Clock display: 24-hour or AM/PM. */
+    timeFormat: TimeFormat;
   };
   audience: {
     /** Empty string = use general default. */
@@ -66,6 +69,7 @@ export const DEFAULT_SETTINGS: Settings = {
     fontSize: 84,
     background: "#000000",
     textColor: "#ffffff",
+    timeFormat: "24h",
   },
   audience: {
     fontFamily: "",

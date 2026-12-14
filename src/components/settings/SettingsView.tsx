@@ -75,6 +75,9 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
             <Row label="Default font size"><Num value={g.fontSize} onChange={(v) => set("general", { fontSize: v })} /></Row>
             <Row label="Default slide background"><Color value={g.background} onChange={(v) => set("general", { background: v })} /></Row>
             <Row label="Default text color"><Color value={g.textColor} onChange={(v) => set("general", { textColor: v })} /></Row>
+            <Row label="Time format">
+              <Choice value={g.timeFormat ?? "24h"} onChange={(v) => set("general", { timeFormat: v as "24h" | "12h" })} options={[{ value: "24h", label: "24-hour (14:30)" }, { value: "12h", label: "12-hour (2:30 PM)" }]} />
+            </Row>
           </TabsContent>
           <TabsContent value="audience" className="mt-0 max-w-lg space-y-3">
             <Row label="Output monitor">

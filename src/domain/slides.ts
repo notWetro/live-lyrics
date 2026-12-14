@@ -49,6 +49,12 @@ export function presentationSlides(entry: PresentationEntry): PresentSlide[] {
 export function entrySlides(entry: ScheduleEntry, revisions: Record<string, SongRevision>): PresentSlide[] {
   if (entry.type === "placeholder") return [];
   if (entry.type === "presentation") return presentationSlides(entry);
+  if (entry.type === "countdown") {
+    const countdown: NonNullable<PresentSlide["countdown"]> = { target: entry.target, position: entry.position };
+    if (entry.message) countdown.message = entry.message;
+    if (entry.background) countdown.background = entry.background;
+    return [{ key: `${entry.id}:countdown`, index: 0, sectionType: "text" as const, sectionLabel: entry.title || "Countdown", text: entry.title || "Countdown", countdown }];
+  }
   if (entry.type === "text") {
     return entry.slides.map((s, i) => ({
       key: s.id,
@@ -72,6 +78,7 @@ export function entryMusic(entry: ScheduleEntry | undefined, revisions: Record<s
 export function entryTitle(entry: ScheduleEntry, revisions: Record<string, SongRevision>): string {
   if (entry.type === "placeholder") return entry.title || "Placeholder";
   if (entry.type === "presentation") return entry.title || "Presentation";
+  if (entry.type === "countdown") return entry.title || "Countdown";
   if (entry.type === "text") return entry.title || "Text";
   return revisions[entry.revisionId]?.content.title ?? "Missing song";
 }

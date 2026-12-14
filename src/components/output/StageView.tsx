@@ -5,6 +5,7 @@ import { firstLine } from "@/domain/slides";
 import { formatMusicInfo } from "@/domain/music/arrangements";
 import { CHORD_LINE_HEIGHT, ChordLyrics } from "./ChordLyrics";
 import { PresentationImage } from "./PresentationImage";
+import { CountdownTime } from "./Countdown";
 
 /** Stage output on a 1920x1080 canvas: current, next, chords, info and notes per stage settings. */
 export function StageView({ frame }: { frame: OutputFrame }) {
@@ -30,7 +31,12 @@ export function StageView({ frame }: { frame: OutputFrame }) {
         <div style={{ flex: 1, display: "flex", flexDirection: split ? "row" : "column", gap: 40, minHeight: 0 }}>
           {st.showCurrent && (
             <div style={{ flex: 3, display: "flex", flexDirection: "column", justifyContent: "center", minHeight: 0 }}>
-              {slideMedia ? (
+              {slide?.countdown ? (
+                <div style={{ textAlign: "center" }}>
+                  <div style={{ fontSize: 40, color: st.accentColor, marginBottom: 12 }}>{slide.countdown.message || slide.sectionLabel}</div>
+                  <div data-testid="stage-countdown" style={{ fontSize: 240, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}><CountdownTime target={slide.countdown.target} /></div>
+                </div>
+              ) : slideMedia ? (
                 <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
                   <PresentationImage presentation={slideMedia} />
                 </div>

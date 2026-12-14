@@ -1,7 +1,7 @@
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowUpCircle, Copy, FileText, GripVertical, MoreHorizontal, Music, Plus, Presentation, Trash2, Type, ListMinus, BookOpen } from "lucide-react";
+import { ArrowUpCircle, Copy, FileText, GripVertical, MoreHorizontal, Music, Plus, Presentation, Trash2, Type, ListMinus, BookOpen, Timer } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { PanelHeader } from "@/components/app/AppShell";
 import { entryMusic, entrySlides, entryTitle } from "@/domain/slides";
 import { isOutdated } from "@/domain/songs";
-import type { PlaceholderEntry, ScheduleEntry } from "@/domain/types";
+import type { CountdownEntry, PlaceholderEntry, ScheduleEntry } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { useActiveSchedule, useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
@@ -20,6 +20,7 @@ import { TextEntryDialog } from "./TextEntryDialog";
 import { ScheduleMenu } from "./ScheduleMenu";
 import { PlaceholderDialog } from "./PlaceholderDialog";
 import { BibleDialog } from "./BibleDialog";
+import { CountdownDialog } from "./CountdownDialog";
 
 function selectScheduleEntry(entry: ScheduleEntry) {
   useLive.getState().selectEntry(entry.id);
@@ -35,6 +36,7 @@ export function ScheduleSidebar() {
   const [textEdit, setTextEdit] = useState<{ open: boolean; entry?: ScheduleEntry }>({ open: false });
   const [bibleOpen, setBibleOpen] = useState(false);
   const [placeholder, setPlaceholder] = useState<{ open: boolean; entry?: PlaceholderEntry }>({ open: false });
+  const [countdown, setCountdown] = useState<{ open: boolean; entry?: CountdownEntry }>({ open: false });
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
   const onDragEnd = (e: DragEndEvent) => {
@@ -64,6 +66,9 @@ export function ScheduleSidebar() {
         </Button>
         <Button size="sm" variant="ghost" className="h-6 flex-1 justify-start gap-1 text-xs" onClick={() => setPlaceholder({ open: true })} disabled={!schedule}>
           <ListMinus className="h-3.5 w-3.5" /> Placeholder
+        </Button>
+        <Button size="sm" variant="ghost" className="h-6 flex-1 justify-start gap-1 text-xs" onClick={() => setCountdown({ open: true })} disabled={!schedule}>
+          <Timer className="h-3.5 w-3.5" /> Timer
         </Button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -97,7 +102,7 @@ export function ScheduleSidebar() {
                 }}
               >
                 {schedule.entries.map((entry, i) => (
-                  <EntryRow key={entry.id} entry={entry} index={i} onEditText={() => setTextEdit({ open: true, entry })} onEditPlaceholder={() => { if (entry.type === "placeholder") setPlaceholder({ open: true, entry }); }} />
+                  <EntryRow key={entry.id} entry={entry} index={i} onEditText={() => setTextEdit({ open: true, entry })} onEditPlaceholder={() => { if (entry.type === "placeholder") setPlaceholder({ open: true, entry }); }} onEditCountdown={() => { if (entry.type === "countdown") setCountdown({ open: true, entry }); }} />
                 ))}
               </ul>
             </SortableContext>
@@ -108,11 +113,12 @@ export function ScheduleSidebar() {
       <TextEntryDialog open={textEdit.open} entry={textEdit.entry} onOpenChange={(open) => setTextEdit({ open })} />
       <BibleDialog open={bibleOpen} onOpenChange={setBibleOpen} />
       <PlaceholderDialog open={placeholder.open} entry={placeholder.entry} onOpenChange={(open) => setPlaceholder({ open })} />
+      <CountdownDialog open={countdown.open} entry={countdown.entry} onOpenChange={(open) => setCountdown({ open })} />
     </aside>
   );
 }
 
-function EntryRow({ entry, index, onEditText, onEditPlaceholder }: { entry: ScheduleEntry; index: number; onEditText: () => void; onEditPlaceholder: () => void }) {
+function EntryRow({ entry, index, onEditText, onEditPlaceholder, onEditCountdown }: { entry: ScheduleEntry; index: number; onEditText: () => void; onEditPlaceholder: () => void; onEditCountdown: () => void }) {
   const revisions = useLibrary((s) => s.revisions);
   const songs = useLibrary((s) => s.songs);
   const { removeEntry, duplicateEntry, updateEntryToLatest } = useLibrary.getState();
@@ -156,6 +162,8 @@ function EntryRow({ entry, index, onEditText, onEditPlaceholder }: { entry: Sche
         <Music className="h-3.5 w-3.5 shrink-0 text-primary" />
       ) : entry.type === "presentation" ? (
         <Presentation className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+      ) : entry.type === "countdown" ? (
+        <Timer className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       ) : entry.type === "placeholder" ? (
         <ListMinus className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       ) : (
@@ -168,7 +176,7 @@ function EntryRow({ entry, index, onEditText, onEditPlaceholder }: { entry: Sche
             "Placeholder"
           ) : (
             <>
-              {entry.type === "song" ? (musicLabel ? `${musicLabel} · rev ${rev?.rev ?? "?"}` : `Song · rev ${rev?.rev ?? "?"}`) : entry.type === "presentation" ? "PDF deck" : "Text"} · {count} slides
+              {entry.type === "song" ? (musicLabel ? `${musicLabel} · rev ${rev?.rev ?? "?"}` : `Song · rev ${rev?.rev ?? "?"}`) : entry.type === "presentation" ? "PDF deck" : entry.type === "countdown" ? "Countdown" : "Text"} · {count} slides
             </>
           )}
         </div>
@@ -193,6 +201,7 @@ function EntryRow({ entry, index, onEditText, onEditPlaceholder }: { entry: Sche
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
           {entry.type === "text" && <DropdownMenuItem onClick={onEditText}>Edit text</DropdownMenuItem>}
+          {entry.type === "countdown" && <DropdownMenuItem onClick={onEditCountdown}>Edit countdown</DropdownMenuItem>}
           {entry.type === "placeholder" && <DropdownMenuItem onClick={onEditPlaceholder}>Rename placeholder</DropdownMenuItem>}
           {outdated && <DropdownMenuItem onClick={() => updateEntryToLatest(entry.id)}>Update to latest version</DropdownMenuItem>}
           <DropdownMenuItem onClick={() => duplicateEntry(entry.id)}>
