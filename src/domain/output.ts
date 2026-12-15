@@ -23,6 +23,7 @@ export interface OutputFrame {
   slideCount: number;
   audience: AudienceStyle;
   stage: Settings["stage"];
+  livestream: Settings["livestream"];
 }
 
 /** What an output actually shows after its own enabled/black state is applied. */
@@ -57,4 +58,14 @@ export function audienceLabels(
     title: style.showSongTitle && slide.index === 0 ? title : "",
     section: style.showSectionName ? (slide.sectionLabel ?? "") : "",
   };
+}
+
+/** Chroma is for HDMI/window capture; transparent requires alpha-aware capture. */
+export function livestreamBackground(mode: Settings["livestream"]["background"]): string {
+  return mode === "green" ? "#00ff00" : mode === "blue" ? "#0000ff" : "transparent";
+}
+
+/** Text only: do not accidentally cover the video with PDF pages or timer backgrounds. */
+export function livestreamContent(slide: PresentSlide | null): PresentSlide | null {
+  return !slide || slide.presentation || slide.countdown || slide.sectionType === "media" ? null : slide;
 }

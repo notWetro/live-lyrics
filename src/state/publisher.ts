@@ -15,6 +15,7 @@ export function useOutputPublisher() {
       const frames = buildFrames(schedule, lib.revisions, lib.settings, useLive.getState());
       bus.post({ type: "frame", frame: frames.audience });
       bus.post({ type: "frame", frame: frames.stage });
+      bus.post({ type: "frame", frame: frames.livestream });
     };
     const unsubs = [
       useLibrary.subscribe(publish),

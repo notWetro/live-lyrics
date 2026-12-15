@@ -7,6 +7,7 @@ import {
   FileInput,
   LayoutGrid,
   MonitorPlay,
+  Tv,
   MonitorSpeaker,
   Moon,
   Music2,
@@ -171,6 +172,7 @@ export function MenuBar() {
           <MenubarCheckboxItem checked={outputs.stage.black} onCheckedChange={() => live().toggleBlack("stage")}>
             Black stage
           </MenubarCheckboxItem>
+          <MenubarCheckboxItem checked={outputs.livestream.black} onCheckedChange={() => live().toggleBlack("livestream")}>Hide livestream text</MenubarCheckboxItem>
         </MenubarContent>
       </MenubarMenu>
 
@@ -179,7 +181,7 @@ export function MenuBar() {
         <MenubarContent className="menu-content">
           {OUTPUT_KINDS.map((k) => (
             <MenubarSub key={k}>
-              <MenubarSubTrigger>{k === "audience" ? "Audience output" : "Stage output"}</MenubarSubTrigger>
+              <MenubarSubTrigger>{k === "audience" ? "Audience output" : k === "stage" ? "Stage output" : "Livestream output"}</MenubarSubTrigger>
               <MenubarSubContent className="menu-content">
                 <MenubarItem onClick={() => void setOutputEnabled(k, true)}>Turn on</MenubarItem>
                 <MenubarItem onClick={() => void setOutputEnabled(k, false)}>Turn off</MenubarItem>
@@ -259,6 +261,7 @@ export function Toolbar() {
       <Sep />
       <ToolButton icon={MonitorPlay} label="Audience" active={outputs.audience.enabled} onClick={() => void toggleOutput("audience")} />
       <ToolButton icon={MonitorSpeaker} label="Stage" active={outputs.stage.enabled} onClick={() => void toggleOutput("stage")} />
+      <ToolButton icon={Tv} label="Livestream" active={outputs.livestream.enabled} onClick={() => void toggleOutput("livestream")} />
       <div className="ml-auto" />
       <ToolButton icon={PanelRight} label="Live panel" active={livePanelOpen} onClick={() => useUi.getState().toggleLivePanel()} />
     </div>

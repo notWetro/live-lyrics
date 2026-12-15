@@ -84,7 +84,9 @@ export const tauriWindows: WindowService = {
     }
     const win = new WebviewWindow(outputLabel(kind), {
       url: `/output/${kind}`,
-      title: kind === "audience" ? "Live Lyrics – Audience" : "Live Lyrics – Stage",
+      title: `Live Lyrics – ${kind === "audience" ? "Audience" : kind === "stage" ? "Stage" : "Livestream"}`,
+      transparent: kind === "livestream",
+      ...(kind === "livestream" ? { backgroundColor: "#00000000", shadow: false } : {}),
       x: pos.x / scale,
       y: pos.y / scale,
       width: fullscreen ? size.width / scale : 960,

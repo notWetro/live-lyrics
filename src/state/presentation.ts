@@ -12,7 +12,10 @@ import { useLive } from "./live";
 
 function outputOptions(kind: OutputKind) {
   const d = useLibrary.getState().settings.displays;
-  return { displayId: kind === "audience" ? d.audienceDisplayId : d.stageDisplayId, fullscreen: d.fullscreen };
+  return {
+    displayId: kind === "audience" ? d.audienceDisplayId : kind === "stage" ? d.stageDisplayId : d.livestreamDisplayId,
+    fullscreen: kind === "livestream" ? d.livestreamFullscreen : d.fullscreen,
+  };
 }
 
 /** Turn a display output on (open its window on the assigned monitor) or off (close it). */
@@ -125,10 +128,12 @@ export function buildFrames(
     slideCount: slides.length,
     audience: resolveAudienceStyle(settings),
     stage: settings.stage,
+    livestream: settings.livestream,
   };
   return {
     audience: { kind: "audience", ...live.outputs.audience, ...base, next: live.cleared ? null : nextInEntry },
     stage: { kind: "stage", ...live.outputs.stage, ...base, next: live.cleared ? null : stageNext },
+    livestream: { kind: "livestream", ...live.outputs.livestream, ...base, next: null },
   };
 }
 

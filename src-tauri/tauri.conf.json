@@ -10,6 +10,7 @@
     "frontendDist": "../dist-desktop"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
         "label": "main",

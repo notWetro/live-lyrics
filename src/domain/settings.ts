@@ -44,9 +44,25 @@ export interface Settings {
     textColor: string;
     accentColor: string;
   };
+  livestream: {
+    fontFamily: string;
+    fontSize: number;
+    textColor: string;
+    align: TextAlign;
+    position: TextPosition;
+    /** Text box height and edge margin, in pixels on the 1080p canvas. */
+    boxHeight: number;
+    margin: number;
+    background: "transparent" | "green" | "blue";
+    shadow: boolean;
+    showSongTitle: boolean;
+    showSectionName: boolean;
+  };
   displays: {
     audienceDisplayId: string;
     stageDisplayId: string;
+    livestreamDisplayId: string;
+    livestreamFullscreen: boolean;
     fullscreen: boolean;
   };
   workspace: {
@@ -99,7 +115,12 @@ export const DEFAULT_SETTINGS: Settings = {
     textColor: "#f5f5f5",
     accentColor: "#f5b942",
   },
-  displays: { audienceDisplayId: "", stageDisplayId: "", fullscreen: true },
+  livestream: {
+    fontFamily: "Montserrat Variable", fontSize: 64, textColor: "#ffffff",
+    align: "center", position: "bottom", boxHeight: 300, margin: 80,
+    background: "transparent", shadow: true, showSongTitle: false, showSectionName: false,
+  },
+  displays: { audienceDisplayId: "", stageDisplayId: "", livestreamDisplayId: "", fullscreen: true, livestreamFullscreen: false },
   workspace: { showNextFirstLine: true },
 };
 
@@ -127,6 +148,7 @@ export function mergeSettings(partial: unknown): Settings {
     general: { ...DEFAULT_SETTINGS.general, ...p.general },
     audience: { ...DEFAULT_SETTINGS.audience, ...p.audience },
     stage: { ...DEFAULT_SETTINGS.stage, ...p.stage, showSongTitle: p.stage?.showSongTitle ?? p.stage?.showInfo ?? DEFAULT_SETTINGS.stage.showSongTitle },
+    livestream: { ...DEFAULT_SETTINGS.livestream, ...p.livestream },
     displays: { ...DEFAULT_SETTINGS.displays, ...p.displays },
     workspace: { ...DEFAULT_SETTINGS.workspace, ...p.workspace },
   };

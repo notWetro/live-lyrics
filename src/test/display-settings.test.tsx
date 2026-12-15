@@ -9,7 +9,7 @@ afterEach(cleanup);
 
 function renderStage(showSongTitle: boolean, showInfo: boolean, showMusicInfo = false) {
   const frames = buildFrames(null, {}, DEFAULT_SETTINGS, { ...useLive.getState(), cleared: true, outputs: {
-    audience: { enabled: true, black: false }, stage: { enabled: true, black: false },
+    ...useLive.getState().outputs, audience: { enabled: true, black: false }, stage: { enabled: true, black: false },
   },
   });
   render(<StageView frame={{ ...frames.stage, title: "Test Song", info: "Test Artist", slideNumber: 2, slideCount: 4, key: "G", bpm: 76,

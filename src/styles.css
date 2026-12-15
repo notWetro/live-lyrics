@@ -211,3 +211,9 @@
     display: block;
   }
 }
+
+/* Keep the whole document alpha-transparent, including letterboxing, for streaming capture. */
+html:has([data-output-kind="livestream"]),
+body:has([data-output-kind="livestream"]) {
+  background: transparent;
+}

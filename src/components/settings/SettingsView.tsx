@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PanelHeader } from "@/components/app/AppShell";
+import { LivestreamSlide } from "@/components/output/LivestreamSlide";
 import { AudienceSlide } from "@/components/output/AudienceSlide";
 import { ScaledCanvas } from "@/components/output/ScaledCanvas";
 import { StageView } from "@/components/output/StageView";
@@ -21,7 +22,7 @@ function useSet() {
   return <K extends Section>(section: K, patch: Partial<Settings[K]>) => update((s) => ({ ...s, [section]: { ...s[section], ...patch } }));
 }
 
-const TABS = ["general", "audience", "stage", "displays"] as const;
+const TABS = ["general", "audience", "stage", "livestream", "displays"] as const;
 
 function monitorOptions(list: DisplayInfo[], currentId: string) {
   const opts = [
@@ -53,9 +54,10 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
     set("displays", patch);
     if ("audienceDisplayId" in patch || "fullscreen" in patch) void syncOpenOutputDisplay("audience");
     if ("stageDisplayId" in patch || "fullscreen" in patch) void syncOpenOutputDisplay("stage");
+    if ("livestreamDisplayId" in patch || "livestreamFullscreen" in patch) void syncOpenOutputDisplay("livestream");
   };
   const sampleText = "Amazing grace! How sweet the sound\nThat saved a wretch like me!";
-  const { general: g, audience: a, stage: st, displays: d } = settings;
+  const { general: g, audience: a, stage: st, livestream: ls, displays: d } = settings;
 
   return (
     <div className="flex h-full flex-col">
@@ -63,7 +65,7 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
       <Tabs value={tab} onValueChange={setTab} className="grid min-h-0 flex-1 grid-cols-[200px_minmax(0,1fr)_480px] gap-0">
         <TabsList className="flex h-full flex-col items-stretch justify-start rounded-none border-r border-border bg-panel p-1">
           {TABS.map((t) => (
-            <TabsTrigger key={t} value={t} className="justify-start rounded-sm capitalize">{t === "audience" ? "Audience display" : t === "stage" ? "Stage display" : t}</TabsTrigger>
+            <TabsTrigger key={t} value={t} className="justify-start rounded-sm capitalize">{t === "audience" ? "Audience display" : t === "stage" ? "Stage display" : t === "livestream" ? "Livestream display" : t}</TabsTrigger>
           ))}
         </TabsList>
         <div className="min-h-0 overflow-y-auto p-4">
@@ -129,6 +131,23 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
             <Row label="Text color"><Color value={st.textColor} onChange={(v) => set("stage", { textColor: v })} /></Row>
             <Row label="Accent color"><Color value={st.accentColor} onChange={(v) => set("stage", { accentColor: v })} /></Row>
           </TabsContent>
+          <TabsContent value="livestream" className="mt-0 max-w-lg space-y-3">
+            <Row label="Output monitor"><Choice value={d.livestreamDisplayId || "__none"} onChange={(v) => updateDisplays({ livestreamDisplayId: v === "__none" ? "" : v })} options={monitorOptions(monitors, d.livestreamDisplayId)} /></Row>
+            <Row label="Open fullscreen"><Switch checked={d.livestreamFullscreen} onCheckedChange={(v) => updateDisplays({ livestreamFullscreen: v })} aria-label="Open livestream fullscreen" /></Row>
+            <Row label="Font family"><Choice value={ls.fontFamily} onChange={(v) => set("livestream", { fontFamily: v })} options={FONT_OPTIONS} /></Row>
+            <Row label="Font size (max)"><Num label="Livestream font size" value={ls.fontSize} onChange={(v) => set("livestream", { fontSize: v })} /></Row>
+            <Row label="Text color"><Color value={ls.textColor} onChange={(v) => set("livestream", { textColor: v })} /></Row>
+            <Row label="Text alignment"><Choice value={ls.align} onChange={(v) => set("livestream", { align: v as "left" | "center" | "right" })} options={[{ value: "left", label: "Left" }, { value: "center", label: "Center" }, { value: "right", label: "Right" }]} /></Row>
+            <Row label="Text position"><Choice value={ls.position} onChange={(v) => set("livestream", { position: v as "top" | "middle" | "bottom" })} options={[{ value: "top", label: "Top" }, { value: "middle", label: "Middle" }, { value: "bottom", label: "Bottom" }]} /></Row>
+            <Row label="Text box height (px)"><Input aria-label="Livestream text box height" type="number" min={120} max={900} value={ls.boxHeight} onChange={(e) => set("livestream", { boxHeight: Math.min(900, Math.max(120, Number(e.target.value) || 120)) })} className="h-8 w-24" /></Row>
+            <Row label="Edge margin (px)"><Input aria-label="Livestream edge margin" type="number" min={0} max={200} value={ls.margin} onChange={(e) => set("livestream", { margin: Math.min(200, Math.max(0, Number(e.target.value) || 0)) })} className="h-8 w-24" /></Row>
+            <Row label="Background"><Choice value={ls.background} onChange={(v) => set("livestream", { background: v as "transparent" | "green" | "blue" })} options={[{ value: "transparent", label: "Transparent (alpha capture)" }, { value: "green", label: "Chroma green" }, { value: "blue", label: "Chroma blue" }]} /></Row>
+            <Row label="Text shadow"><Switch checked={ls.shadow} onCheckedChange={(v) => set("livestream", { shadow: v })} aria-label="Livestream text shadow" /></Row>
+            <Row label="Song title on first slide"><Switch checked={ls.showSongTitle} onCheckedChange={(v) => set("livestream", { showSongTitle: v })} aria-label="Livestream song title on first slide" /></Row>
+            <Row label="Slide section name"><Switch checked={ls.showSectionName} onCheckedChange={(v) => set("livestream", { showSectionName: v })} aria-label="Livestream slide section name" /></Row>
+            <Hint>Text-only output follows the live lyrics and text slides, without chords, next line, PDF decks or timers. Text shrinks to fit this box. Settings are independent of Audience and Stage.</Hint>
+            <Hint>On the streaming PC, capture the output via your HDMI/capture setup and apply a chroma-key filter for green/blue. HDMI does not carry transparency; alpha needs capture software that supports it. This does not send video over Wi-Fi or NDI.</Hint>
+          </TabsContent>
           <TabsContent value="displays" className="mt-0 max-w-lg space-y-3">
             <DisplaysTab displays={d} list={monitors} onRefresh={refreshMonitors} onChange={updateDisplays} />
           </TabsContent>
@@ -137,6 +156,10 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
           <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Audience preview</div>
           <ScaledCanvas className="aspect-video w-full border border-border">
             <AudienceSlide slide={frames.audience.slide ?? { text: sampleText, index: 0, sectionType: "verse", sectionLabel: "Verse 1" }} title={frames.audience.slide ? frames.audience.title : "Amazing Grace"} next={frames.audience.next} style={resolveAudienceStyle(settings)} music={frames.audience.key ? frames.audience : { key: "G", bpm: 76 }} />
+          </ScaledCanvas>
+          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Livestream preview</div>
+          <ScaledCanvas className="aspect-video w-full border border-border bg-muted">
+            <LivestreamSlide slide={frames.livestream.slide ?? { key: "sample", text: sampleText, index: 0, sectionType: "verse", sectionLabel: "Verse 1" }} title={frames.livestream.slide ? frames.livestream.title : "Amazing Grace"} style={ls} />
           </ScaledCanvas>
           <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Stage preview</div>
           <ScaledCanvas className="aspect-video w-full border border-border">
@@ -184,6 +207,8 @@ function DisplaysTab({
       </div>
       <Row label="Audience monitor"><Choice value={displays.audienceDisplayId || "__none"} onChange={(v) => onChange({ audienceDisplayId: v === "__none" ? "" : v })} options={monitorOptions(list, displays.audienceDisplayId)} /></Row>
       <Row label="Stage monitor"><Choice value={displays.stageDisplayId || "__none"} onChange={(v) => onChange({ stageDisplayId: v === "__none" ? "" : v })} options={monitorOptions(list, displays.stageDisplayId)} /></Row>
+      <Row label="Livestream monitor"><Choice value={displays.livestreamDisplayId || "__none"} onChange={(v) => onChange({ livestreamDisplayId: v === "__none" ? "" : v })} options={monitorOptions(list, displays.livestreamDisplayId)} /></Row>
+      <Row label="Livestream fullscreen"><Switch checked={displays.livestreamFullscreen} onCheckedChange={(v) => onChange({ livestreamFullscreen: v })} aria-label="Open livestream fullscreen" /></Row>
       <Row label="Open outputs fullscreen"><Switch checked={displays.fullscreen} onCheckedChange={(v) => onChange({ fullscreen: v })} aria-label="Open outputs fullscreen" /></Row>
       <Hint>Turn each output on or off from the Live panel or toolbar to open or close its window on the chosen monitor.</Hint>
     </>
@@ -206,8 +231,8 @@ function Choice({ value, onChange, options }: { value: string; onChange: (v: str
     </Select>
   );
 }
-function Num({ value, onChange }: { value: number; onChange: (v: number) => void }) {
-  return <Input type="number" min={16} max={240} value={value} onChange={(e) => onChange(Math.min(240, Math.max(16, Number(e.target.value) || 16)))} className="h-8 w-24" />;
+function Num({ value, onChange, label }: { value: number; onChange: (v: number) => void; label?: string }) {
+  return <Input aria-label={label} type="number" min={16} max={240} value={value} onChange={(e) => onChange(Math.min(240, Math.max(16, Number(e.target.value) || 16)))} className="h-8 w-24" />;
 }
 function Color({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (

@@ -185,5 +185,5 @@ export interface PresentSlide {
 }
 
 /** Output kinds; add more (e.g. "livestream") without touching the live engine. */
-export type OutputKind = "audience" | "stage";
-export const OUTPUT_KINDS: OutputKind[] = ["audience", "stage"];
+export type OutputKind = "audience" | "stage" | "livestream";
+export const OUTPUT_KINDS: OutputKind[] = ["audience", "stage", "livestream"];

@@ -27,7 +27,7 @@ export const useLive = create<LiveState>()((set) => ({
   liveEntryId: null,
   liveSlideIndex: 0,
   cleared: true,
-  outputs: { audience: { enabled: false, black: false }, stage: { enabled: false, black: false } },
+  outputs: { audience: { enabled: false, black: false }, stage: { enabled: false, black: false }, livestream: { enabled: false, black: false } },
 
   selectEntry: (id) => set({ selectedEntryId: id, selectedSlideIndex: 0 }),
   selectSlide: (index) => set({ selectedSlideIndex: index }),

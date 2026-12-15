@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, ExternalLink, Eraser, Moon, Send } from "luc
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { PanelHeader } from "@/components/app/AppShell";
+import { LivestreamSlide } from "@/components/output/LivestreamSlide";
 import { AudienceSlide } from "@/components/output/AudienceSlide";
 import { ScaledCanvas } from "@/components/output/ScaledCanvas";
 import { StageView } from "@/components/output/StageView";
@@ -57,6 +58,13 @@ export function LivePanel() {
 
         <OutputControl kind="audience" />
         <OutputControl kind="stage" />
+        <OutputControl kind="livestream" />
+        <div className="space-y-1 p-2">
+          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Livestream preview{!frames.livestream.enabled && " (off)"}</div>
+          <ScaledCanvas className="aspect-video w-full border border-border bg-muted">
+            <LivestreamSlide slide={frames.livestream.slide} title={frames.livestream.title} style={frames.livestream.livestream} hidden={frames.livestream.black} />
+          </ScaledCanvas>
+        </div>
 
         <div className="space-y-1 p-2">
           <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
@@ -74,7 +82,7 @@ export function LivePanel() {
 function OutputControl({ kind }: { kind: OutputKind }) {
   const out = useLive((s) => s.outputs[kind]);
   const { toggleBlack } = useLive.getState();
-  const label = kind === "audience" ? "Audience" : "Stage";
+  const label = kind === "audience" ? "Audience" : kind === "stage" ? "Stage" : "Livestream";
   return (
     <div className="mx-2 mb-2 border border-border bg-background/40 p-2">
       <div className="mb-2 flex items-center justify-between">
@@ -92,7 +100,7 @@ function OutputControl({ kind }: { kind: OutputKind }) {
           onClick={() => toggleBlack(kind)}
           aria-pressed={out.black}
         >
-          <Moon className="h-3.5 w-3.5" /> Black
+          <Moon className="h-3.5 w-3.5" /> {kind === "livestream" ? "Hide text" : "Black"}
         </Button>
         <Button
           size="sm"

@@ -1,9 +1,11 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { LivestreamSlide } from "@/components/output/LivestreamSlide";
+import { DEFAULT_SETTINGS } from "@/domain/settings";
 import { AudienceSlide } from "@/components/output/AudienceSlide";
 import { ScaledCanvas } from "@/components/output/ScaledCanvas";
 import { StageView } from "@/components/output/StageView";
-import { visibleSlide, type OutputFrame } from "@/domain/output";
+import { livestreamBackground, visibleSlide, type OutputFrame } from "@/domain/output";
 import { OUTPUT_KINDS, type OutputKind } from "@/domain/types";
 import { getOutputBus, services } from "@/services";
 
@@ -14,7 +16,7 @@ export const Route = createFileRoute("/output/$kind")({
   },
   head: ({ params }) => ({
     meta: [
-      { title: `${params.kind === "stage" ? "Stage" : "Audience"} output — Live Lyrics` },
+      { title: `${params.kind === "stage" ? "Stage" : params.kind === "livestream" ? "Livestream" : "Audience"} output — Live Lyrics` },
       { name: "description", content: "Live Lyrics presentation output." },
       { property: "og:title", content: "Live Lyrics output" },
       { property: "og:description", content: "Live Lyrics presentation output." },
@@ -48,9 +50,11 @@ function OutputPage() {
   };
 
   return (
-    <div className="h-screen w-screen cursor-none overflow-hidden" style={{ background: "#000" }} onDoubleClick={toggleFullscreen} title="Double-click for fullscreen">
+    <div data-output-kind={kind} className="h-screen w-screen cursor-none overflow-hidden" style={{ background: kind === "livestream" ? livestreamBackground(frame?.livestream.background ?? "transparent") : "#000" }} onDoubleClick={toggleFullscreen} title="Double-click for fullscreen">
       <ScaledCanvas className="h-full w-full">
-        {!frame ? (
+        {kind === "livestream" ? (
+          <LivestreamSlide slide={frame ? visibleSlide(frame) : null} title={frame?.title ?? ""} style={frame?.livestream ?? DEFAULT_SETTINGS.livestream} />
+        ) : !frame ? (
           <div style={{ width: 1920, height: 1080, background: "#000" }} />
         ) : kind === "stage" ? (
           <StageView frame={frame} />

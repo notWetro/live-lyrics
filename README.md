@@ -2,7 +2,7 @@
 
 If you want to support the further development you can [buy me a coffee](https://buymeacoffee.com/wetro)
 
-Offline desktop presentation software for churches and live music: song library, service schedules and separate audience/stage outputs on multiple displays. Built with React + TypeScript + Vite and packaged as a native app with **Tauri 2** (Windows, macOS, optional Linux). All data is stored locally (SQLite in the desktop app, IndexedDB in the browser preview).
+Offline desktop presentation software for churches and live music: song library, service schedules and separate audience/stage/livestream outputs on multiple displays. Built with React + TypeScript + Vite and packaged as a native app with **Tauri 2** (Windows, macOS, optional Linux). All data is stored locally (SQLite in the desktop app, IndexedDB in the browser preview).
 
 ## Install (end users)
 
@@ -61,3 +61,7 @@ Code signing (to remove OS warnings) requires an Apple Developer ID and a Window
 - `src/components/`, `src/routes/` — UI
 - `src-tauri/` — native Tauri 2 shell
 - `docs/TAURI.md` — details on native features and next steps
+
+## Livestream overlay
+
+Open **Settings → Livestream display** for independent text size, position, font, shadow and transparent/chroma backgrounds. Toggle **Livestream** in the toolbar or Live panel. For a separate streaming PC over HDMI, choose chroma green/blue and apply a chroma-key filter in your streaming software; standard HDMI does not carry transparency. See [the capture guide](docs/LIVESTREAM.md) for local capture, fullscreen setup and limitations.

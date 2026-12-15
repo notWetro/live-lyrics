@@ -8,3 +8,6 @@
 - [x] Chords (ChordPro), key/BPM, transposition, song versions, per-display chord settings, printing
 - [ ] First real Windows/macOS build via GitHub Actions — needs the project connected to GitHub
 - [ ] More content types (media, scripture), more import formats
+
+- [x] Livestream: independent output, styling, monitor, previews, capture guide and browser/test checks
+- [ ] Verify native Livestream alpha/chroma capture on Windows/macOS — requires those systems and capture hardware/software
