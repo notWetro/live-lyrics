@@ -2,6 +2,7 @@ use tauri::{Emitter, Manager, WindowEvent};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 mod churchtools;
+mod office;
 mod stage_server;
 use stage_server::{StageServer, StageStatus};
 
@@ -56,6 +57,16 @@ async fn churchtools_download(base_url: String, token: String, file_url: String)
     churchtools::download_file(&base_url, &token, &file_url).await
 }
 
+#[tauri::command]
+fn detect_office_converter() -> Option<String> {
+    office::detect_converter()
+}
+
+#[tauri::command]
+async fn convert_pptx_to_pdf(data: Vec<u8>) -> Result<Vec<u8>, String> {
+    office::convert_pptx_to_pdf(data).await
+}
+
 /// Opens the system print dialog for the calling window (printing and "Save as PDF").
 #[tauri::command]
 fn print_page(window: tauri::WebviewWindow) -> Result<(), String> {
@@ -69,7 +80,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .manage(Mutex::new(StageServer::new()))
-        .invoke_handler(tauri::generate_handler![print_page, start_stage_server, stop_stage_server, stage_server_status, set_stage_remote_control, broadcast_stage_frame, churchtools_request, churchtools_download])
+        .invoke_handler(tauri::generate_handler![print_page, start_stage_server, stop_stage_server, stage_server_status, set_stage_remote_control, broadcast_stage_frame, churchtools_request, churchtools_download, detect_office_converter, convert_pptx_to_pdf])
         .on_window_event(|window, event| {
             // Closing the control window quits the app, output windows included.
             if let WindowEvent::CloseRequested { .. } = event {

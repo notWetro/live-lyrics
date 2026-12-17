@@ -64,13 +64,14 @@ Code signing (to remove OS warnings) requires an Apple Developer ID and a Window
 - `docs/MUSIC.md` — ChordPro, transposition, arrangements, and print sheets
 - `docs/SONG_FILES.md` — plain-text `.ll` song folder format
 - `docs/BIBLES.md` — offline Zefania/OpenSong/OSIS XML Bibles and slide formatting
+- `docs/PRESENTATIONS.md` — hybrid PowerPoint (`.pptx`) import (Option B native Office export + Option C built-in offline renderer, plus Option A reference)
 - `docs/LIVESTREAM.md` — livestream overlay capture guide
 - `docs/CHURCHTOOLS.md` — optional ChurchTools event & agenda import
 
 ## Key features
 
 - **Offline-first song library & schedules:** Plain-text `.ll` song files in a local folder, inline ChordPro chords with non-destructive per-schedule transposition, named placeholders, countdown timers, and Drag & Drop into the schedule.
-- **Presentations & images:** Offline `.pptx` (PowerPoint), `.pdf`, and image (`.png`/`.jpg`/`.webp`) slide import rendered to 1920×1080 slides — no PowerPoint installation required.
+- **Presentations & images:** Hybrid `.pptx` (PowerPoint) import — automatically uses locally installed Microsoft PowerPoint (Windows COM / macOS AppleScript) or LibreOffice (`--headless`) for pixel-exact slides, with automatic `<p:timing>` click-reveal step expansion and seamless fallback to the built-in offline OOXML renderer (hanging bullets + click steps), plus `.pdf` and image (`.png`/`.jpg`/`.webp`) import (see [docs/PRESENTATIONS.md](docs/PRESENTATIONS.md)).
 - **Offline Bibles:** Zefania, OpenSong, and OSIS XML import with smart clause-aware wrapping, verse number styles, colored scripture references, and independent alignment (see [docs/BIBLES.md](docs/BIBLES.md)).
 - **Stage Wi-Fi & remote clicker:** Embedded LAN web server with QR code pairing (temporarily projectable on Stage/Audience with `Q`/`Shift+Q`), per-device tablet display settings, and opt-in Prev/Next remote slide control.
 - **ChurchTools import (optional):** Import upcoming ChurchTools event agendas, match local songs (or auto-import missing `.ll`/`.sng`/`.pdf`/`.txt` songs), auto-create Bible slides, download event `.pptx`/`.pdf`/image decks, and create named placeholders — then run 100 % offline (see [docs/CHURCHTOOLS.md](docs/CHURCHTOOLS.md)).

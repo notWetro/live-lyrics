@@ -247,3 +247,15 @@ export const tauriChurchTools: import("./types").ChurchToolsService = {
     return new Uint8Array(bytes).buffer;
   },
 };
+
+export const tauriOffice: import("./types").OfficeService = {
+  native: true,
+  async detectConverter() {
+    const res = await invoke<string | null>("detect_office_converter");
+    return res === "powerpoint" || res === "libreoffice" ? res : null;
+  },
+  async convertPptxToPdf(data: ArrayBuffer): Promise<ArrayBuffer> {
+    const bytes = await invoke<number[]>("convert_pptx_to_pdf", { data: Array.from(new Uint8Array(data)) });
+    return new Uint8Array(bytes).buffer;
+  },
+};

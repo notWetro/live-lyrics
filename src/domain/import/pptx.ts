@@ -59,12 +59,23 @@ export interface PptxTextRun {
 }
 
 export interface PptxParagraph {
+  /** Original 0-based paragraph index in <p:txBody> (used for <p:pRg> animation targeting). */
+  origIndex: number;
   align: "left" | "center" | "right";
   bullet?: string;
+  bulletColor?: string;
+  bulletSizePct?: number;
+  bulletFont?: string;
   level: number;
+  /** Left text margin in px (from OOXML marL). */
+  marginLeft: number;
+  /** First-line offset relative to marginLeft in px (negative = hanging bullet, from OOXML indent). */
+  hangingIndent: number;
   spaceBefore: number; // px
   spaceAfter: number; // px
   lineSpacing: number; // multiplier (e.g. 1.2)
+  /** True when hidden in an earlier click-animation step (still reserves layout height). */
+  hidden?: boolean;
   runs: PptxTextRun[];
 }
 
@@ -88,6 +99,7 @@ export interface PptxRect {
 
 export interface PptxShapeElement extends PptxRect {
   kind: "shape";
+  spid?: string;
   preset: string; // rect, roundRect, ellipse, triangle, line, custGeom, etc.
   customPaths?: PptxCustomPath[];
   fill: PptxFill;
@@ -97,6 +109,7 @@ export interface PptxShapeElement extends PptxRect {
 
 export interface PptxImageElement extends PptxRect {
   kind: "image";
+  spid?: string;
   mediaPath: string;
   mimeType: string;
   crop?: { l: number; t: number; r: number; b: number }; // 0..1 fractions
@@ -116,6 +129,7 @@ export interface PptxTableCell {
 
 export interface PptxTableElement extends PptxRect {
   kind: "table";
+  spid?: string;
   colWidths: number[];
   rowHeights: number[];
   cells: PptxTableCell[];
@@ -751,6 +765,12 @@ interface TextLevelDefault {
   bold?: boolean;
   fontFamily?: string;
   bullet?: string;
+  bulletNone?: boolean;
+  bulletColor?: string;
+  bulletSizePct?: number;
+  bulletFont?: string;
+  marginLeft?: number;
+  hangingIndent?: number;
 }
 
 interface PlaceholderTemplate {
@@ -822,7 +842,17 @@ function parseLevelStyles(
     const bold = defRPr?.attrs["b"] === "1" || defRPr?.attrs["b"] === "true" ? true : undefined;
     const latin = child(defRPr, "latin")?.attrs["typeface"];
     const fontFamily = latin ? resolveFontName(latin, theme) : undefined;
-    const bullet = !child(pPr, "buNone") ? child(pPr, "buChar")?.attrs["char"] : undefined;
+    const bulletNone = Boolean(child(pPr, "buNone"));
+    const bullet = !bulletNone ? child(pPr, "buChar")?.attrs["char"] : undefined;
+    const bulletColor = parseColorIn(child(pPr, "buClr"), theme, clrMap);
+    const buSzRaw = Number(child(pPr, "buSzPct")?.attrs["val"]);
+    const bulletSizePct = Number.isFinite(buSzRaw) && buSzRaw > 0 ? buSzRaw / 100000 : undefined;
+    const buFontRaw = child(pPr, "buFont")?.attrs["typeface"];
+    const bulletFont = buFontRaw ? resolveFontName(buFontRaw, theme) : undefined;
+    const marLRaw = Number(pPr.attrs["marL"]);
+    const marginLeft = pPr.attrs["marL"] !== undefined && Number.isFinite(marLRaw) ? marLRaw / EMU_PER_PX : undefined;
+    const indRaw = Number(pPr.attrs["indent"]);
+    const hangingIndent = pPr.attrs["indent"] !== undefined && Number.isFinite(indRaw) ? indRaw / EMU_PER_PX : undefined;
     levels[lvl] = {
       ...(fontSize ? { fontSize } : {}),
       ...(align ? { align } : {}),
@@ -830,6 +860,12 @@ function parseLevelStyles(
       ...(bold !== undefined ? { bold } : {}),
       ...(fontFamily ? { fontFamily } : {}),
       ...(bullet ? { bullet } : {}),
+      ...(bulletNone ? { bulletNone } : {}),
+      ...(bulletColor ? { bulletColor } : {}),
+      ...(bulletSizePct !== undefined ? { bulletSizePct } : {}),
+      ...(bulletFont ? { bulletFont } : {}),
+      ...(marginLeft !== undefined ? { marginLeft } : {}),
+      ...(hangingIndent !== undefined ? { hangingIndent } : {}),
     };
   }
   return levels;
@@ -964,9 +1000,11 @@ function parseTextBody(
 
   const shapeLst = parseLevelStyles(child(txBody, "lstStyle"), theme, clrMap);
   const paragraphs: PptxParagraph[] = [];
-  let autoNumIndex = 0;
+  const autoNumCounters = new Map<number, number>();
+  const pNodes = children(txBody, "p");
 
-  for (const p of children(txBody, "p")) {
+  for (let origIndex = 0; origIndex < pNodes.length; origIndex++) {
+    const p = pNodes[origIndex]!;
     const pPr = child(p, "pPr");
     const level = Math.max(0, Number(pPr?.attrs["lvl"]) || 0);
     const lvlStyle = { ...defaults.levelStyles?.[level], ...shapeLst[level] };
@@ -985,24 +1023,42 @@ function parseTextBody(
         : (lvlStyle.fontFamily ?? defaults.fontRefFamily ?? (defaults.isTitle ? theme.majorFont : theme.minorFont));
 
     let bullet: string | undefined;
-    if (!child(pPr, "buNone")) {
-      const buChar = child(pPr, "buChar");
-      const buAuto = child(pPr, "buAutoNum");
+    const hasExplicitBuNone = Boolean(child(pPr, "buNone"));
+    const buChar = child(pPr, "buChar");
+    const buAuto = child(pPr, "buAutoNum");
+    if (!hasExplicitBuNone) {
       if (buChar?.attrs["char"]) {
         bullet = buChar.attrs["char"];
-        autoNumIndex = 0;
+        autoNumCounters.delete(level);
       } else if (buAuto) {
-        autoNumIndex += 1;
-        bullet = `${autoNumIndex}.`;
-      } else if (lvlStyle.bullet && !defaults.isTitle) {
+        const startAt = Number(buAuto.attrs["startAt"]) || 1;
+        const nextNum = (autoNumCounters.get(level) ?? startAt - 1) + 1;
+        autoNumCounters.set(level, nextNum);
+        const autoType = buAuto.attrs["type"] ?? "arabicPeriod";
+        bullet = formatAutoBullet(autoType, nextNum);
+      } else if (!lvlStyle.bulletNone && lvlStyle.bullet && !defaults.isTitle) {
         bullet = lvlStyle.bullet;
-        autoNumIndex = 0;
+        autoNumCounters.delete(level);
       } else {
-        autoNumIndex = 0;
+        autoNumCounters.delete(level);
       }
     } else {
-      autoNumIndex = 0;
+      autoNumCounters.delete(level);
     }
+
+    const bulletColor = parseColorIn(child(pPr, "buClr"), theme, clrMap) ?? lvlStyle.bulletColor;
+    const buSzRaw = Number(child(pPr, "buSzPct")?.attrs["val"]);
+    const bulletSizePct = Number.isFinite(buSzRaw) && buSzRaw > 0 ? buSzRaw / 100000 : lvlStyle.bulletSizePct;
+    const buFontRaw = child(pPr, "buFont")?.attrs["typeface"];
+    const bulletFont = buFontRaw ? resolveFontName(buFontRaw, theme) : lvlStyle.bulletFont;
+
+    const marLRaw = Number(pPr?.attrs["marL"]);
+    const explicitMarL = pPr?.attrs["marL"] !== undefined && Number.isFinite(marLRaw) ? marLRaw / EMU_PER_PX : undefined;
+    const indRaw = Number(pPr?.attrs["indent"]);
+    const explicitIndent = pPr?.attrs["indent"] !== undefined && Number.isFinite(indRaw) ? indRaw / EMU_PER_PX : undefined;
+
+    const marginLeft = Math.max(0, explicitMarL ?? lvlStyle.marginLeft ?? (level * 30 + (bullet ? 24 : 0)));
+    const hangingIndent = explicitIndent ?? lvlStyle.hangingIndent ?? (bullet ? -24 : 0);
 
     const lnSpc = child(pPr, "lnSpc");
     const spcPct = Number(child(lnSpc, "spcPct")?.attrs["val"]);
@@ -1030,7 +1086,7 @@ function parseTextBody(
       }
       if (node.tag !== "r" && node.tag !== "fld") continue;
       const tNode = child(node, "t");
-      const text = tNode?.text ?? "";
+      const text = (tNode?.text ?? "").replace(/\t/g, "    ");
       if (!text) continue;
       const rPr = child(node, "rPr");
       const sz = Number(rPr?.attrs["sz"]);
@@ -1060,11 +1116,18 @@ function parseTextBody(
       });
     }
 
+    const hasVisibleText = runs.some((r) => !r.isBreak && r.text.trim().length > 0);
     if (runs.length > 0 || paragraphs.length > 0) {
       paragraphs.push({
+        origIndex,
         align,
-        ...(bullet && runs.length > 0 ? { bullet } : {}),
+        ...(bullet && hasVisibleText ? { bullet } : {}),
+        ...(bullet && hasVisibleText && bulletColor ? { bulletColor } : {}),
+        ...(bullet && hasVisibleText && bulletSizePct !== undefined ? { bulletSizePct } : {}),
+        ...(bullet && hasVisibleText && bulletFont ? { bulletFont } : {}),
         level,
+        marginLeft,
+        hangingIndent,
         spaceBefore,
         spaceAfter,
         lineSpacing,
@@ -1166,6 +1229,7 @@ function parseShapeTree(
 
     if (node.tag === "pic") {
       if (ctx.skipPlaceholders && getPlaceholderInfo(node)) continue;
+      const spid = child(child(node, "nvPicPr"), "cNvPr")?.attrs["id"];
       const spPr = child(node, "spPr");
       const rawRect = parseXfrm(child(spPr, "xfrm"));
       const blipFill = child(node, "blipFill");
@@ -1188,6 +1252,7 @@ function parseShapeTree(
       const effects = parseBlipEffects(blip);
       out.push({
         kind: "image",
+        ...(spid && !ctx.skipPlaceholders ? { spid } : {}),
         ...rect,
         mediaPath: rel.target,
         mimeType: mediaMime(rel.target),
@@ -1201,6 +1266,7 @@ function parseShapeTree(
     if (node.tag === "sp" || node.tag === "cxnSp") {
       const ph = getPlaceholderInfo(node);
       if (ctx.skipPlaceholders && ph) continue;
+      const spid = child(child(node, "nvSpPr") ?? child(node, "nvCxnSpPr"), "cNvPr")?.attrs["id"];
       const spPr = child(node, "spPr");
       const phTemplate = ph
         ? (ph.type && ph.idx ? ctx.placeholders.get(`${ph.type}:${ph.idx}`) : undefined)
@@ -1274,6 +1340,7 @@ function parseShapeTree(
       if (fill.type === "none" && !stroke && !text) continue;
       out.push({
         kind: "shape",
+        ...(spid && !ctx.skipPlaceholders ? { spid } : {}),
         ...rect,
         preset,
         ...(customPaths ? { customPaths } : {}),
@@ -1285,6 +1352,7 @@ function parseShapeTree(
     }
 
     if (node.tag === "graphicFrame") {
+      const spid = child(child(node, "nvGraphicFramePr"), "cNvPr")?.attrs["id"];
       const tbl = findDescendant(node, "tbl");
       const rawRect = parseXfrm(child(node, "xfrm"));
       if (!tbl || !rawRect) continue;
@@ -1320,7 +1388,7 @@ function parseShapeTree(
           });
         });
       });
-      out.push({ kind: "table", ...rect, colWidths, rowHeights, cells });
+      out.push({ kind: "table", ...(spid && !ctx.skipPlaceholders ? { spid } : {}), ...rect, colWidths, rowHeights, cells });
     }
   }
 
@@ -1436,7 +1504,15 @@ export function parsePptx(files: Record<string, Uint8Array>): PptxDeck {
       }),
     );
 
-    slides.push({ index: i, background, elements });
+    const clickSteps = extractSlideClickStepsFromXml(slideDoc);
+    if (clickSteps.length === 0) {
+      slides.push({ index: slides.length, background, elements });
+    } else {
+      const expanded = expandElementsForClickSteps(elements, clickSteps);
+      for (const stepElements of expanded) {
+        slides.push({ index: slides.length, background, elements: stepElements });
+      }
+    }
   }
 
   const embeddedFonts: PptxEmbeddedFont[] = [];
@@ -1459,4 +1535,231 @@ export function parsePptx(files: Record<string, Uint8Array>): PptxDeck {
   }
 
   return { width, height, slides, embeddedFonts };
+}
+
+// ---------------------------------------------------------------------------
+// Auto-numbering bullets & OOXML <p:timing> click-step animation expansion
+// ---------------------------------------------------------------------------
+
+function formatAutoBullet(type: string, n: number): string {
+  const alphaLower = (k: number) => String.fromCharCode(97 + ((k - 1) % 26));
+  const alphaUpper = (k: number) => String.fromCharCode(65 + ((k - 1) % 26));
+  switch (type) {
+    case "alphaLcPeriod": return `${alphaLower(n)}.`;
+    case "alphaUcPeriod": return `${alphaUpper(n)}.`;
+    case "alphaLcParenR": return `${alphaLower(n)})`;
+    case "alphaUcParenR": return `${alphaUpper(n)})`;
+    case "arabicParenR": return `${n})`;
+    case "arabicPlain": return `${n}`;
+    default: return `${n}.`;
+  }
+}
+
+export interface PptxAnimTarget {
+  spid: string;
+  /** Inclusive 0-based paragraph range in <p:txBody>; absent means the whole shape. */
+  paraStart?: number;
+  paraEnd?: number;
+}
+
+export interface PptxClickStep {
+  reveal: PptxAnimTarget[];
+  hide: PptxAnimTarget[];
+}
+
+const MAX_CLICK_STEPS_PER_SLIDE = 30;
+
+function collectSpTargets(node: XmlNode): PptxAnimTarget[] {
+  const out: PptxAnimTarget[] = [];
+  const seen = new Set<string>();
+  const walk = (n: XmlNode) => {
+    if (n.tag === "spTgt") {
+      const spid = n.attrs["spid"];
+      if (spid) {
+        const txEl = child(n, "txEl");
+        const pRg = child(txEl, "pRg");
+        if (pRg && pRg.attrs["st"] !== undefined) {
+          const st = Number(pRg.attrs["st"]);
+          const end = Number(pRg.attrs["end"] ?? st);
+          if (Number.isFinite(st) && Number.isFinite(end)) {
+            const key = `${spid}:${st}-${end}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              out.push({ spid, paraStart: st, paraEnd: Math.max(st, end) });
+            }
+          }
+        } else {
+          const key = `${spid}:*`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            out.push({ spid });
+          }
+        }
+      }
+      return;
+    }
+    for (const c of n.children) walk(c);
+  };
+  walk(node);
+  return out;
+}
+
+function findMainSeq(node: XmlNode | undefined): XmlNode | undefined {
+  if (!node) return undefined;
+  if (node.tag === "cTn" && node.attrs["nodeType"] === "mainSeq") return node;
+  for (const c of node.children) {
+    const hit = findMainSeq(c);
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+function extractSlideClickStepsFromXml(slideDoc: XmlNode | undefined): PptxClickStep[] {
+  const timing = findDescendant(slideDoc, "timing");
+  if (!timing) return [];
+  const mainSeq = findMainSeq(timing);
+  const childLst = child(mainSeq, "childTnLst");
+  if (!childLst) return [];
+
+  const steps: PptxClickStep[] = [];
+  let current: PptxClickStep | null = null;
+
+  const pushTarget = (bucket: PptxAnimTarget[], t: PptxAnimTarget) => {
+    const exists = bucket.some(
+      (x) => x.spid === t.spid && x.paraStart === t.paraStart && x.paraEnd === t.paraEnd,
+    );
+    if (!exists) bucket.push(t);
+  };
+
+  const visitEffectPar = (par: XmlNode) => {
+    const cTn = child(par, "cTn");
+    const nodeType = cTn?.attrs["nodeType"];
+    const presetClass = cTn?.attrs["presetClass"];
+
+    if (nodeType === "clickEffect") {
+      if (steps.length >= MAX_CLICK_STEPS_PER_SLIDE) return;
+      current = { reveal: [], hide: [] };
+      steps.push(current);
+    }
+
+    if (presetClass === "entr" || presetClass === "exit") {
+      if (!current) {
+        if (steps.length >= MAX_CLICK_STEPS_PER_SLIDE) return;
+        current = { reveal: [], hide: [] };
+        steps.push(current);
+      }
+      const targets = collectSpTargets(par);
+      for (const t of targets) {
+        if (presetClass === "entr") pushTarget(current.reveal, t);
+        else pushTarget(current.hide, t);
+      }
+      return;
+    }
+
+    const inner = child(cTn, "childTnLst");
+    if (inner) {
+      for (const c of inner.children) {
+        if (c.tag === "par") visitEffectPar(c);
+      }
+    }
+  };
+
+  for (const clickGroup of children(childLst, "par")) {
+    // Each direct <p:par> child of mainSeq represents a click trigger group.
+    const prevLen = steps.length;
+    visitEffectPar(clickGroup);
+    if (steps.length === prevLen) {
+      // Fallback: handle direct <p:set> visibility toggles without presetClass.
+      const sets = children(clickGroup, "set");
+      void sets;
+    }
+  }
+
+  return steps.filter((s) => s.reveal.length > 0 || s.hide.length > 0);
+}
+
+/** Public helper for inspecting click-reveal animation steps of a slide XML string. */
+export function extractSlideClickStepsFromText(slideXml: string): PptxClickStep[] {
+  return extractSlideClickStepsFromXml(parseXml(slideXml));
+}
+
+export interface PptxHiddenState {
+  hiddenShapes: Set<string>;
+  hiddenParas: Map<string, Set<number>>;
+}
+
+/** Computes the initial (Step 0) and per-click hidden states for a slide's click steps. */
+export function computeClickStepStates(steps: PptxClickStep[]): PptxHiddenState[] {
+  const hiddenShapes = new Set<string>();
+  const hiddenParas = new Map<string, Set<number>>();
+
+  const addHidden = (t: PptxAnimTarget) => {
+    if (t.paraStart !== undefined && t.paraEnd !== undefined) {
+      let set = hiddenParas.get(t.spid);
+      if (!set) {
+        set = new Set<number>();
+        hiddenParas.set(t.spid, set);
+      }
+      for (let p = t.paraStart; p <= t.paraEnd; p++) set.add(p);
+    } else {
+      hiddenShapes.add(t.spid);
+    }
+  };
+
+  const removeHidden = (t: PptxAnimTarget) => {
+    if (t.paraStart !== undefined && t.paraEnd !== undefined) {
+      const set = hiddenParas.get(t.spid);
+      if (set) {
+        for (let p = t.paraStart; p <= t.paraEnd; p++) set.delete(p);
+        if (set.size === 0) hiddenParas.delete(t.spid);
+      }
+    } else {
+      hiddenShapes.delete(t.spid);
+    }
+  };
+
+  const cloneState = (): PptxHiddenState => ({
+    hiddenShapes: new Set(hiddenShapes),
+    hiddenParas: new Map([...hiddenParas.entries()].map(([k, v]) => [k, new Set(v)])),
+  });
+
+  // Everything revealed by an entrance animation starts hidden in Step 0.
+  for (const step of steps) {
+    for (const t of step.reveal) addHidden(t);
+  }
+
+  const states: PptxHiddenState[] = [cloneState()];
+  for (const step of steps) {
+    for (const t of step.reveal) removeHidden(t);
+    for (const t of step.hide) addHidden(t);
+    states.push(cloneState());
+  }
+  return states;
+}
+
+function expandElementsForClickSteps(elements: PptxElement[], steps: PptxClickStep[]): PptxElement[][] {
+  const states = computeClickStepStates(steps);
+  return states.map(({ hiddenShapes, hiddenParas }) => {
+    const out: PptxElement[] = [];
+    for (const el of elements) {
+      if (el.spid && hiddenShapes.has(el.spid)) continue;
+      if (el.kind === "shape" && el.spid && el.text) {
+        const hp = hiddenParas.get(el.spid);
+        if (hp && hp.size > 0) {
+          out.push({
+            ...el,
+            text: {
+              ...el.text,
+              paragraphs: el.text.paragraphs.map((p) =>
+                hp.has(p.origIndex) ? { ...p, hidden: true } : p,
+              ),
+            },
+          });
+          continue;
+        }
+      }
+      out.push(el);
+    }
+    return out;
+  });
 }

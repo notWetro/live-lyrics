@@ -1,6 +1,7 @@
 export type TextAlign = "left" | "center" | "right";
 export type TextPosition = "top" | "middle" | "bottom";
 export type TimeFormat = "24h" | "12h";
+export type PptxImportMode = "auto" | "builtin";
 
 export interface Settings {
   general: {
@@ -11,6 +12,8 @@ export interface Settings {
     textColor: string;
     /** Clock display: 24-hour or AM/PM. */
     timeFormat: TimeFormat;
+    /** PowerPoint import engine: "auto" (use PowerPoint/LibreOffice if installed, else built-in) or "builtin". */
+    pptxImportMode?: PptxImportMode;
   };
   audience: {
     /** Empty string = use general default. */

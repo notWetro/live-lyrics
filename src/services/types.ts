@@ -113,3 +113,12 @@ export interface ChurchToolsService {
   getJson<T>(baseUrl: string, token: string, path: string): Promise<T>;
   downloadFile(baseUrl: string, token: string, fileUrl: string): Promise<ArrayBuffer>;
 }
+
+export type OfficeConverterKind = "powerpoint" | "libreoffice";
+
+/** Optional native PowerPoint / LibreOffice PPTX-to-PDF exporter (desktop only). */
+export interface OfficeService {
+  readonly native: boolean;
+  detectConverter(): Promise<OfficeConverterKind | null>;
+  convertPptxToPdf(data: ArrayBuffer): Promise<ArrayBuffer>;
+}

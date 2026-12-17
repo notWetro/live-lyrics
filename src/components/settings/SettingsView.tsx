@@ -13,8 +13,8 @@ import { LivestreamSlide } from "@/components/output/LivestreamSlide";
 import { AudienceSlide } from "@/components/output/AudienceSlide";
 import { ScaledCanvas } from "@/components/output/ScaledCanvas";
 import { StageView } from "@/components/output/StageView";
-import { FONT_OPTIONS, resolveAudienceStyle, type Settings } from "@/domain/settings";
-import { services, type DisplayInfo } from "@/services";
+import { FONT_OPTIONS, resolveAudienceStyle, type PptxImportMode, type Settings } from "@/domain/settings";
+import { services, type DisplayInfo, type OfficeConverterKind } from "@/services";
 import { useLibrary } from "@/state/library";
 import { syncOpenOutputDisplay, useFrames } from "@/state/presentation";
 
@@ -43,11 +43,13 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
   const frames = useFrames();
   const [tab, setTab] = useState<string>(() => (initialTab && (TABS as readonly string[]).includes(initialTab) ? initialTab : "general"));
   const [monitors, setMonitors] = useState<DisplayInfo[]>([]);
+  const [officeConverter, setOfficeConverter] = useState<OfficeConverterKind | null>(null);
   const refreshMonitors = useCallback(() => {
     void services.displays.listDisplays().then(setMonitors).catch(() => setMonitors([]));
   }, []);
   useEffect(() => {
     refreshMonitors();
+    void services.office?.detectConverter().then(setOfficeConverter).catch(() => setOfficeConverter(null));
   }, [refreshMonitors]);
   useEffect(() => {
     if (initialTab && (TABS as readonly string[]).includes(initialTab)) setTab(initialTab);
@@ -82,6 +84,23 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
             <Row label="Time format">
               <Choice value={g.timeFormat ?? "24h"} onChange={(v) => set("general", { timeFormat: v as "24h" | "12h" })} options={[{ value: "24h", label: "24-hour (14:30)" }, { value: "12h", label: "12-hour (2:30 PM)" }]} />
             </Row>
+            <Row label="PowerPoint import">
+              <Choice
+                value={g.pptxImportMode ?? "auto"}
+                onChange={(v) => set("general", { pptxImportMode: v as PptxImportMode })}
+                options={[
+                  { value: "auto", label: "Automatic (PowerPoint / LibreOffice if installed)" },
+                  { value: "builtin", label: "Built-in offline renderer" },
+                ]}
+              />
+            </Row>
+            <Hint>
+              {officeConverter === "powerpoint"
+                ? "Detected Microsoft PowerPoint — imported .pptx decks use native Office export (with click-reveal steps) and fall back to the built-in renderer automatically."
+                : officeConverter === "libreoffice"
+                  ? "Detected LibreOffice — imported .pptx decks use silent headless LibreOffice export (with click-reveal steps) and fall back to the built-in renderer automatically."
+                  : "No local PowerPoint or LibreOffice detected — .pptx files are rendered with the built-in offline renderer (supports bullets and click-reveal animations)."}
+            </Hint>
           </TabsContent>
           <TabsContent value="audience" className="mt-0 max-w-lg space-y-3">
             <Row label="Output monitor">

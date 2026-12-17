@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "office",
+  "description": "Allow only the main control window to invoke local PowerPoint / LibreOffice PPTX conversion",
+  "windows": ["main"],
+  "permissions": [
+    "allow-detect-office-converter",
+    "allow-convert-pptx-to-pdf"
+  ]
+}

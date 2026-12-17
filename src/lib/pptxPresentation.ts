@@ -1,4 +1,4 @@
-import { unzipSync } from "fflate";
+import { unzipSync, zipSync } from "fflate";
 import {
   parsePptx,
   type PptxCustomPath,
@@ -12,7 +12,10 @@ import {
   type PptxTextBody,
   type PptxTextRun,
 } from "@/domain/import/pptx";
+import { expandPptxClickStepsFiles } from "@/domain/import/pptxSteps";
 import type { PresentationPage } from "@/domain/types";
+import { services } from "@/services";
+import { useLibrary } from "@/state/library";
 
 const WIDTH = 1920;
 const HEIGHT = 1080;
@@ -418,8 +421,12 @@ interface LayoutLine {
   maxFont: number;
   lineHeight: number;
   align: "left" | "center" | "right";
+  /** Left margin of text runs on this line (px). */
   indent: number;
+  /** Optional hanging bullet drawn on the first line of a bulleted paragraph. */
+  bullet?: { text: string; xOffset: number; run: PptxTextRun };
   extraBefore: number;
+  hidden?: boolean;
 }
 
 function layoutTextBody(ctx: CanvasRenderingContext2D, body: PptxTextBody, boxW: number): LayoutLine[] {
@@ -427,8 +434,10 @@ function layoutTextBody(ctx: CanvasRenderingContext2D, body: PptxTextBody, boxW:
   const innerW = Math.max(24, boxW - body.insets.left - body.insets.right);
 
   body.paragraphs.forEach((p, pIdx) => {
-    const indent = p.level * 24;
-    const availW = Math.max(24, innerW - indent);
+    const textMargin = Math.max(0, p.marginLeft);
+    const firstLineIndent = p.bullet ? textMargin : Math.max(0, textMargin + p.hangingIndent);
+    const bulletX = Math.max(0, textMargin + p.hangingIndent);
+    const availW = Math.max(24, innerW - textMargin);
 
     if (p.runs.length === 0) {
       lines.push({
@@ -437,17 +446,33 @@ function layoutTextBody(ctx: CanvasRenderingContext2D, body: PptxTextBody, boxW:
         maxFont: 16,
         lineHeight: 16 * p.lineSpacing,
         align: p.align,
-        indent,
+        indent: textMargin,
         extraBefore: pIdx > 0 ? p.spaceBefore : 0,
+        ...(p.hidden ? { hidden: true } : {}),
       });
       return;
     }
 
+    const firstVisibleRun = p.runs.find((r) => !r.isBreak) ?? p.runs[0];
+    const bulletSpec =
+      p.bullet && firstVisibleRun
+        ? {
+            text: p.bullet,
+            xOffset: bulletX,
+            run: {
+              ...firstVisibleRun,
+              underline: false,
+              bold: false,
+              italic: false,
+              ...(p.bulletColor ? { color: p.bulletColor } : {}),
+              ...(p.bulletFont ? { fontFamily: p.bulletFont } : {}),
+              ...(p.bulletSizePct ? { fontSize: firstVisibleRun.fontSize * p.bulletSizePct } : {}),
+            },
+          }
+        : undefined;
+
     // Flatten runs into wrappable tokens (words + whitespace) while preserving run styling
     const tokens: { run: PptxTextRun; text: string; isBreak?: boolean }[] = [];
-    if (p.bullet && p.runs[0]) {
-      tokens.push({ run: { ...p.runs[0], underline: false }, text: `${p.bullet} ` });
-    }
     for (const run of p.runs) {
       if (run.isBreak) {
         tokens.push({ run, text: "", isBreak: true });
@@ -459,7 +484,7 @@ function layoutTextBody(ctx: CanvasRenderingContext2D, body: PptxTextBody, boxW:
 
     let cur: { run: PptxTextRun; text: string; width: number }[] = [];
     let curW = 0;
-    let curMaxFont = p.runs[0]?.fontSize ?? 20;
+    let curMaxFont = firstVisibleRun?.fontSize ?? 20;
     let firstLineOfPara = true;
 
     const pushLine = () => {
@@ -467,18 +492,21 @@ function layoutTextBody(ctx: CanvasRenderingContext2D, body: PptxTextBody, boxW:
       while (cur.length > 0 && /^\s+$/.test(cur[cur.length - 1]!.text)) {
         curW -= cur.pop()!.width;
       }
+      const lineIndent = firstLineOfPara ? firstLineIndent : textMargin;
       lines.push({
         runs: cur,
         width: Math.max(0, curW),
         maxFont: curMaxFont,
         lineHeight: curMaxFont * p.lineSpacing,
         align: p.align,
-        indent,
+        indent: lineIndent,
+        ...(firstLineOfPara && bulletSpec ? { bullet: bulletSpec } : {}),
         extraBefore: firstLineOfPara && pIdx > 0 ? p.spaceBefore : 0,
+        ...(p.hidden ? { hidden: true } : {}),
       });
       cur = [];
       curW = 0;
-      curMaxFont = p.runs[0]?.fontSize ?? 20;
+      curMaxFont = firstVisibleRun?.fontSize ?? 20;
       firstLineOfPara = false;
     };
 
@@ -491,7 +519,8 @@ function layoutTextBody(ctx: CanvasRenderingContext2D, body: PptxTextBody, boxW:
       const w = ctx.measureText(tok.text).width;
       const isSpace = /^\s+$/.test(tok.text);
       if (cur.length === 0 && isSpace) continue;
-      if (body.wrap && cur.length > 0 && !isSpace && curW + w > availW) {
+      const lineAvailW = firstLineOfPara ? Math.max(24, innerW - firstLineIndent) : availW;
+      if (body.wrap && cur.length > 0 && !isSpace && curW + w > lineAvailW) {
         pushLine();
       }
       cur.push({ run: tok.run, text: tok.text, width: w });
@@ -525,20 +554,31 @@ function drawTextBody(ctx: CanvasRenderingContext2D, body: PptxTextBody, x: numb
   ctx.textBaseline = "alphabetic";
   for (const line of lines) {
     cursorY += line.extraBefore;
-    const availW = Math.max(24, innerW - line.indent);
-    let cursorX = x + body.insets.left + line.indent;
-    if (line.align === "center") cursorX += (availW - line.width) / 2;
-    else if (line.align === "right") cursorX += availW - line.width;
+    if (!line.hidden) {
+      const availW = Math.max(24, innerW - line.indent);
+      let cursorX = x + body.insets.left + line.indent;
+      if (line.align === "center") cursorX += (availW - line.width) / 2;
+      else if (line.align === "right") cursorX += availW - line.width;
 
-    const baselineY = cursorY + line.maxFont * 0.92;
-    for (const seg of line.runs) {
-      setRunFont(ctx, seg.run);
-      ctx.fillStyle = seg.run.color;
-      ctx.fillText(seg.text, cursorX, baselineY);
-      if (seg.run.underline) {
-        ctx.fillRect(cursorX, baselineY + Math.max(1, seg.run.fontSize * 0.08), seg.width, Math.max(1, seg.run.fontSize * 0.06));
+      const baselineY = cursorY + line.maxFont * 0.92;
+      if (line.bullet) {
+        setRunFont(ctx, line.bullet.run);
+        ctx.fillStyle = line.bullet.run.color;
+        const bx =
+          line.align === "left"
+            ? x + body.insets.left + line.bullet.xOffset
+            : cursorX - Math.max(14, line.indent - line.bullet.xOffset);
+        ctx.fillText(line.bullet.text, bx, baselineY);
       }
-      cursorX += seg.width;
+      for (const seg of line.runs) {
+        setRunFont(ctx, seg.run);
+        ctx.fillStyle = seg.run.color;
+        ctx.fillText(seg.text, cursorX, baselineY);
+        if (seg.run.underline) {
+          ctx.fillRect(cursorX, baselineY + Math.max(1, seg.run.fontSize * 0.08), seg.width, Math.max(1, seg.run.fontSize * 0.06));
+        }
+        cursorX += seg.width;
+      }
     }
     cursorY += line.lineHeight;
   }
@@ -635,8 +675,12 @@ async function drawTable(ctx: CanvasRenderingContext2D, el: PptxTableElement, im
 }
 
 /**
- * Unpacks and renders every slide of a .pptx file onto a 1920x1080 JPEG canvas
- * (fitted & black-letterboxed), ready to store as PresentationPages completely offline.
+ * Renders a .pptx presentation into 1920x1080 JPEG slides completely offline:
+ * - Option B (primary on desktop when installed): expands `<p:timing>` click-reveal steps into
+ *   individual slides, converts via locally installed Microsoft PowerPoint or LibreOffice to a
+ *   pixel-exact PDF, and renders each page through our offline PDF renderer.
+ * - Option C (automatic fallback & browser mode): built-in pure-TypeScript OOXML parser +
+ *   Canvas renderer with hanging bullets, embedded fonts, and click-reveal step slides.
  */
 export async function renderPptxPresentation(
   data: ArrayBuffer,
@@ -649,6 +693,34 @@ export async function renderPptxPresentation(
     throw new Error("Could not unpack this .pptx file. Is it a valid PowerPoint presentation?");
   }
 
+  // Option B: Try locally installed PowerPoint / LibreOffice when enabled and available.
+  const mode = useLibrary.getState().settings.general.pptxImportMode ?? "auto";
+  if (mode !== "builtin" && services.office?.native) {
+    try {
+      const converter = await services.office.detectConverter();
+      if (converter) {
+        let payload: ArrayBuffer = data;
+        try {
+          const expanded = expandPptxClickStepsFiles(files);
+          if (expanded) {
+            const zipped = zipSync(expanded, { level: 1 });
+            payload = zipped.buffer.slice(zipped.byteOffset, zipped.byteOffset + zipped.byteLength) as ArrayBuffer;
+          }
+        } catch {
+          // If step expansion fails on an unusual PPTX structure, still convert the original file.
+          payload = data;
+        }
+        const pdfData = await services.office.convertPptxToPdf(payload);
+        const { renderPdfPresentation } = await import("./pdfPresentation");
+        const pdfPages = await renderPdfPresentation(pdfData, onProgress);
+        if (pdfPages.length > 0) return pdfPages;
+      }
+    } catch {
+      // Fall back transparently to the built-in offline PPTX Canvas renderer (Option C).
+    }
+  }
+
+  // Option C: Built-in offline PPTX Canvas renderer (zero external dependencies).
   const deck = parsePptx(files);
   const images = new ImageLoader(files);
   const loadedFonts = await loadEmbeddedFonts(files, deck.embeddedFonts);

@@ -1,11 +1,12 @@
-import { createTauriBus, tauriChurchTools, tauriDisplays, tauriFiles, tauriPrint, tauriStorage, tauriWindows, tauriSongFolder, tauriStageWifi } from "./tauri";
+import { createTauriBus, tauriChurchTools, tauriDisplays, tauriFiles, tauriOffice, tauriPrint, tauriStorage, tauriWindows, tauriSongFolder, tauriStageWifi } from "./tauri";
 import type { OutputBus } from "./types";
-import { createBroadcastBus, webChurchTools, webDisplays, webFiles, webPrint, webStorage, webWindows, webSongFolder, webStageWifi } from "./web";
+import { createBroadcastBus, webChurchTools, webDisplays, webFiles, webOffice, webPrint, webStorage, webWindows, webSongFolder, webStageWifi } from "./web";
 
 /** True inside the Tauri desktop app (Windows, macOS, Linux). */
 export const isTauri = (): boolean => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 export const services = {
+  get office() { return isTauri() ? tauriOffice : webOffice; },
   get churchTools() { return isTauri() ? tauriChurchTools : webChurchTools; },
   get stageWifi() { return isTauri() ? tauriStageWifi : webStageWifi; },
   get songFolder() { return isTauri() ? tauriSongFolder : webSongFolder; },

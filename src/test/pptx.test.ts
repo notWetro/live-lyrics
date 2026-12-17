@@ -1,6 +1,7 @@
 import { unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { parsePptx } from "@/domain/import/pptx";
+import { expandPptxClickStepsFiles } from "@/domain/import/pptxSteps";
 
 const enc = new TextEncoder();
 const f = (s: string) => enc.encode(s);
@@ -296,5 +297,77 @@ describe("pptx parser", () => {
       // fontRef schemeClr tx1 mapped to lt1 (#ffffff) by layout clrMapOvr
       expect(wave.text?.paragraphs[0]?.runs[0]?.color).toBe("#ffffff");
     }
+  });
+
+  it("parses hanging bullet marL/indent and expands <p:timing> clickEffect + withEffect animations into step slides", () => {
+    const files = unzipSync(
+      zipSync({
+        "[Content_Types].xml": f(`<?xml version="1.0" encoding="UTF-8"?>
+          <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+            <Override PartName="/ppt/slides/slide1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>
+          </Types>`),
+        "ppt/presentation.xml": f(`<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+          <p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst>
+          <p:sldSz cx="12192000" cy="6858000"/>
+        </p:presentation>`),
+        "ppt/_rels/presentation.xml.rels": f(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+          <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/>
+        </Relationships>`),
+        "ppt/slides/slide1.xml": f(`<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+          <p:cSld><p:spTree>
+            <p:sp>
+              <p:nvSpPr><p:cNvPr id="3" name="Body"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+              <p:spPr><a:xfrm><a:off x="952500" y="952500"/><a:ext cx="9525000" cy="4762500"/></a:xfrm></p:spPr>
+              <p:txBody>
+                <a:bodyPr/>
+                <a:p><a:r><a:t>Lüge 1</a:t></a:r></a:p>
+                <a:p><a:pPr marL="857250" lvl="1" indent="-342900"><a:buChar char="•"/></a:pPr><a:r><a:t>Spr 11,4</a:t></a:r></a:p>
+                <a:p><a:r><a:t>Lüge 2</a:t></a:r></a:p>
+              </p:txBody>
+            </p:sp>
+          </p:spTree></p:cSld>
+          <p:timing><p:tnLst><p:par><p:cTn id="1" nodeType="tmRoot"><p:childTnLst><p:seq><p:cTn id="2" nodeType="mainSeq"><p:childTnLst>
+            <p:par><p:cTn id="3"><p:childTnLst>
+              <p:par><p:cTn id="4" presetClass="entr" nodeType="clickEffect"><p:childTnLst><p:set><p:cBhvr><p:tgtEl><p:spTgt spid="3"><p:txEl><p:pRg st="0" end="0"/></p:txEl></p:spTgt></p:tgtEl></p:cBhvr></p:set></p:childTnLst></p:cTn></p:par>
+              <p:par><p:cTn id="5" presetClass="entr" nodeType="withEffect"><p:childTnLst><p:set><p:cBhvr><p:tgtEl><p:spTgt spid="3"><p:txEl><p:pRg st="1" end="1"/></p:txEl></p:spTgt></p:tgtEl></p:cBhvr></p:set></p:childTnLst></p:cTn></p:par>
+            </p:childTnLst></p:cTn></p:par>
+            <p:par><p:cTn id="6"><p:childTnLst>
+              <p:par><p:cTn id="7" presetClass="entr" nodeType="clickEffect"><p:childTnLst><p:set><p:cBhvr><p:tgtEl><p:spTgt spid="3"><p:txEl><p:pRg st="2" end="2"/></p:txEl></p:spTgt></p:tgtEl></p:cBhvr></p:set></p:childTnLst></p:cTn></p:par>
+            </p:childTnLst></p:cTn></p:par>
+          </p:childTnLst></p:cTn></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>
+        </p:sld>`),
+      }),
+    );
+
+    // 1. Built-in Option C parser expands into 3 step slides (Step 0 -> Click 1 [p0+p1] -> Click 2 [p2])
+    const deck = parsePptx(files);
+    expect(deck.slides).toHaveLength(3);
+
+    const hiddenAt = (slideIdx: number) => {
+      const el = deck.slides[slideIdx]?.elements[0];
+      return el?.kind === "shape" ? el.text?.paragraphs.map((p) => Boolean(p.hidden)) : [];
+    };
+    expect(hiddenAt(0)).toEqual([true, true, true]);
+    expect(hiddenAt(1)).toEqual([false, false, true]);
+    expect(hiddenAt(2)).toEqual([false, false, false]);
+
+    // Verify hanging bullet marginLeft (857250/9525 = 90px) and hangingIndent (-342900/9525 = -36px)
+    const finalBody = deck.slides[2]?.elements[0];
+    if (finalBody?.kind === "shape") {
+      expect(finalBody.text?.paragraphs[1]?.bullet).toBe("•");
+      expect(finalBody.text?.paragraphs[1]?.marginLeft).toBe(90);
+      expect(finalBody.text?.paragraphs[1]?.hangingIndent).toBe(-36);
+    }
+
+    // 2. Option B ZIP pre-expander clones into 3 static slides inside the .pptx archive
+    const expanded = expandPptxClickStepsFiles(files);
+    expect(expanded).not.toBeNull();
+    const expandedDeck = parsePptx(expanded!);
+    expect(expandedDeck.slides).toHaveLength(3);
+    // Original slide1.xml in step 0 has <a:noFill/> and <a:buNone/> on hidden paragraphs and no <p:timing>
+    const step0Xml = new TextDecoder().decode(expanded!["ppt/slides/slide1.xml"]);
+    expect(step0Xml).not.toContain("<p:timing");
+    expect(step0Xml).toContain("<a:noFill/>");
+    expect(step0Xml).toContain("<a:buNone/>");
   });
 });

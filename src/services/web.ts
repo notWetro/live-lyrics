@@ -244,3 +244,9 @@ export const webChurchTools: import("./types").ChurchToolsService = {
     return res.arrayBuffer();
   },
 };
+
+export const webOffice: import("./types").OfficeService = {
+  native: false,
+  async detectConverter() { return null; },
+  async convertPptxToPdf() { throw new Error("Native Office export requires the desktop app."); },
+};

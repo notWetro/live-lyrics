@@ -7,7 +7,8 @@
 - [x] Tauri 2 project + native services (SQLite, monitors, output windows, file dialogs) + CI installers
 - [x] Chords (ChordPro), key/BPM, transposition, song versions, per-display chord settings, printing
 - [x] Offline Bibles: Zefania, OpenSong, OSIS & generic XML parser, clause-aware wrapping/splitting, superscript/plain verse numbers, colored references, per-slide alignment
-- [x] Offline presentations & media: PDF decks, PowerPoint (.pptx) offline canvas renderer, PNG/JPG/WebP image slides, grouped schedule toolbar, native + browser Drag & Drop
+- [x] Offline presentations & media: hybrid `.pptx` import (Option B native PowerPoint/LibreOffice PDF export + Option C built-in offline Canvas renderer with hanging bullets and `<p:timing>` click-reveal step expansion), PDF decks, PNG/JPG/WebP image slides, grouped schedule toolbar, native + browser Drag & Drop (see `docs/PRESENTATIONS.md`)
+- [ ] Optional live PowerPoint remote-control mode (Option A fallback documented in `docs/PRESENTATIONS.md`) — only if complex Morph transitions or embedded PPTX videos are needed live
 - [x] Livestream: independent output, styling, monitor, previews, capture guide and browser/test checks
 - [x] Stage Wi-Fi: embedded server, offline tablet view, pairing, temporary Stage/Audience QR overlay, per-device stage settings, opt-in Prev/Next remote clicker, verified on real macOS + iPad
 - [x] ChurchTools integration: Settings (Login Token + test connection), Rust HTTPS client (main-window capability), upcoming event picker, interactive import preview, fuzzy song matching, auto-import of missing `.ll`/`.sng`/`.pdf`/`.txt` songs into the song folder, embedded Bible passage detection, event `.pptx`/`.pdf`/image downloads, named placeholders, and post-import summary notifications
