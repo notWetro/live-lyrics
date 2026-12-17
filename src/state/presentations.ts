@@ -121,22 +121,27 @@ export async function savePresentation(
   return meta;
 }
 
-/** Adds a PDF or PowerPoint (.pptx) deck to the active schedule. Returns null when canceled or invalid. */
-export async function importPresentationFile(): Promise<PresentationEntry | null> {
-  const file = await services.files.pickBinaryFile([".pdf", ".pptx"]);
-  if (!file) return null;
-  const title = file.name.replace(/\.[^.]+$/, "") || "Presentation";
-  const isPptx = file.name.toLowerCase().endsWith(".pptx");
-  const toastId = toast.loading(`Rendering “${title}”…`);
+/** Renders and adds a PDF, PowerPoint (.pptx), or image (PNG/JPG/WebP) buffer to the active schedule. */
+export async function importPresentationData(
+  fileName: string,
+  data: ArrayBuffer,
+): Promise<PresentationEntry | null> {
+  const title = fileName.replace(/\.[^.]+$/, "") || "Presentation";
+  const lower = fileName.toLowerCase();
+  const isPptx = lower.endsWith(".pptx");
+  const isImage = /\.(png|jpe?g|webp)$/.test(lower);
+  const toastId = toast.loading(isImage ? `Adding “${title}”…` : `Rendering “${title}”…`);
   try {
-    const pages = isPptx
-      ? await (await import("@/lib/pptxPresentation")).renderPptxPresentation(file.data, (done, total) =>
-          toast.loading(`Rendering “${title}”… ${done}/${total}`, { id: toastId }),
-        )
-      : await (await import("@/lib/pdfPresentation")).renderPdfPresentation(file.data, (done, total) =>
-          toast.loading(`Rendering “${title}”… ${done}/${total}`, { id: toastId }),
-        );
-    if (pages.length === 0) throw new Error(`This ${isPptx ? "PowerPoint" : "PDF"} file has no slides.`);
+    const pages = isImage
+      ? await (await import("@/lib/imagePresentation")).renderImagePresentation(data, fileName)
+      : isPptx
+        ? await (await import("@/lib/pptxPresentation")).renderPptxPresentation(data, (done, total) =>
+            toast.loading(`Rendering “${title}”… ${done}/${total}`, { id: toastId }),
+          )
+        : await (await import("@/lib/pdfPresentation")).renderPdfPresentation(data, (done, total) =>
+            toast.loading(`Rendering “${title}”… ${done}/${total}`, { id: toastId }),
+          );
+    if (pages.length === 0) throw new Error(`This ${isImage ? "image" : isPptx ? "PowerPoint" : "PDF"} file has no slides.`);
     const meta = await savePresentation(title, pages);
     const entry: PresentationEntry = {
       id: uid("ent"),
@@ -147,12 +152,19 @@ export async function importPresentationFile(): Promise<PresentationEntry | null
     };
     useLibrary.getState().addEntry(entry, useLive.getState().selectedEntryId ?? undefined);
     useLive.getState().selectEntry(entry.id);
-    toast.success(`Added “${meta.name}” · ${meta.pageCount} slides`, { id: toastId });
+    toast.success(`Added “${meta.name}” · ${meta.pageCount} ${meta.pageCount === 1 ? "slide" : "slides"}`, { id: toastId });
     return entry;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : `Could not read this ${isPptx ? "PowerPoint" : "PDF"} file.`, { id: toastId });
+    toast.error(e instanceof Error ? e.message : `Could not read this ${isImage ? "image" : isPptx ? "PowerPoint" : "PDF"} file.`, { id: toastId });
     return null;
   }
+}
+
+/** Adds a PDF, PowerPoint (.pptx), or image (PNG/JPG/WebP) to the active schedule. */
+export async function importPresentationFile(): Promise<PresentationEntry | null> {
+  const file = await services.files.pickBinaryFile([".pdf", ".pptx", ".png", ".jpg", ".jpeg", ".webp"]);
+  if (!file) return null;
+  return importPresentationData(file.name, file.data);
 }
 
 export async function exportPresentationBundles(ids: string[]): Promise<PresentationBundle[]> {

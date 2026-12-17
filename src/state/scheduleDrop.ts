@@ -1,0 +1,128 @@
+import { toast } from "sonner";
+import { uid } from "@/domain/id";
+import { parseLl } from "@/domain/ll";
+import { looksLikeSongBeamer, parseSongBeamer } from "@/domain/import/songbeamer";
+import { textToSlideTexts } from "@/domain/slides";
+import type { SongContent, SongEntry, SongRevision, TextEntry } from "@/domain/types";
+import type { DroppedFile } from "@/services";
+import { useLibrary } from "./library";
+import { useLive } from "./live";
+import { importPresentationData } from "./presentations";
+import { importScheduleText } from "./scheduleFiles";
+
+const PRESENTATION_EXT = /\.(pdf|pptx|png|jpe?g|webp)$/i;
+const SONG_EXT = /\.(ll|sng)$/i;
+const TEXT_EXT = /\.(txt|md)$/i;
+
+function addPinnedSongToSchedule(content: SongContent, existingSongId?: string): SongEntry {
+  const lib = useLibrary.getState();
+  const existing = existingSongId ? lib.songs[existingSongId] : undefined;
+  let songId: string;
+  let revisionId: string;
+  if (existing) {
+    songId = existing.id;
+    revisionId = existing.latestRevisionId;
+  } else {
+    // Store an immutable revision for the schedule without polluting the connected-folder song library.
+    songId = existingSongId || uid("song");
+    revisionId = uid("rev");
+    const rev: SongRevision = { id: revisionId, songId, rev: 1, createdAt: Date.now(), content };
+    useLibrary.setState((s) => ({ revisions: { ...s.revisions, [rev.id]: rev } }));
+  }
+  const entry: SongEntry = { id: uid("ent"), type: "song", songId, revisionId };
+  useLibrary.getState().addEntry(entry, useLive.getState().selectedEntryId ?? undefined);
+  useLive.getState().selectEntry(entry.id);
+  return entry;
+}
+
+/** Handles one or more files dropped onto the Schedule sidebar (desktop native or browser HTML5). */
+export async function handleDroppedScheduleFiles(files: DroppedFile[]): Promise<number> {
+  if (files.length === 0) return 0;
+  let added = 0;
+
+  for (const file of files) {
+    const name = file.name;
+    const lower = name.toLowerCase();
+
+    if (lower.endsWith(".json")) {
+      try {
+        if (await importScheduleText(await file.readText())) added += 1;
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : `Could not read “${name}”.`);
+      }
+      continue;
+    }
+
+    if (!useLibrary.getState().activeScheduleId) {
+      toast.error("Create or select a schedule first.");
+      break;
+    }
+
+    if (PRESENTATION_EXT.test(lower)) {
+      try {
+        const entry = await importPresentationData(name, await file.readBinary());
+        if (entry) added += 1;
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : `Could not read “${name}”.`);
+      }
+      continue;
+    }
+
+    if (SONG_EXT.test(lower)) {
+      try {
+        const text = await file.readText();
+        if (lower.endsWith(".ll")) {
+          const parsed = parseLl(text, name);
+          addPinnedSongToSchedule(parsed.content, parsed.songId);
+          toast.success(`Added “${parsed.content.title}”`);
+          added += 1;
+        } else {
+          const fallbackTitle = name.replace(/\.[^.]+$/, "") || "Song";
+          const content = parseSongBeamer(text, { title: fallbackTitle, maxLinesPerSlide: 4 });
+          addPinnedSongToSchedule(content);
+          toast.success(`Added “${content.title}”`);
+          added += 1;
+        }
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : `Could not import “${name}”.`);
+      }
+      continue;
+    }
+
+    if (TEXT_EXT.test(lower)) {
+      try {
+        const text = await file.readText();
+        const title = name.replace(/\.[^.]+$/, "") || "Text";
+        if (looksLikeSongBeamer(text)) {
+          const content = parseSongBeamer(text, { title, maxLinesPerSlide: 4 });
+          addPinnedSongToSchedule(content);
+          toast.success(`Added “${content.title}”`);
+          added += 1;
+        } else {
+          const parts = textToSlideTexts(text);
+          if (parts.length === 0) {
+            toast.error(`“${name}” is empty.`);
+            continue;
+          }
+          const entry: TextEntry = {
+            id: uid("ent"),
+            type: "text",
+            title,
+            slides: parts.map((t) => ({ id: uid("sl"), text: t })),
+          };
+          useLibrary.getState().addEntry(entry, useLive.getState().selectedEntryId ?? undefined);
+          useLive.getState().selectEntry(entry.id);
+          toast.success(`Added “${title}” · ${parts.length} ${parts.length === 1 ? "slide" : "slides"}`);
+          added += 1;
+        }
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : `Could not read “${name}”.`);
+      }
+      continue;
+    }
+
+    toast.error(`Unsupported file “${name}”. Drop PDF, PPTX, PNG/JPG, .ll, .sng, .txt or .livelyrics.json.`);
+  }
+
+  return added;
+}

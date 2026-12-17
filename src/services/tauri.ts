@@ -4,13 +4,14 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
 import { availableMonitors, getCurrentWindow, type Monitor } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readDir, readFile, readTextFile, writeTextFile, stat, remove } from "@tauri-apps/plugin-fs";
 import Database from "@tauri-apps/plugin-sql";
-import type { BusMessage, DisplayInfo, DisplayService, FileService, OutputBus, PrintService, StorageService, WindowService, SongFolderService } from "./types";
+import type { BusMessage, DisplayInfo, DisplayService, DroppedFile, FileService, OutputBus, PrintService, StorageService, WindowService, SongFolderService } from "./types";
 
 let dbPromise: Promise<Database> | null = null;
 function db() {
@@ -160,6 +161,33 @@ export const tauriFiles: FileService = {
   async saveTextFile(suggestedName, text) {
     const path = await save({ defaultPath: suggestedName, filters: [{ name: "Live Lyrics", extensions: [suggestedName.endsWith(".ll") ? "ll" : "json"] }] });
     if (path) await writeTextFile(path, text);
+  },
+  onFileDrop(handlers) {
+    let disposed = false;
+    const unlistenPromise = getCurrentWebview().onDragDropEvent((event) => {
+      if (disposed) return;
+      const p = event.payload;
+      if (p.type === "enter" || p.type === "over") {
+        handlers.onHover(true);
+      } else if (p.type === "leave") {
+        handlers.onHover(false);
+      } else if (p.type === "drop") {
+        handlers.onHover(false);
+        const files: DroppedFile[] = p.paths.map((path) => ({
+          name: path.split(/[\\/]/).pop() ?? path,
+          async readBinary() {
+            const bytes = await readFile(path);
+            return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+          },
+          readText: () => readTextFile(path),
+        }));
+        if (files.length > 0) handlers.onDrop(files);
+      }
+    });
+    return () => {
+      disposed = true;
+      void unlistenPromise.then((u) => u()).catch(() => {});
+    };
   },
 };
 

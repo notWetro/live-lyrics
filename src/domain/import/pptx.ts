@@ -1,5 +1,6 @@
 // Pure offline PPTX (OOXML) parser. No DOM or Canvas dependency so it stays testable and portable.
-// Parses slide dimensions, theme colors, slideMaster/slideLayout inheritance, backgrounds,
+// Parses slide dimensions, theme colors & fill/bg style matrices, clrMap/clrMapOvr,
+// slideMaster/slideLayout inheritance, mc:AlternateContent, custom vector geometries (custGeom),
 // shapes, grouped shapes, embedded images, tables, and styled text paragraphs/runs.
 
 const EMU_PER_PX = 9525; // 914400 EMU/inch / 96 px/inch
@@ -10,21 +11,46 @@ export interface PptxGradientStop {
   color: string;
 }
 
+export interface PptxImageEffects {
+  /** -1..1 from <a:lum bright="-100000..100000"/> */
+  bright?: number;
+  /** -1..1 from <a:lum contrast="-100000..100000"/> */
+  contrast?: number;
+  /** true when <a:grayscl/> is present */
+  grayscale?: boolean;
+}
+
 export type PptxFill =
   | { type: "none" }
   | { type: "solid"; color: string }
-  | { type: "gradient"; angle: number; stops: PptxGradientStop[] }
-  | { type: "image"; mediaPath: string; mimeType: string };
+  | { type: "gradient"; kind: "linear" | "radial"; angle: number; stops: PptxGradientStop[] }
+  | { type: "image"; mediaPath: string; mimeType: string; crop?: { l: number; t: number; r: number; b: number }; effects?: PptxImageEffects };
 
 export interface PptxStroke {
   color: string;
   width: number; // px
 }
 
+export type PptxPathCmd =
+  | { op: "M"; x: number; y: number }
+  | { op: "L"; x: number; y: number }
+  | { op: "C"; x1: number; y1: number; x2: number; y2: number; x: number; y: number }
+  | { op: "Q"; x1: number; y1: number; x: number; y: number }
+  | { op: "Z" };
+
+export interface PptxCustomPath {
+  w: number;
+  h: number;
+  cmds: PptxPathCmd[];
+}
+
 export interface PptxTextRun {
   text: string;
   fontSize: number; // px
   fontFamily: string;
+  /** Optional OOXML font hints used for accurate cross-platform fallbacks when a font isn't installed. */
+  pitchFamily?: number;
+  panose?: string;
   bold: boolean;
   italic: boolean;
   underline: boolean;
@@ -44,6 +70,8 @@ export interface PptxParagraph {
 
 export interface PptxTextBody {
   anchor: "top" | "middle" | "bottom";
+  /** False when <a:bodyPr wrap="none"/> is set (no automatic word-wrapping at box width). */
+  wrap: boolean;
   insets: { left: number; top: number; right: number; bottom: number };
   paragraphs: PptxParagraph[];
 }
@@ -60,7 +88,8 @@ export interface PptxRect {
 
 export interface PptxShapeElement extends PptxRect {
   kind: "shape";
-  preset: string; // rect, roundRect, ellipse, triangle, line, etc.
+  preset: string; // rect, roundRect, ellipse, triangle, line, custGeom, etc.
+  customPaths?: PptxCustomPath[];
   fill: PptxFill;
   stroke?: PptxStroke;
   text?: PptxTextBody;
@@ -72,6 +101,7 @@ export interface PptxImageElement extends PptxRect {
   mimeType: string;
   crop?: { l: number; t: number; r: number; b: number }; // 0..1 fractions
   alpha: number; // 0..1
+  effects?: PptxImageEffects;
 }
 
 export interface PptxTableCell {
@@ -99,19 +129,27 @@ export interface PptxSlide {
   elements: PptxElement[];
 }
 
+export interface PptxEmbeddedFont {
+  typeface: string;
+  mediaPath: string;
+  bold: boolean;
+  italic: boolean;
+}
+
 export interface PptxDeck {
   width: number; // px at 96dpi (e.g. 1280 for 16:9 widescreen)
   height: number; // px at 96dpi (e.g. 720 for 16:9 widescreen)
   slides: PptxSlide[];
+  embeddedFonts: PptxEmbeddedFont[];
 }
 
 // ---------------------------------------------------------------------------
-// Minimal pure XML tree parser (preserves exact whitespace in text nodes)
+// Minimal pure XML tree parser (preserves exact whitespace & unwraps AlternateContent)
 // ---------------------------------------------------------------------------
 
 interface XmlNode {
   tag: string; // local name (namespace prefix stripped)
-  attrs: Record<string, string>; // both full and local attr names stored lowercase
+  attrs: Record<string, string>;
   children: XmlNode[];
   text: string;
 }
@@ -150,6 +188,23 @@ function parseAttrs(raw: string): Record<string, string> {
   return out;
 }
 
+/** Unwraps <mc:AlternateContent> preferring <mc:Fallback> (widest OOXML compatibility), else <mc:Choice>. */
+function unwrapAlternateContent(node: XmlNode): void {
+  const next: XmlNode[] = [];
+  for (const c of node.children) {
+    unwrapAlternateContent(c);
+    if (c.tag === "AlternateContent") {
+      const fb = c.children.find((x) => x.tag === "Fallback");
+      const ch = c.children.find((x) => x.tag === "Choice");
+      const chosen = fb && fb.children.length > 0 ? fb : ch;
+      if (chosen) next.push(...chosen.children);
+    } else {
+      next.push(c);
+    }
+  }
+  node.children = next;
+}
+
 function parseXml(xml: string): XmlNode {
   const clean = xml
     .replace(/^\uFEFF/, "")
@@ -185,6 +240,7 @@ function parseXml(xml: string): XmlNode {
       if (!m[5]) stack.push(node);
     }
   }
+  unwrapAlternateContent(root);
   return root;
 }
 
@@ -290,13 +346,17 @@ function mediaMime(path: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Theme & OOXML color helpers
+// Theme, color maps & OOXML color helpers
 // ---------------------------------------------------------------------------
 
 interface Theme {
   colors: Record<string, string>; // key -> 6-char hex without #
   majorFont: string;
   minorFont: string;
+  fillStyleLst: XmlNode[];
+  bgFillStyleLst: XmlNode[];
+  lnStyleLst: XmlNode[];
+  rels: Map<string, RelEntry>;
 }
 
 const DEFAULT_THEME: Theme = {
@@ -309,6 +369,10 @@ const DEFAULT_THEME: Theme = {
   },
   majorFont: "Inter Variable",
   minorFont: "Inter Variable",
+  fillStyleLst: [],
+  bgFillStyleLst: [],
+  lnStyleLst: [],
+  rels: new Map(),
 };
 
 function parseTheme(zip: ZipIndex, path: string): Theme {
@@ -316,6 +380,10 @@ function parseTheme(zip: ZipIndex, path: string): Theme {
     colors: { ...DEFAULT_THEME.colors },
     majorFont: DEFAULT_THEME.majorFont,
     minorFont: DEFAULT_THEME.minorFont,
+    fillStyleLst: [],
+    bgFillStyleLst: [],
+    lnStyleLst: [],
+    rels: parseRels(zip, path),
   };
   const doc = getXml(zip, path);
   const clrScheme = findDescendant(doc, "clrScheme");
@@ -338,7 +406,37 @@ function parseTheme(zip: ZipIndex, path: string): Theme {
   const minor = child(child(fontScheme, "minorFont"), "latin")?.attrs["typeface"];
   if (major) theme.majorFont = major;
   if (minor) theme.minorFont = minor;
+
+  const fmtScheme = findDescendant(doc, "fmtScheme");
+  if (fmtScheme) {
+    theme.fillStyleLst = child(fmtScheme, "fillStyleLst")?.children ?? [];
+    theme.bgFillStyleLst = child(fmtScheme, "bgFillStyleLst")?.children ?? [];
+    theme.lnStyleLst = child(fmtScheme, "lnStyleLst")?.children ?? [];
+  }
   return theme;
+}
+
+function resolveColorMap(masterDoc: XmlNode | undefined, layoutDoc: XmlNode | undefined, slideDoc: XmlNode | undefined): Record<string, string> {
+  const map: Record<string, string> = {
+    bg1: "lt1", tx1: "dk1", bg2: "lt2", tx2: "dk2",
+    accent1: "accent1", accent2: "accent2", accent3: "accent3",
+    accent4: "accent4", accent5: "accent5", accent6: "accent6",
+    hlink: "hlink", folHlink: "folHlink",
+  };
+  const masterMap = findDescendant(masterDoc, "clrMap");
+  if (masterMap) Object.assign(map, masterMap.attrs);
+  for (const doc of [layoutDoc, slideDoc]) {
+    const ovr = findDescendant(doc, "clrMapOvr");
+    const overrideMapping = child(ovr, "overrideClrMapping");
+    if (overrideMapping) Object.assign(map, overrideMapping.attrs);
+  }
+  return map;
+}
+
+function resolveSchemeHex(key: string, theme: Theme, clrMap: Record<string, string>, phHex?: string): string | undefined {
+  if (key === "phClr") return phHex;
+  const mapped = clrMap[key] ?? key;
+  return theme.colors[mapped] ?? theme.colors[key];
 }
 
 function clampByte(n: number): number {
@@ -384,24 +482,24 @@ function hslToRgb(h: number, s: number, l: number): [number, number, number] {
   ];
 }
 
-function applyColorNode(node: XmlNode | undefined, theme: Theme, clrMap: Record<string, string>): string | undefined {
+function extractRawHex(node: XmlNode | undefined, theme: Theme, clrMap: Record<string, string>, phHex?: string): string | undefined {
   if (!node) return undefined;
-  let hex: string | undefined;
-  if (node.tag === "srgbClr") {
-    hex = node.attrs["val"];
-  } else if (node.tag === "schemeClr") {
-    const key = node.attrs["val"] ?? "";
-    const mapped = clrMap[key] ?? key;
-    hex = theme.colors[mapped] ?? theme.colors[key];
-  } else if (node.tag === "sysClr") {
-    hex = node.attrs["lastClr"] ?? (node.attrs["val"] === "windowText" ? "000000" : "ffffff");
-  } else if (node.tag === "prstClr") {
+  if (node.tag === "srgbClr") return node.attrs["val"];
+  if (node.tag === "schemeClr") return resolveSchemeHex(node.attrs["val"] ?? "", theme, clrMap, phHex);
+  if (node.tag === "sysClr") return node.attrs["lastClr"] ?? (node.attrs["val"] === "windowText" ? "000000" : "ffffff");
+  if (node.tag === "prstClr") {
     const presetMap: Record<string, string> = {
       black: "000000", white: "ffffff", red: "ff0000", green: "008000", blue: "0000ff",
       yellow: "ffff00", gray: "808080", grey: "808080", orange: "ffa500", purple: "800080",
     };
-    hex = presetMap[(node.attrs["val"] ?? "").toLowerCase()];
+    return presetMap[(node.attrs["val"] ?? "").toLowerCase()];
   }
+  return undefined;
+}
+
+function applyColorNode(node: XmlNode | undefined, theme: Theme, clrMap: Record<string, string>, phHex?: string): string | undefined {
+  if (!node) return undefined;
+  const hex = extractRawHex(node, theme, clrMap, phHex);
   if (!hex || !/^[0-9a-f]{6}$/i.test(hex)) return undefined;
 
   let r = parseInt(hex.slice(0, 2), 16);
@@ -409,36 +507,133 @@ function applyColorNode(node: XmlNode | undefined, theme: Theme, clrMap: Record<
   let b = parseInt(hex.slice(4, 6), 16);
   let alpha = 1;
 
+  // Apply HSL modifiers together so lumMod + lumOff don't lose hue on intermediate clamping.
+  let hsl: [number, number, number] | null = null;
+  const flushHsl = () => {
+    if (!hsl) return;
+    [r, g, b] = hslToRgb(hsl[0], Math.max(0, Math.min(1, hsl[1])), Math.max(0, Math.min(1, hsl[2])));
+    hsl = null;
+  };
+
   for (const mod of node.children) {
     const v = Number(mod.attrs["val"]);
     if (!Number.isFinite(v)) continue;
     const f = v / 100000;
     if (mod.tag === "alpha") {
       alpha = Math.max(0, Math.min(1, f));
-    } else if (mod.tag === "tint") {
-      r = clampByte(r * f + 255 * (1 - f));
-      g = clampByte(g * f + 255 * (1 - f));
-      b = clampByte(b * f + 255 * (1 - f));
-    } else if (mod.tag === "shade") {
-      r = clampByte(r * f);
-      g = clampByte(g * f);
-      b = clampByte(b * f);
-    } else if (mod.tag === "lumMod" || mod.tag === "lumOff") {
-      const [h, s, l] = rgbToHsl(r, g, b);
-      const nl = mod.tag === "lumMod" ? Math.max(0, Math.min(1, l * f)) : Math.max(0, Math.min(1, l + f));
-      [r, g, b] = hslToRgb(h, s, nl);
+    } else if (mod.tag === "lumMod" || mod.tag === "lumOff" || mod.tag === "satMod" || mod.tag === "satOff") {
+      hsl ??= rgbToHsl(r, g, b);
+      if (mod.tag === "lumMod") hsl[2] *= f;
+      else if (mod.tag === "lumOff") hsl[2] += f;
+      else if (mod.tag === "satMod") hsl[1] *= f;
+      else if (mod.tag === "satOff") hsl[1] += f;
+    } else {
+      flushHsl();
+      if (mod.tag === "tint") {
+        r = clampByte(r * f + 255 * (1 - f));
+        g = clampByte(g * f + 255 * (1 - f));
+        b = clampByte(b * f + 255 * (1 - f));
+      } else if (mod.tag === "shade") {
+        r = clampByte(r * f);
+        g = clampByte(g * f);
+        b = clampByte(b * f);
+      }
     }
   }
+  flushHsl();
 
   if (alpha < 0.999) return `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
   return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
 }
 
-function parseColorIn(container: XmlNode | undefined, theme: Theme, clrMap: Record<string, string>): string | undefined {
+function parseColorIn(container: XmlNode | undefined, theme: Theme, clrMap: Record<string, string>, phHex?: string): string | undefined {
   if (!container) return undefined;
   for (const tag of ["srgbClr", "schemeClr", "sysClr", "prstClr"]) {
     const hit = child(container, tag);
-    if (hit) return applyColorNode(hit, theme, clrMap);
+    if (hit) return applyColorNode(hit, theme, clrMap, phHex);
+  }
+  return undefined;
+}
+
+function colorToHex6(color: string | undefined): string | undefined {
+  if (!color) return undefined;
+  if (color.startsWith("#") && color.length >= 7) return color.slice(1, 7);
+  const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(color);
+  if (!m) return undefined;
+  return [m[1], m[2], m[3]].map((n) => clampByte(Number(n)).toString(16).padStart(2, "0")).join("");
+}
+
+function parseBlipEffects(blip: XmlNode | undefined): PptxImageEffects | undefined {
+  if (!blip) return undefined;
+  const lum = child(blip, "lum");
+  const bright = lum?.attrs["bright"] !== undefined ? Number(lum.attrs["bright"]) / 100000 : undefined;
+  const contrast = lum?.attrs["contrast"] !== undefined ? Number(lum.attrs["contrast"]) / 100000 : undefined;
+  const grayscale = Boolean(child(blip, "grayscl"));
+  const hasBright = bright !== undefined && Number.isFinite(bright) && Math.abs(bright) > 0.001;
+  const hasContrast = contrast !== undefined && Number.isFinite(contrast) && Math.abs(contrast) > 0.001;
+  if (!hasBright && !hasContrast && !grayscale) return undefined;
+  return {
+    ...(hasBright ? { bright: Math.max(-1, Math.min(1, bright)) } : {}),
+    ...(hasContrast ? { contrast: Math.max(-1, Math.min(1, contrast)) } : {}),
+    ...(grayscale ? { grayscale: true } : {}),
+  };
+}
+
+function parseFillElement(
+  el: XmlNode | undefined,
+  rels: Map<string, RelEntry>,
+  theme: Theme,
+  clrMap: Record<string, string>,
+  phHex?: string,
+): PptxFill | undefined {
+  if (!el) return undefined;
+  if (el.tag === "noFill") return { type: "none" };
+  if (el.tag === "solidFill") {
+    const color = parseColorIn(el, theme, clrMap, phHex);
+    return color ? { type: "solid", color } : { type: "none" };
+  }
+  if (el.tag === "gradFill") {
+    const gsLst = child(el, "gsLst");
+    const stops: PptxGradientStop[] = [];
+    for (const gs of children(gsLst, "gs")) {
+      const pos = Math.max(0, Math.min(1, (Number(gs.attrs["pos"]) || 0) / 100000));
+      const color = parseColorIn(gs, theme, clrMap, phHex);
+      if (color) stops.push({ pos, color });
+    }
+    stops.sort((a, b) => a.pos - b.pos);
+    const lin = child(el, "lin");
+    const pathGrad = child(el, "path");
+    const kind: "linear" | "radial" = pathGrad && !lin ? "radial" : "linear";
+    const angle = ((Number(lin?.attrs["ang"]) || 0) / 60000) % 360;
+    if (stops.length > 0) return { type: "gradient", kind, angle, stops };
+  }
+  if (el.tag === "blipFill") {
+    const blip = child(el, "blip");
+    const rId = blip?.attrs["r:embed"] ?? blip?.attrs["embed"];
+    const rel = rId ? rels.get(rId) : undefined;
+    if (rel) {
+      const srcRect = child(el, "srcRect");
+      const crop = srcRect
+        ? {
+            l: (Number(srcRect.attrs["l"]) || 0) / 100000,
+            t: (Number(srcRect.attrs["t"]) || 0) / 100000,
+            r: (Number(srcRect.attrs["r"]) || 0) / 100000,
+            b: (Number(srcRect.attrs["b"]) || 0) / 100000,
+          }
+        : undefined;
+      const effects = parseBlipEffects(blip);
+      return {
+        type: "image",
+        mediaPath: rel.target,
+        mimeType: mediaMime(rel.target),
+        ...(crop ? { crop } : {}),
+        ...(effects ? { effects } : {}),
+      };
+    }
+  }
+  if (el.tag === "pattFill") {
+    const color = parseColorIn(child(el, "bgClr"), theme, clrMap, phHex) ?? parseColorIn(child(el, "fgClr"), theme, clrMap, phHex);
+    if (color) return { type: "solid", color };
   }
   return undefined;
 }
@@ -448,36 +643,32 @@ function parseFill(
   rels: Map<string, RelEntry>,
   theme: Theme,
   clrMap: Record<string, string>,
+  phHex?: string,
 ): PptxFill | undefined {
   if (!container) return undefined;
-  if (child(container, "noFill")) return { type: "none" };
-  const solid = child(container, "solidFill");
-  if (solid) {
-    const color = parseColorIn(solid, theme, clrMap);
-    return color ? { type: "solid", color } : { type: "none" };
-  }
-  const grad = child(container, "gradFill");
-  if (grad) {
-    const gsLst = child(grad, "gsLst");
-    const stops: PptxGradientStop[] = [];
-    for (const gs of children(gsLst, "gs")) {
-      const pos = Math.max(0, Math.min(1, (Number(gs.attrs["pos"]) || 0) / 100000));
-      const color = parseColorIn(gs, theme, clrMap);
-      if (color) stops.push({ pos, color });
-    }
-    stops.sort((a, b) => a.pos - b.pos);
-    const lin = child(grad, "lin");
-    const angle = ((Number(lin?.attrs["ang"]) || 0) / 60000) % 360;
-    if (stops.length > 0) return { type: "gradient", angle, stops };
-  }
-  const blipFill = child(container, "blipFill");
-  if (blipFill) {
-    const blip = child(blipFill, "blip");
-    const rId = blip?.attrs["r:embed"] ?? blip?.attrs["embed"];
-    const rel = rId ? rels.get(rId) : undefined;
-    if (rel) return { type: "image", mediaPath: rel.target, mimeType: mediaMime(rel.target) };
+  for (const tag of ["noFill", "solidFill", "gradFill", "blipFill", "pattFill"]) {
+    const hit = child(container, tag);
+    if (hit) return parseFillElement(hit, rels, theme, clrMap, phHex);
   }
   return undefined;
+}
+
+function resolveStyleFillRef(
+  refNode: XmlNode | undefined,
+  theme: Theme,
+  clrMap: Record<string, string>,
+): PptxFill | undefined {
+  if (!refNode) return undefined;
+  const idx = Number(refNode.attrs["idx"]);
+  if (!Number.isFinite(idx) || idx === 0) return undefined;
+  const refColor = parseColorIn(refNode, theme, clrMap);
+  const phHex = colorToHex6(refColor);
+  const styleNode = idx >= 1001 ? theme.bgFillStyleLst[idx - 1001] : theme.fillStyleLst[idx - 1];
+  if (styleNode) {
+    const resolved = parseFillElement(styleNode, theme.rels, theme, clrMap, phHex);
+    if (resolved) return resolved;
+  }
+  return refColor ? { type: "solid", color: refColor } : undefined;
 }
 
 function parseBackground(
@@ -496,22 +687,79 @@ function parseBackground(
   }
   const bgRef = child(bg, "bgRef");
   if (bgRef) {
-    const color = parseColorIn(bgRef, theme, clrMap);
-    if (color) return { type: "solid", color };
+    return resolveStyleFillRef(bgRef, theme, clrMap);
   }
   return undefined;
 }
 
 // ---------------------------------------------------------------------------
-// Transform & placeholder inheritance
+// Custom vector paths (<a:custGeom>)
 // ---------------------------------------------------------------------------
 
+function parseCustomGeom(spPr: XmlNode | undefined, rectW: number, rectH: number): PptxCustomPath[] | undefined {
+  const custGeom = child(spPr, "custGeom");
+  const pathLst = child(custGeom, "pathLst");
+  if (!pathLst) return undefined;
+  const out: PptxCustomPath[] = [];
+  for (const p of children(pathLst, "path")) {
+    const pw = Number(p.attrs["w"]) || rectW * EMU_PER_PX || 1;
+    const ph = Number(p.attrs["h"]) || rectH * EMU_PER_PX || 1;
+    const cmds: PptxPathCmd[] = [];
+    for (const op of p.children) {
+      if (op.tag === "moveTo") {
+        const pt = child(op, "pt");
+        if (pt) cmds.push({ op: "M", x: Number(pt.attrs["x"]) || 0, y: Number(pt.attrs["y"]) || 0 });
+      } else if (op.tag === "lnTo") {
+        const pt = child(op, "pt");
+        if (pt) cmds.push({ op: "L", x: Number(pt.attrs["x"]) || 0, y: Number(pt.attrs["y"]) || 0 });
+      } else if (op.tag === "cubicBezTo") {
+        const pts = children(op, "pt");
+        if (pts.length >= 3) {
+          cmds.push({
+            op: "C",
+            x1: Number(pts[0]!.attrs["x"]) || 0, y1: Number(pts[0]!.attrs["y"]) || 0,
+            x2: Number(pts[1]!.attrs["x"]) || 0, y2: Number(pts[1]!.attrs["y"]) || 0,
+            x: Number(pts[2]!.attrs["x"]) || 0, y: Number(pts[2]!.attrs["y"]) || 0,
+          });
+        }
+      } else if (op.tag === "quadBezTo") {
+        const pts = children(op, "pt");
+        if (pts.length >= 2) {
+          cmds.push({
+            op: "Q",
+            x1: Number(pts[0]!.attrs["x"]) || 0, y1: Number(pts[0]!.attrs["y"]) || 0,
+            x: Number(pts[1]!.attrs["x"]) || 0, y: Number(pts[1]!.attrs["y"]) || 0,
+          });
+        }
+      } else if (op.tag === "close") {
+        cmds.push({ op: "Z" });
+      }
+    }
+    if (cmds.length > 0) out.push({ w: pw, h: ph, cmds });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+// ---------------------------------------------------------------------------
+// Transform, master txStyles & placeholder inheritance
+// ---------------------------------------------------------------------------
+
+interface TextLevelDefault {
+  fontSize?: number;
+  align?: "left" | "center" | "right";
+  color?: string;
+  bold?: boolean;
+  fontFamily?: string;
+  bullet?: string;
+}
+
 interface PlaceholderTemplate {
-  key: string; // e.g. "type:title" or "idx:1"
+  key: string;
   rect?: PptxRect;
-  defaultFontSize?: number;
-  defaultAlign?: "left" | "center" | "right";
-  defaultColor?: string;
+  fill?: PptxFill;
+  stroke?: PptxStroke;
+  anchor?: "top" | "middle" | "bottom";
+  levels: Record<number, TextLevelDefault>;
 }
 
 function parseXfrm(xfrm: XmlNode | undefined): PptxRect | undefined {
@@ -550,8 +798,61 @@ function mapAlign(algn: string | undefined): "left" | "center" | "right" | undef
   return undefined;
 }
 
+function resolveFontName(raw: string | undefined, theme: Theme): string {
+  if (!raw || raw.startsWith("+mn")) return theme.minorFont;
+  if (raw.startsWith("+mj")) return theme.majorFont;
+  return raw;
+}
+
+function parseLevelStyles(
+  container: XmlNode | undefined,
+  theme: Theme,
+  clrMap: Record<string, string>,
+): Record<number, TextLevelDefault> {
+  const levels: Record<number, TextLevelDefault> = {};
+  if (!container) return levels;
+  for (let lvl = 0; lvl < 9; lvl++) {
+    const pPr = child(container, `lvl${lvl + 1}pPr`) ?? (lvl === 0 ? child(container, "defPPr") : undefined);
+    if (!pPr) continue;
+    const defRPr = child(pPr, "defRPr");
+    const sz = Number(defRPr?.attrs["sz"]);
+    const fontSize = Number.isFinite(sz) && sz > 0 ? (sz / 100) * PT_TO_PX : undefined;
+    const align = mapAlign(pPr.attrs["algn"]);
+    const color = parseColorIn(child(defRPr, "solidFill"), theme, clrMap);
+    const bold = defRPr?.attrs["b"] === "1" || defRPr?.attrs["b"] === "true" ? true : undefined;
+    const latin = child(defRPr, "latin")?.attrs["typeface"];
+    const fontFamily = latin ? resolveFontName(latin, theme) : undefined;
+    const bullet = !child(pPr, "buNone") ? child(pPr, "buChar")?.attrs["char"] : undefined;
+    levels[lvl] = {
+      ...(fontSize ? { fontSize } : {}),
+      ...(align ? { align } : {}),
+      ...(color ? { color } : {}),
+      ...(bold !== undefined ? { bold } : {}),
+      ...(fontFamily ? { fontFamily } : {}),
+      ...(bullet ? { bullet } : {}),
+    };
+  }
+  return levels;
+}
+
+interface MasterTextStyles {
+  title: Record<number, TextLevelDefault>;
+  body: Record<number, TextLevelDefault>;
+  other: Record<number, TextLevelDefault>;
+}
+
+function parseMasterTxStyles(masterDoc: XmlNode | undefined, theme: Theme, clrMap: Record<string, string>): MasterTextStyles {
+  const txStyles = findDescendant(masterDoc, "txStyles");
+  return {
+    title: parseLevelStyles(child(txStyles, "titleStyle"), theme, clrMap),
+    body: parseLevelStyles(child(txStyles, "bodyStyle"), theme, clrMap),
+    other: parseLevelStyles(child(txStyles, "otherStyle"), theme, clrMap),
+  };
+}
+
 function collectPlaceholders(
   doc: XmlNode | undefined,
+  rels: Map<string, RelEntry>,
   theme: Theme,
   clrMap: Record<string, string>,
 ): Map<string, PlaceholderTemplate> {
@@ -560,15 +861,17 @@ function collectPlaceholders(
   for (const sp of children(spTree, "sp")) {
     const ph = getPlaceholderInfo(sp);
     if (!ph) continue;
-    const rect = parseXfrm(child(child(sp, "spPr"), "xfrm"));
+    const spPr = child(sp, "spPr");
+    const rect = parseXfrm(child(spPr, "xfrm"));
+    const fill = parseFill(spPr, rels, theme, clrMap);
+    const ln = child(spPr, "ln");
+    const lnColor = ln && !child(ln, "noFill") ? parseColorIn(child(ln, "solidFill"), theme, clrMap) : undefined;
+    const stroke = lnColor ? { color: lnColor, width: Math.max(1, (Number(ln?.attrs["w"]) || 12700) / EMU_PER_PX) } : undefined;
     const txBody = child(sp, "txBody");
-    const lstStyle = child(txBody, "lstStyle");
-    const lvl1 = child(lstStyle, "lvl1pPr");
-    const defRPr = child(lvl1, "defRPr");
-    const sz = Number(defRPr?.attrs["sz"]);
-    const defaultFontSize = Number.isFinite(sz) && sz > 0 ? (sz / 100) * PT_TO_PX : undefined;
-    const defaultAlign = mapAlign(lvl1?.attrs["algn"]);
-    const defaultColor = parseColorIn(child(defRPr, "solidFill"), theme, clrMap);
+    const anchorRaw = child(txBody, "bodyPr")?.attrs["anchor"];
+    const anchor: "top" | "middle" | "bottom" | undefined =
+      anchorRaw === "ctr" ? "middle" : anchorRaw === "b" ? "bottom" : anchorRaw === "t" ? "top" : undefined;
+    const levels = parseLevelStyles(child(txBody, "lstStyle"), theme, clrMap);
     const keys: string[] = [];
     if (ph.type && ph.idx) keys.push(`${ph.type}:${ph.idx}`);
     if (ph.type) keys.push(`type:${ph.type}`);
@@ -577,13 +880,31 @@ function collectPlaceholders(
       map.set(key, {
         key,
         ...(rect ? { rect } : {}),
-        ...(defaultFontSize ? { defaultFontSize } : {}),
-        ...(defaultAlign ? { defaultAlign } : {}),
-        ...(defaultColor ? { defaultColor } : {}),
+        ...(fill ? { fill } : {}),
+        ...(stroke ? { stroke } : {}),
+        ...(anchor ? { anchor } : {}),
+        levels,
       });
     }
   }
   return map;
+}
+
+function mergePlaceholder(a: PlaceholderTemplate | undefined, b: PlaceholderTemplate): PlaceholderTemplate {
+  if (!a) return b;
+  const levels: Record<number, TextLevelDefault> = { ...a.levels };
+  for (const [k, v] of Object.entries(b.levels)) {
+    const n = Number(k);
+    levels[n] = { ...levels[n], ...v };
+  }
+  return {
+    key: b.key,
+    ...(b.rect ?? a.rect ? { rect: b.rect ?? a.rect } : {}),
+    ...(b.fill ?? a.fill ? { fill: b.fill ?? a.fill } : {}),
+    ...(b.stroke ?? a.stroke ? { stroke: b.stroke ?? a.stroke } : {}),
+    ...(b.anchor ?? a.anchor ? { anchor: b.anchor ?? a.anchor } : {}),
+    levels,
+  };
 }
 
 function defaultPlaceholderRect(type: string, slideW: number, slideH: number): PptxRect {
@@ -613,23 +934,27 @@ function isDarkBackground(bg: PptxFill): boolean {
 // Text body, shapes, images, tables & groups
 // ---------------------------------------------------------------------------
 
-function resolveFontName(raw: string | undefined, theme: Theme): string {
-  if (!raw || raw.startsWith("+mn")) return theme.minorFont;
-  if (raw.startsWith("+mj")) return theme.majorFont;
-  return raw;
-}
-
 function parseTextBody(
   txBody: XmlNode | undefined,
   theme: Theme,
   clrMap: Record<string, string>,
-  defaults: { fontSize: number; align: "left" | "center" | "right"; color: string; isTitle?: boolean },
+  defaults: {
+    fontSize: number;
+    align: "left" | "center" | "right";
+    color: string;
+    anchor?: "top" | "middle" | "bottom";
+    isTitle?: boolean;
+    levelStyles?: Record<number, TextLevelDefault>;
+    fontRefFamily?: string;
+    fontRefColor?: string;
+  },
 ): PptxTextBody | undefined {
   if (!txBody) return undefined;
   const bodyPr = child(txBody, "bodyPr");
   const anchorRaw = bodyPr?.attrs["anchor"];
   const anchor: "top" | "middle" | "bottom" =
-    anchorRaw === "ctr" ? "middle" : anchorRaw === "b" ? "bottom" : "top";
+    anchorRaw === "ctr" ? "middle" : anchorRaw === "b" ? "bottom" : anchorRaw === "t" ? "top" : (defaults.anchor ?? "top");
+  const wrap = bodyPr?.attrs["wrap"] !== "none";
   const insets = {
     left: (Number(bodyPr?.attrs["lIns"]) || 91440) / EMU_PER_PX,
     right: (Number(bodyPr?.attrs["rIns"]) || 91440) / EMU_PER_PX,
@@ -637,17 +962,27 @@ function parseTextBody(
     bottom: (Number(bodyPr?.attrs["bIns"]) || 45720) / EMU_PER_PX,
   };
 
+  const shapeLst = parseLevelStyles(child(txBody, "lstStyle"), theme, clrMap);
   const paragraphs: PptxParagraph[] = [];
   let autoNumIndex = 0;
 
   for (const p of children(txBody, "p")) {
     const pPr = child(p, "pPr");
     const level = Math.max(0, Number(pPr?.attrs["lvl"]) || 0);
-    const align = mapAlign(pPr?.attrs["algn"]) ?? defaults.align;
+    const lvlStyle = { ...defaults.levelStyles?.[level], ...shapeLst[level] };
+    const align = mapAlign(pPr?.attrs["algn"]) ?? lvlStyle.align ?? defaults.align;
     const defRPr = child(pPr, "defRPr");
     const pDefSz = Number(defRPr?.attrs["sz"]);
-    const pFontSize = Number.isFinite(pDefSz) && pDefSz > 0 ? (pDefSz / 100) * PT_TO_PX : defaults.fontSize;
-    const pColor = parseColorIn(child(defRPr, "solidFill"), theme, clrMap) ?? defaults.color;
+    const pFontSize = Number.isFinite(pDefSz) && pDefSz > 0 ? (pDefSz / 100) * PT_TO_PX : (lvlStyle.fontSize ?? defaults.fontSize);
+    const pColor =
+      parseColorIn(child(defRPr, "solidFill"), theme, clrMap)
+      ?? lvlStyle.color
+      ?? defaults.fontRefColor
+      ?? defaults.color;
+    const pFontFamily =
+      resolveFontName(child(defRPr, "latin")?.attrs["typeface"], theme) !== theme.minorFont
+        ? resolveFontName(child(defRPr, "latin")?.attrs["typeface"], theme)
+        : (lvlStyle.fontFamily ?? defaults.fontRefFamily ?? (defaults.isTitle ? theme.majorFont : theme.minorFont));
 
     let bullet: string | undefined;
     if (!child(pPr, "buNone")) {
@@ -659,6 +994,9 @@ function parseTextBody(
       } else if (buAuto) {
         autoNumIndex += 1;
         bullet = `${autoNumIndex}.`;
+      } else if (lvlStyle.bullet && !defaults.isTitle) {
+        bullet = lvlStyle.bullet;
+        autoNumIndex = 0;
       } else {
         autoNumIndex = 0;
       }
@@ -673,7 +1011,7 @@ function parseTextBody(
     const spcBefPts = Number(child(child(pPr, "spcBef"), "spcPts")?.attrs["val"]);
     const spcAftPts = Number(child(child(pPr, "spcAft"), "spcPts")?.attrs["val"]);
     const spaceBefore = Number.isFinite(spcBefPts) ? (spcBefPts / 100) * PT_TO_PX : 0;
-    const spaceAfter = Number.isFinite(spcAftPts) ? (spcAftPts / 100) * PT_TO_PX : pFontSize * 0.25;
+    const spaceAfter = Number.isFinite(spcAftPts) ? (spcAftPts / 100) * PT_TO_PX : 0;
 
     const runs: PptxTextRun[] = [];
     for (const node of p.children) {
@@ -681,7 +1019,7 @@ function parseTextBody(
         runs.push({
           text: "",
           fontSize: pFontSize,
-          fontFamily: defaults.isTitle ? theme.majorFont : theme.minorFont,
+          fontFamily: pFontFamily,
           bold: false,
           italic: false,
           underline: false,
@@ -697,13 +1035,29 @@ function parseTextBody(
       const rPr = child(node, "rPr");
       const sz = Number(rPr?.attrs["sz"]);
       const fontSize = Number.isFinite(sz) && sz > 0 ? (sz / 100) * PT_TO_PX : pFontSize;
-      const latin = child(rPr, "latin")?.attrs["typeface"] ?? child(defRPr, "latin")?.attrs["typeface"];
-      const fontFamily = resolveFontName(latin, theme);
-      const bold = rPr?.attrs["b"] === "1" || rPr?.attrs["b"] === "true" || defRPr?.attrs["b"] === "1";
-      const italic = rPr?.attrs["i"] === "1" || rPr?.attrs["i"] === "true" || defRPr?.attrs["i"] === "1";
+      const latinNode = child(rPr, "latin") ?? child(defRPr, "latin");
+      const latin = latinNode?.attrs["typeface"];
+      const fontFamily = latin ? resolveFontName(latin, theme) : pFontFamily;
+      const pitchFamilyRaw = Number(latinNode?.attrs["pitchFamily"]);
+      const pitchFamily = Number.isFinite(pitchFamilyRaw) ? pitchFamilyRaw : undefined;
+      const panose = latinNode?.attrs["panose"];
+      const bAttr = rPr?.attrs["b"];
+      const bold = bAttr !== undefined ? (bAttr === "1" || bAttr === "true") : (defRPr?.attrs["b"] === "1" || Boolean(lvlStyle.bold));
+      const iAttr = rPr?.attrs["i"];
+      const italic = iAttr !== undefined ? (iAttr === "1" || iAttr === "true") : defRPr?.attrs["i"] === "1";
       const underline = Boolean(rPr?.attrs["u"] && rPr.attrs["u"] !== "none");
       const color = parseColorIn(child(rPr, "solidFill"), theme, clrMap) ?? pColor;
-      runs.push({ text, fontSize, fontFamily, bold, italic, underline, color });
+      runs.push({
+        text,
+        fontSize,
+        fontFamily,
+        ...(pitchFamily !== undefined ? { pitchFamily } : {}),
+        ...(panose ? { panose } : {}),
+        bold,
+        italic,
+        underline,
+        color,
+      });
     }
 
     if (runs.length > 0 || paragraphs.length > 0) {
@@ -719,12 +1073,11 @@ function parseTextBody(
     }
   }
 
-  // Drop trailing empty paragraphs
   while (paragraphs.length > 0 && paragraphs[paragraphs.length - 1]!.runs.length === 0) {
     paragraphs.pop();
   }
   if (paragraphs.length === 0) return undefined;
-  return { anchor, insets, paragraphs };
+  return { anchor, wrap, insets, paragraphs };
 }
 
 interface ParseContext {
@@ -734,6 +1087,8 @@ interface ParseContext {
   theme: Theme;
   clrMap: Record<string, string>;
   placeholders: Map<string, PlaceholderTemplate>;
+  txStyles: MasterTextStyles;
+  slideBackground: PptxFill;
   defaultTextColor: string;
   skipPlaceholders?: boolean;
 }
@@ -752,6 +1107,19 @@ function mapGroupRect(
     w: rect.w * sx,
     h: rect.h * sy,
   };
+}
+
+function mergeLevelStyles(
+  base: Record<number, TextLevelDefault>,
+  over: Record<number, TextLevelDefault> | undefined,
+): Record<number, TextLevelDefault> {
+  if (!over) return base;
+  const out: Record<number, TextLevelDefault> = { ...base };
+  for (const [k, v] of Object.entries(over)) {
+    const n = Number(k);
+    out[n] = { ...out[n], ...v };
+  }
+  return out;
 }
 
 function parseShapeTree(
@@ -817,6 +1185,7 @@ function parseShapeTree(
         : undefined;
       const alphaMod = Number(child(blip, "alphaModFix")?.attrs["amt"]);
       const alpha = Number.isFinite(alphaMod) ? Math.max(0, Math.min(1, alphaMod / 100000)) : 1;
+      const effects = parseBlipEffects(blip);
       out.push({
         kind: "image",
         ...rect,
@@ -824,6 +1193,7 @@ function parseShapeTree(
         mimeType: mediaMime(rel.target),
         ...(crop ? { crop } : {}),
         alpha,
+        ...(effects ? { effects } : {}),
       });
       continue;
     }
@@ -831,7 +1201,6 @@ function parseShapeTree(
     if (node.tag === "sp" || node.tag === "cxnSp") {
       const ph = getPlaceholderInfo(node);
       if (ctx.skipPlaceholders && ph) continue;
-      // Skip non-content footer/slideNum/date placeholders from layouts/slides when empty
       const spPr = child(node, "spPr");
       const phTemplate = ph
         ? (ph.type && ph.idx ? ctx.placeholders.get(`${ph.type}:${ph.idx}`) : undefined)
@@ -841,41 +1210,65 @@ function parseShapeTree(
       const rawRect = parseXfrm(child(spPr, "xfrm")) ?? phTemplate?.rect ?? (ph ? defaultPlaceholderRect(ph.type, ctx.slideW, ctx.slideH) : undefined);
       if (!rawRect || (rawRect.w <= 0 && rawRect.h <= 0)) continue;
       const rect = mapGroupRect(rawRect, groupTransform);
-      const preset = child(spPr, "prstGeom")?.attrs["prst"] ?? (node.tag === "cxnSp" ? "line" : "rect");
 
-      // Fill: explicit spPr fill, else p:style fillRef (when idx > 0)
-      let fill: PptxFill = parseFill(spPr, ctx.rels, ctx.theme, ctx.clrMap) ?? { type: "none" };
-      if (fill.type === "none" && !child(spPr, "noFill")) {
-        const styleFillRef = child(child(node, "style"), "fillRef");
-        if (styleFillRef && Number(styleFillRef.attrs["idx"]) > 0) {
-          const refColor = parseColorIn(styleFillRef, ctx.theme, ctx.clrMap);
-          if (refColor) fill = { type: "solid", color: refColor };
+      const customPaths = parseCustomGeom(spPr, rect.w, rect.h);
+      const preset = customPaths
+        ? "custGeom"
+        : (child(spPr, "prstGeom")?.attrs["prst"] ?? (node.tag === "cxnSp" ? "line" : "rect"));
+
+      // Fill: explicit spPr fill -> useBgFill -> style fillRef -> inherited placeholder fill
+      const explicitFill = parseFill(spPr, ctx.rels, ctx.theme, ctx.clrMap);
+      const styleNode = child(node, "style");
+      let fill: PptxFill = explicitFill ?? { type: "none" };
+      if (!explicitFill) {
+        if (node.attrs["useBgFill"] === "1" || node.attrs["useBgFill"] === "true") {
+          fill = ctx.slideBackground;
+        } else {
+          fill = resolveStyleFillRef(child(styleNode, "fillRef"), ctx.theme, ctx.clrMap) ?? phTemplate?.fill ?? { type: "none" };
         }
       }
 
-      // Stroke
+      // Stroke: explicit spPr ln -> style lnRef -> inherited placeholder stroke
       let stroke: PptxStroke | undefined;
       const ln = child(spPr, "ln");
-      if (ln && !child(ln, "noFill")) {
-        const lnColor = parseColorIn(child(ln, "solidFill"), ctx.theme, ctx.clrMap);
-        if (lnColor) {
-          stroke = { color: lnColor, width: Math.max(1, (Number(ln.attrs["w"]) || 12700) / EMU_PER_PX) };
+      if (ln) {
+        if (!child(ln, "noFill")) {
+          const lnColor = parseColorIn(child(ln, "solidFill"), ctx.theme, ctx.clrMap);
+          if (lnColor) stroke = { color: lnColor, width: Math.max(1, (Number(ln.attrs["w"]) || 12700) / EMU_PER_PX) };
+        }
+      } else {
+        const lnRef = child(styleNode, "lnRef");
+        if (lnRef && Number(lnRef.attrs["idx"]) > 0) {
+          const lnColor = parseColorIn(lnRef, ctx.theme, ctx.clrMap);
+          if (lnColor) stroke = { color: lnColor, width: 1.5 };
+        } else if (phTemplate?.stroke) {
+          stroke = phTemplate.stroke;
         }
       }
 
+      const fontRef = child(styleNode, "fontRef");
+      const fontRefIdx = fontRef?.attrs["idx"];
+      const fontRefFamily = fontRefIdx === "major" ? ctx.theme.majorFont : fontRefIdx === "minor" ? ctx.theme.minorFont : undefined;
+      const fontRefColor = parseColorIn(fontRef, ctx.theme, ctx.clrMap);
+
       const isTitle = ph?.type === "title" || ph?.type === "ctrTitle";
+      const masterLevels = isTitle ? ctx.txStyles.title : ph ? ctx.txStyles.body : ctx.txStyles.other;
+      const levelStyles = mergeLevelStyles(masterLevels, phTemplate?.levels);
+
       const shapeDark = fill.type === "solid" ? isDarkBackground(fill) : false;
-      const defaultColor =
-        phTemplate?.defaultColor
-        ?? (fill.type === "solid" ? (shapeDark ? "#ffffff" : "#111111") : ctx.defaultTextColor);
-      const defaultAlign = phTemplate?.defaultAlign ?? (ph?.type === "ctrTitle" || ph?.type === "subTitle" ? "center" : "left");
-      const defaultFontSize = phTemplate?.defaultFontSize ?? (ph ? defaultPlaceholderFontPx(ph.type) : 18 * PT_TO_PX);
+      const defaultColor = fill.type === "solid" ? (shapeDark ? "#ffffff" : "#111111") : ctx.defaultTextColor;
+      const defaultAlign: "left" | "center" | "right" = ph?.type === "ctrTitle" || ph?.type === "subTitle" ? "center" : "left";
+      const defaultFontSize = ph ? defaultPlaceholderFontPx(ph.type) : 18 * PT_TO_PX;
 
       const text = parseTextBody(child(node, "txBody"), ctx.theme, ctx.clrMap, {
         fontSize: defaultFontSize,
         align: defaultAlign,
         color: defaultColor,
+        ...(phTemplate?.anchor ? { anchor: phTemplate.anchor } : {}),
         isTitle,
+        levelStyles,
+        ...(fontRefFamily ? { fontRefFamily } : {}),
+        ...(fontRefColor ? { fontRefColor } : {}),
       });
 
       if (fill.type === "none" && !stroke && !text) continue;
@@ -883,6 +1276,7 @@ function parseShapeTree(
         kind: "shape",
         ...rect,
         preset,
+        ...(customPaths ? { customPaths } : {}),
         fill,
         ...(stroke ? { stroke } : {}),
         ...(text ? { text } : {}),
@@ -914,7 +1308,7 @@ function parseShapeTree(
             fontSize: 16 * PT_TO_PX,
             align: "left",
             color: fill.type === "solid" ? (cellDark ? "#ffffff" : "#111111") : ctx.defaultTextColor,
-          }) ?? { anchor: "middle", insets: { left: 8, right: 8, top: 6, bottom: 6 }, paragraphs: [] };
+          }) ?? { anchor: "middle", wrap: true, insets: { left: 8, right: 8, top: 6, bottom: 6 }, paragraphs: [] };
           cells.push({
             row: ri,
             col: ci,
@@ -957,7 +1351,6 @@ export function parsePptx(files: Record<string, Uint8Array>): PptxDeck {
   }
   if (slidePaths.length === 0) throw new Error("This PowerPoint presentation has no slides.");
 
-  // Cache parsed themes, masters, and layouts
   const themeCache = new Map<string, Theme>();
   const getTheme = (path: string | undefined): Theme => {
     if (!path) return DEFAULT_THEME;
@@ -989,48 +1382,81 @@ export function parsePptx(files: Record<string, Uint8Array>): PptxDeck {
     const themeRel = [...masterRels.values()].find((r) => r.type.endsWith("/theme"));
     const theme = getTheme(themeRel?.target);
 
-    const clrMapNode = findDescendant(masterDoc, "clrMap");
-    const clrMap: Record<string, string> = clrMapNode ? { ...clrMapNode.attrs } : {};
+    // Honor clrMap on master AND clrMapOvr overrides on layout and slide
+    const clrMap = resolveColorMap(masterDoc, layoutDoc, slideDoc);
 
-    // Background inheritance: slide -> layout -> master -> theme bg1
+    // Background inheritance: slide -> layout -> master -> clrMap["bg1"]
+    const fallbackBgHex = resolveSchemeHex("bg1", theme, clrMap) ?? "ffffff";
     const background: PptxFill =
       parseBackground(slideDoc, slideRels, theme, clrMap)
       ?? parseBackground(layoutDoc, layoutRels, theme, clrMap)
       ?? parseBackground(masterDoc, masterRels, theme, clrMap)
-      ?? { type: "solid", color: `#${theme.colors["bg1"] ?? "ffffff"}` };
+      ?? { type: "solid", color: `#${fallbackBgHex}` };
 
-    const defaultTextColor = isDarkBackground(background)
-      ? `#${theme.colors["lt1"] ?? "ffffff"}`
-      : `#${theme.colors["dk1"] ?? "111111"}`;
+    const defaultTxHex = resolveSchemeHex("tx1", theme, clrMap);
+    const defaultTextColor = defaultTxHex
+      ? `#${defaultTxHex}`
+      : isDarkBackground(background)
+        ? `#${theme.colors["lt1"] ?? "ffffff"}`
+        : `#${theme.colors["dk1"] ?? "111111"}`;
 
-    // Placeholder geometry inheritance: master -> layout (layout overrides master)
+    const txStyles = parseMasterTxStyles(masterDoc, theme, clrMap);
+
+    // Placeholder geometry & style inheritance: master -> layout (layout overrides master)
     const placeholders = new Map<string, PlaceholderTemplate>();
-    for (const [k, v] of collectPlaceholders(masterDoc, theme, clrMap)) placeholders.set(k, v);
-    for (const [k, v] of collectPlaceholders(layoutDoc, theme, clrMap)) placeholders.set(k, { ...placeholders.get(k), ...v });
+    for (const [k, v] of collectPlaceholders(masterDoc, masterRels, theme, clrMap)) placeholders.set(k, v);
+    for (const [k, v] of collectPlaceholders(layoutDoc, layoutRels, theme, clrMap)) {
+      placeholders.set(k, mergePlaceholder(placeholders.get(k), v));
+    }
 
     const slideRoot = child(slideDoc, "sld");
-    const showMasterSp = slideRoot?.attrs["showMasterSp"] !== "0" && slideRoot?.attrs["showMasterSp"] !== "false";
+    const layoutRoot = child(layoutDoc, "sldLayout");
+    const slideShowsMaster = slideRoot?.attrs["showMasterSp"] !== "0" && slideRoot?.attrs["showMasterSp"] !== "false";
+    const layoutShowsMaster = layoutRoot?.attrs["showMasterSp"] !== "0" && layoutRoot?.attrs["showMasterSp"] !== "false";
 
     const elements: PptxElement[] = [];
-    if (showMasterSp) {
+    if (slideShowsMaster && layoutShowsMaster) {
       elements.push(
         ...parseShapeTree(findDescendant(masterDoc, "spTree"), {
-          slideW: width, slideH: height, rels: masterRels, theme, clrMap, placeholders, defaultTextColor, skipPlaceholders: true,
+          slideW: width, slideH: height, rels: masterRels, theme, clrMap, placeholders, txStyles, slideBackground: background, defaultTextColor, skipPlaceholders: true,
         }),
+      );
+    }
+    if (slideShowsMaster) {
+      elements.push(
         ...parseShapeTree(findDescendant(layoutDoc, "spTree"), {
-          slideW: width, slideH: height, rels: layoutRels, theme, clrMap, placeholders, defaultTextColor, skipPlaceholders: true,
+          slideW: width, slideH: height, rels: layoutRels, theme, clrMap, placeholders, txStyles, slideBackground: background, defaultTextColor, skipPlaceholders: true,
         }),
       );
     }
 
     elements.push(
       ...parseShapeTree(findDescendant(slideDoc, "spTree"), {
-        slideW: width, slideH: height, rels: slideRels, theme, clrMap, placeholders, defaultTextColor,
+        slideW: width, slideH: height, rels: slideRels, theme, clrMap, placeholders, txStyles, slideBackground: background, defaultTextColor,
       }),
     );
 
     slides.push({ index: i, background, elements });
   }
 
-  return { width, height, slides };
+  const embeddedFonts: PptxEmbeddedFont[] = [];
+  const embLst = child(presRoot, "embeddedFontLst");
+  for (const emb of children(embLst, "embeddedFont")) {
+    const typeface = child(emb, "font")?.attrs["typeface"];
+    if (!typeface) continue;
+    const variants: [string, boolean, boolean][] = [
+      ["regular", false, false],
+      ["bold", true, false],
+      ["italic", false, true],
+      ["boldItalic", true, true],
+    ];
+    for (const [tag, bold, italic] of variants) {
+      const node = child(emb, tag);
+      const rId = node?.attrs["r:id"] ?? node?.attrs["id"];
+      const rel = rId ? presRels.get(rId) : undefined;
+      if (rel) embeddedFonts.push({ typeface, mediaPath: rel.target, bold, italic });
+    }
+  }
+
+  return { width, height, slides, embeddedFonts };
 }

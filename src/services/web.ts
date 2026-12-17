@@ -112,6 +112,9 @@ export const webFiles: FileService = {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
+  onFileDrop() {
+    return () => {};
+  },
 };
 
 interface SongFileHandle {

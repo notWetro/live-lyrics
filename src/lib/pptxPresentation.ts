@@ -1,7 +1,10 @@
 import { unzipSync } from "fflate";
 import {
   parsePptx,
+  type PptxCustomPath,
+  type PptxEmbeddedFont,
   type PptxFill,
+  type PptxImageEffects,
   type PptxImageElement,
   type PptxRect,
   type PptxShapeElement,
@@ -22,18 +25,60 @@ function lookupFile(files: Record<string, Uint8Array>, path: string): Uint8Array
   return undefined;
 }
 
+type DrawableImage = HTMLImageElement | HTMLCanvasElement;
+
+function applyImageEffects(img: HTMLImageElement, effects: PptxImageEffects): HTMLCanvasElement {
+  const w = Math.max(1, img.naturalWidth);
+  const h = Math.max(1, img.naturalHeight);
+  const off = document.createElement("canvas");
+  off.width = w;
+  off.height = h;
+  const ctx = off.getContext("2d");
+  if (!ctx) return off;
+  ctx.drawImage(img, 0, 0, w, h);
+
+  const b = effects.bright ?? 0;
+  const c = effects.contrast ?? 0;
+  const factor = c < 0 ? 1 + c : c >= 0.999 ? 1000 : 1 / (1 - c);
+  const lut = new Uint8ClampedArray(256);
+  for (let i = 0; i < 256; i++) {
+    let v = i / 255;
+    if (c !== 0) v = (v - 0.5) * factor + 0.5;
+    if (b !== 0) v += b * 0.5;
+    lut[i] = Math.max(0, Math.min(255, Math.round(v * 255)));
+  }
+
+  const data = ctx.getImageData(0, 0, w, h);
+  const px = data.data;
+  for (let i = 0; i < px.length; i += 4) {
+    let r = lut[px[i]!]!;
+    let g = lut[px[i + 1]!]!;
+    let bl = lut[px[i + 2]!]!;
+    if (effects.grayscale) {
+      const gray = Math.round(0.299 * r + 0.587 * g + 0.114 * bl);
+      r = g = bl = gray;
+    }
+    px[i] = r;
+    px[i + 1] = g;
+    px[i + 2] = bl;
+  }
+  ctx.putImageData(data, 0, 0);
+  return off;
+}
+
 class ImageLoader {
-  private cache = new Map<string, HTMLImageElement | null>();
+  private rawCache = new Map<string, HTMLImageElement | null>();
+  private processedCache = new Map<string, DrawableImage | null>();
   private urls: string[] = [];
 
   constructor(private files: Record<string, Uint8Array>) {}
 
-  async get(mediaPath: string, mimeType: string): Promise<HTMLImageElement | null> {
+  private async getRaw(mediaPath: string, mimeType: string): Promise<HTMLImageElement | null> {
     const key = mediaPath.toLowerCase();
-    if (this.cache.has(key)) return this.cache.get(key) ?? null;
+    if (this.rawCache.has(key)) return this.rawCache.get(key) ?? null;
     const bytes = lookupFile(this.files, mediaPath);
     if (!bytes) {
-      this.cache.set(key, null);
+      this.rawCache.set(key, null);
       return null;
     }
     const copy = new Uint8Array(bytes.byteLength);
@@ -46,35 +91,87 @@ class ImageLoader {
       el.onerror = () => resolve(null);
       el.src = url;
     });
-    this.cache.set(key, img);
+    this.rawCache.set(key, img);
     return img;
+  }
+
+  async get(mediaPath: string, mimeType: string, effects?: PptxImageEffects): Promise<DrawableImage | null> {
+    const raw = await this.getRaw(mediaPath, mimeType);
+    if (!raw || !effects) return raw;
+    const key = `${mediaPath.toLowerCase()}|${effects.bright ?? 0}|${effects.contrast ?? 0}|${effects.grayscale ? 1 : 0}`;
+    if (this.processedCache.has(key)) return this.processedCache.get(key) ?? null;
+    const processed = applyImageEffects(raw, effects);
+    this.processedCache.set(key, processed);
+    return processed;
   }
 
   dispose() {
     for (const url of this.urls) URL.revokeObjectURL(url);
     this.urls = [];
-    this.cache.clear();
+    this.rawCache.clear();
+    this.processedCache.clear();
   }
 }
 
-function makeLinearGradient(
+function makeGradient(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   w: number,
   h: number,
+  kind: "linear" | "radial",
   angleDeg: number,
   stops: { pos: number; color: string }[],
 ): CanvasGradient {
-  const rad = (angleDeg * Math.PI) / 180;
   const cx = x + w / 2;
   const cy = y + h / 2;
-  const halfLen = (Math.abs(w * Math.cos(rad)) + Math.abs(h * Math.sin(rad))) / 2;
-  const dx = Math.cos(rad) * halfLen;
-  const dy = Math.sin(rad) * halfLen;
-  const grad = ctx.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy);
+  let grad: CanvasGradient;
+  if (kind === "radial") {
+    const r = Math.hypot(w, h) / 2;
+    grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(1, r));
+  } else {
+    const rad = (angleDeg * Math.PI) / 180;
+    const halfLen = (Math.abs(w * Math.cos(rad)) + Math.abs(h * Math.sin(rad))) / 2;
+    const dx = Math.cos(rad) * halfLen;
+    const dy = Math.sin(rad) * halfLen;
+    grad = ctx.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy);
+  }
   for (const s of stops) grad.addColorStop(s.pos, s.color);
   return grad;
+}
+
+function imageDims(img: DrawableImage): { nw: number; nh: number } {
+  return img instanceof HTMLImageElement
+    ? { nw: img.naturalWidth, nh: img.naturalHeight }
+    : { nw: img.width, nh: img.height };
+}
+
+function drawFillImage(
+  ctx: CanvasRenderingContext2D,
+  img: DrawableImage,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  crop?: { l: number; t: number; r: number; b: number },
+) {
+  ctx.save();
+  ctx.clip();
+  const { nw, nh } = imageDims(img);
+  if (crop && (crop.l || crop.t || crop.r || crop.b)) {
+    const sx = crop.l * nw;
+    const sy = crop.t * nh;
+    const sw = Math.max(1, nw * (1 - crop.l - crop.r));
+    const sh = Math.max(1, nh * (1 - crop.t - crop.b));
+    ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+  } else {
+    // Cover-fit preserving aspect ratio without distortion
+    const scale = Math.max(w / nw, h / nh);
+    const dw = nw * scale;
+    const dh = nh * scale;
+    ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+  }
+  ctx.restore();
 }
 
 async function applyFill(
@@ -92,36 +189,112 @@ async function applyFill(
     return true;
   }
   if (fill.type === "gradient" && fill.stops.length > 0) {
-    ctx.fillStyle = makeLinearGradient(ctx, x, y, w, h, fill.angle, fill.stops);
+    ctx.fillStyle = makeGradient(ctx, x, y, w, h, fill.kind, fill.angle, fill.stops);
     return true;
   }
   if (fill.type === "image") {
-    const img = await images.get(fill.mediaPath, fill.mimeType);
+    const img = await images.get(fill.mediaPath, fill.mimeType, fill.effects);
     if (!img) return false;
-    ctx.save();
-    ctx.clip();
-    // Cover-fit image into shape/slide bounds
-    const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
-    const dw = img.naturalWidth * scale;
-    const dh = img.naturalHeight * scale;
-    ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
-    ctx.restore();
+    drawFillImage(ctx, img, x, y, w, h, fill.crop);
     return false; // Already drawn inside clip
   }
   return false;
 }
 
-function buildShapePath(ctx: CanvasRenderingContext2D, preset: string, x: number, y: number, w: number, h: number) {
+function buildCustomPaths(ctx: CanvasRenderingContext2D, paths: PptxCustomPath[], x: number, y: number, w: number, h: number) {
+  ctx.beginPath();
+  for (const p of paths) {
+    const sx = w / (p.w || 1);
+    const sy = h / (p.h || 1);
+    for (const c of p.cmds) {
+      if (c.op === "M") ctx.moveTo(x + c.x * sx, y + c.y * sy);
+      else if (c.op === "L") ctx.lineTo(x + c.x * sx, y + c.y * sy);
+      else if (c.op === "C") ctx.bezierCurveTo(x + c.x1 * sx, y + c.y1 * sy, x + c.x2 * sx, y + c.y2 * sy, x + c.x * sx, y + c.y * sy);
+      else if (c.op === "Q") ctx.quadraticCurveTo(x + c.x1 * sx, y + c.y1 * sy, x + c.x * sx, y + c.y * sy);
+      else if (c.op === "Z") ctx.closePath();
+    }
+  }
+}
+
+function buildShapePath(
+  ctx: CanvasRenderingContext2D,
+  preset: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  customPaths?: PptxCustomPath[],
+) {
+  if (customPaths && customPaths.length > 0) {
+    buildCustomPaths(ctx, customPaths, x, y, w, h);
+    return;
+  }
   ctx.beginPath();
   if (preset === "ellipse" || preset === "oval") {
     ctx.ellipse(x + w / 2, y + h / 2, Math.abs(w) / 2, Math.abs(h) / 2, 0, 0, Math.PI * 2);
-  } else if (preset === "roundRect") {
+  } else if (preset === "roundRect" || preset === "round1Rect" || preset === "round2SameRect") {
     const r = Math.min(Math.abs(w), Math.abs(h)) * 0.12;
     ctx.roundRect(x, y, w, h, r);
   } else if (preset === "triangle" || preset === "isoscelesTriangle") {
     ctx.moveTo(x + w / 2, y);
     ctx.lineTo(x + w, y + h);
     ctx.lineTo(x, y + h);
+    ctx.closePath();
+  } else if (preset === "rtTriangle") {
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + w, y + h);
+    ctx.lineTo(x, y + h);
+    ctx.closePath();
+  } else if (preset === "diamond") {
+    ctx.moveTo(x + w / 2, y);
+    ctx.lineTo(x + w, y + h / 2);
+    ctx.lineTo(x + w / 2, y + h);
+    ctx.lineTo(x, y + h / 2);
+    ctx.closePath();
+  } else if (preset === "parallelogram") {
+    const skew = w * 0.2;
+    ctx.moveTo(x + skew, y);
+    ctx.lineTo(x + w, y);
+    ctx.lineTo(x + w - skew, y + h);
+    ctx.lineTo(x, y + h);
+    ctx.closePath();
+  } else if (preset === "trapezoid") {
+    const inset = w * 0.18;
+    ctx.moveTo(x + inset, y);
+    ctx.lineTo(x + w - inset, y);
+    ctx.lineTo(x + w, y + h);
+    ctx.lineTo(x, y + h);
+    ctx.closePath();
+  } else if (preset === "chevron") {
+    const tip = Math.min(w * 0.25, h * 0.5);
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + w - tip, y);
+    ctx.lineTo(x + w, y + h / 2);
+    ctx.lineTo(x + w - tip, y + h);
+    ctx.lineTo(x, y + h);
+    ctx.lineTo(x + tip, y + h / 2);
+    ctx.closePath();
+  } else if (preset === "rightArrow") {
+    const head = Math.min(w * 0.35, h * 0.6);
+    const barY = h * 0.25;
+    ctx.moveTo(x, y + barY);
+    ctx.lineTo(x + w - head, y + barY);
+    ctx.lineTo(x + w - head, y);
+    ctx.lineTo(x + w, y + h / 2);
+    ctx.lineTo(x + w - head, y + h);
+    ctx.lineTo(x + w - head, y + h - barY);
+    ctx.lineTo(x, y + h - barY);
+    ctx.closePath();
+  } else if (preset === "leftArrow") {
+    const head = Math.min(w * 0.35, h * 0.6);
+    const barY = h * 0.25;
+    ctx.moveTo(x + w, y + barY);
+    ctx.lineTo(x + head, y + barY);
+    ctx.lineTo(x + head, y);
+    ctx.lineTo(x, y + h / 2);
+    ctx.lineTo(x + head, y + h);
+    ctx.lineTo(x + head, y + h - barY);
+    ctx.lineTo(x + w, y + h - barY);
     ctx.closePath();
   } else if (preset === "line" || preset === "straightConnector1") {
     ctx.moveTo(x, y);
@@ -144,10 +317,99 @@ function withRectTransform(ctx: CanvasRenderingContext2D, rect: PptxRect, draw: 
   ctx.restore();
 }
 
+const FONT_FALLBACKS: Record<string, string> = {
+  // Handwriting / casual script fonts (Windows -> macOS/cross-platform equivalents)
+  "mv boli": '"Noteworthy", "Bradley Hand", "Chalkboard SE", "Comic Sans MS", cursive',
+  "segoe print": '"Noteworthy", "Bradley Hand", "Chalkboard SE", cursive',
+  "ink free": '"Bradley Hand", "Noteworthy", cursive',
+  "kristen itc": '"Chalkboard SE", "Comic Sans MS", "Noteworthy", cursive',
+  "comic sans ms": '"Chalkboard SE", "Marker Felt", cursive',
+  "segoe script": '"Brush Script MT", "Snell Roundhand", "Apple Chancery", cursive',
+  "lucida handwriting": '"Apple Chancery", "Snell Roundhand", "Brush Script MT", cursive',
+  "brush script mt": '"Snell Roundhand", "Apple Chancery", cursive',
+  "freestyle script": '"Snell Roundhand", "Brush Script MT", cursive',
+  "bradley hand itc": '"Bradley Hand", "Noteworthy", cursive',
+  // Serif fonts
+  "cambria": '"Merriweather", Georgia, "Times New Roman", serif',
+  "times new roman": 'Georgia, "Merriweather", serif',
+  "palatino linotype": '"Palatino", Georgia, serif',
+  "book antiqua": '"Palatino", Georgia, serif',
+  "constantia": 'Georgia, "Merriweather", serif',
+  "garamond": 'Georgia, "Merriweather", serif',
+  // Monospace fonts
+  "consolas": '"SF Mono", Menlo, Monaco, "Courier New", monospace',
+  "lucida console": '"SF Mono", Menlo, "Courier New", monospace',
+  "courier new": '"SF Mono", Menlo, monospace',
+};
+
+function fontStackFor(run: PptxTextRun): string {
+  const family = run.fontFamily || "Inter Variable";
+  const key = family.trim().toLowerCase();
+  const mapped = FONT_FALLBACKS[key];
+  if (mapped) return `"${family}", ${mapped}`;
+
+  // Use OOXML PANOSE (first byte 03 = Script/Handwritten, 04 = Decorative) or pitchFamily high nibble
+  const panoseFamily = run.panose && run.panose.length >= 2 ? run.panose.slice(0, 2) : "";
+  const pitchHigh = run.pitchFamily !== undefined ? run.pitchFamily & 0xf0 : 0;
+  if (panoseFamily === "03" || pitchHigh === 0x40 || /script|hand|brush|boli|chalk|comic|marker/i.test(key)) {
+    return `"${family}", "Noteworthy", "Bradley Hand", "Chalkboard SE", cursive`;
+  }
+  if (pitchHigh === 0x10 || /serif|times|garamond|palatino|georgia|cambria/i.test(key)) {
+    return `"${family}", "Merriweather", Georgia, serif`;
+  }
+  if (pitchHigh === 0x30 || /mono|courier|consolas|code/i.test(key)) {
+    return `"${family}", "SF Mono", Menlo, monospace`;
+  }
+  return `"${family}", "Inter Variable", system-ui, sans-serif`;
+}
+
 function setRunFont(ctx: CanvasRenderingContext2D, run: PptxTextRun) {
   const style = run.italic ? "italic " : "";
   const weight = run.bold ? "700 " : "400 ";
-  ctx.font = `${style}${weight}${Math.max(8, run.fontSize)}px "${run.fontFamily}", "Inter Variable", system-ui, sans-serif`;
+  ctx.font = `${style}${weight}${Math.max(8, run.fontSize)}px ${fontStackFor(run)}`;
+}
+
+/** De-obfuscates ODTTF (.odttf) embedded fonts when a GUID is present in the filename. */
+function deobfuscateFontBytes(mediaPath: string, bytes: Uint8Array): Uint8Array {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  // Check for standard TTF/OTF/WOFF magic first — if already plain, return as-is.
+  const magic = (copy[0] ?? 0) << 24 | (copy[1] ?? 0) << 16 | (copy[2] ?? 0) << 8 | (copy[3] ?? 0);
+  if (magic === 0x00010000 || magic === 0x4f54544f || magic === 0x74727565 || magic === 0x774f4646) return copy;
+  const guidMatch = /([0-9a-f]{8})-?([0-9a-f]{4})-?([0-9a-f]{4})-?([0-9a-f]{4})-?([0-9a-f]{12})/i.exec(mediaPath);
+  if (!guidMatch || copy.length < 32) return copy;
+  const hex = `${guidMatch[1]}${guidMatch[2]}${guidMatch[3]}${guidMatch[4]}${guidMatch[5]}`;
+  const key = new Uint8Array(16);
+  for (let i = 0; i < 16; i++) key[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  for (let i = 0; i < 16; i++) {
+    copy[i] = copy[i]! ^ key[15 - i]!;
+    copy[i + 16] = copy[i + 16]! ^ key[15 - i]!;
+  }
+  return copy;
+}
+
+async function loadEmbeddedFonts(
+  files: Record<string, Uint8Array>,
+  fonts: PptxEmbeddedFont[],
+): Promise<FontFace[]> {
+  if (typeof FontFace === "undefined" || typeof document === "undefined" || fonts.length === 0) return [];
+  const loaded: FontFace[] = [];
+  for (const f of fonts) {
+    const raw = lookupFile(files, f.mediaPath);
+    if (!raw || raw.byteLength < 32) continue;
+    try {
+      const data = deobfuscateFontBytes(f.mediaPath, raw);
+      const buf = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+      const face = new FontFace(f.typeface, buf, {
+        weight: f.bold ? "700" : "400",
+        style: f.italic ? "italic" : "normal",
+      });
+      await face.load();
+      document.fonts.add(face);
+      loaded.push(face);
+    } catch { /* Ignore incompatible embedded font formats (e.g. legacy EOT). */ }
+  }
+  return loaded;
 }
 
 interface LayoutLine {
@@ -229,7 +491,7 @@ function layoutTextBody(ctx: CanvasRenderingContext2D, body: PptxTextBody, boxW:
       const w = ctx.measureText(tok.text).width;
       const isSpace = /^\s+$/.test(tok.text);
       if (cur.length === 0 && isSpace) continue;
-      if (cur.length > 0 && !isSpace && curW + w > availW) {
+      if (body.wrap && cur.length > 0 && !isSpace && curW + w > availW) {
         pushLine();
       }
       cur.push({ run: tok.run, text: tok.text, width: w });
@@ -284,15 +546,11 @@ function drawTextBody(ctx: CanvasRenderingContext2D, body: PptxTextBody, x: numb
 
 async function drawShape(ctx: CanvasRenderingContext2D, el: PptxShapeElement, images: ImageLoader) {
   let fillDone = false;
-  if (el.fill.type === "image") {
-    // Pre-fetch image before entering synchronous canvas transform
-    await images.get(el.fill.mediaPath, el.fill.mimeType);
-  }
-  const fillImg = el.fill.type === "image" ? await images.get(el.fill.mediaPath, el.fill.mimeType) : null;
+  const fillImg = el.fill.type === "image" ? await images.get(el.fill.mediaPath, el.fill.mimeType, el.fill.effects) : null;
 
   withRectTransform(ctx, el, (lx, ly) => {
     const isLine = el.preset === "line" || el.preset === "straightConnector1";
-    buildShapePath(ctx, el.preset, lx, ly, el.w, el.h);
+    buildShapePath(ctx, el.preset, lx, ly, el.w, el.h, el.customPaths);
 
     if (!isLine) {
       if (el.fill.type === "solid") {
@@ -300,17 +558,11 @@ async function drawShape(ctx: CanvasRenderingContext2D, el: PptxShapeElement, im
         ctx.fill();
         fillDone = true;
       } else if (el.fill.type === "gradient" && el.fill.stops.length > 0) {
-        ctx.fillStyle = makeLinearGradient(ctx, lx, ly, el.w, el.h, el.fill.angle, el.fill.stops);
+        ctx.fillStyle = makeGradient(ctx, lx, ly, el.w, el.h, el.fill.kind, el.fill.angle, el.fill.stops);
         ctx.fill();
         fillDone = true;
-      } else if (fillImg) {
-        ctx.save();
-        ctx.clip();
-        const scale = Math.max(el.w / fillImg.naturalWidth, el.h / fillImg.naturalHeight);
-        const dw = fillImg.naturalWidth * scale;
-        const dh = fillImg.naturalHeight * scale;
-        ctx.drawImage(fillImg, lx + (el.w - dw) / 2, ly + (el.h - dh) / 2, dw, dh);
-        ctx.restore();
+      } else if (fillImg && el.fill.type === "image") {
+        drawFillImage(ctx, fillImg, lx, ly, el.w, el.h, el.fill.crop);
         fillDone = true;
       }
     }
@@ -329,13 +581,12 @@ async function drawShape(ctx: CanvasRenderingContext2D, el: PptxShapeElement, im
 }
 
 async function drawImage(ctx: CanvasRenderingContext2D, el: PptxImageElement, images: ImageLoader) {
-  const img = await images.get(el.mediaPath, el.mimeType);
+  const img = await images.get(el.mediaPath, el.mimeType, el.effects);
   if (!img) return;
   withRectTransform(ctx, el, (lx, ly) => {
     ctx.save();
     if (el.alpha < 0.999) ctx.globalAlpha = el.alpha;
-    const nw = img.naturalWidth;
-    const nh = img.naturalHeight;
+    const { nw, nh } = imageDims(img);
     const sx = (el.crop?.l ?? 0) * nw;
     const sy = (el.crop?.t ?? 0) * nh;
     const sw = Math.max(1, nw * (1 - (el.crop?.l ?? 0) - (el.crop?.r ?? 0)));
@@ -400,6 +651,7 @@ export async function renderPptxPresentation(
 
   const deck = parsePptx(files);
   const images = new ImageLoader(files);
+  const loadedFonts = await loadEmbeddedFonts(files, deck.embeddedFonts);
   const pages: PresentationPage[] = [];
 
   try {
@@ -448,6 +700,9 @@ export async function renderPptxPresentation(
     }
   } finally {
     images.dispose();
+    if (typeof document !== "undefined") {
+      for (const face of loadedFonts) document.fonts.delete(face);
+    }
   }
 
   return pages;

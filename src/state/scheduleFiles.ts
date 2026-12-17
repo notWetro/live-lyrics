@@ -26,11 +26,9 @@ export async function exportActiveSchedule() {
   );
 }
 
-export async function importScheduleFile() {
-  const file = await services.files.pickTextFile([".json"]);
-  if (!file) return;
+export async function importScheduleText(text: string): Promise<boolean> {
   try {
-    const data = JSON.parse(file.text) as {
+    const data = JSON.parse(text) as {
       format?: string;
       schedule?: Schedule;
       revisions?: SongRevision[];
@@ -40,7 +38,15 @@ export async function importScheduleFile() {
     if (data.presentations?.length) await importPresentationBundles(data.presentations);
     useLibrary.getState().importSchedule(data.schedule, data.revisions ?? []);
     toast.success(`Opened “${data.schedule.name}”`);
+    return true;
   } catch {
     toast.error("This file is not a Live Lyrics schedule.");
+    return false;
   }
+}
+
+export async function importScheduleFile() {
+  const file = await services.files.pickTextFile([".json"]);
+  if (!file) return;
+  await importScheduleText(file.text);
 }

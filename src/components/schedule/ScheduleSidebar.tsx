@@ -1,8 +1,8 @@
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowUpCircle, Copy, FileText, GripVertical, MoreHorizontal, Music, Plus, Presentation, Trash2, Type, ListMinus, BookOpen, Timer } from "lucide-react";
-import { useState } from "react";
+import { ArrowUpCircle, ChevronDown, Copy, FileText, GripVertical, Image as ImageIcon, MoreHorizontal, Music, Plus, Presentation, Trash2, Type, ListMinus, BookOpen, Timer, Upload } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -11,9 +11,11 @@ import { entryMusic, entrySlides, entryTitle } from "@/domain/slides";
 import { isOutdated } from "@/domain/songs";
 import type { CountdownEntry, PlaceholderEntry, ScheduleEntry } from "@/domain/types";
 import { cn } from "@/lib/utils";
+import { services, type DroppedFile } from "@/services";
 import { useActiveSchedule, useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
 import { importPresentationFile, removePresentationIfUnused } from "@/state/presentations";
+import { handleDroppedScheduleFiles } from "@/state/scheduleDrop";
 import { checkSongFile } from "@/state/songFiles";
 import { AddSongDialog } from "./AddSongDialog";
 import { TextEntryDialog } from "./TextEntryDialog";
@@ -37,7 +39,55 @@ export function ScheduleSidebar() {
   const [bibleOpen, setBibleOpen] = useState(false);
   const [placeholder, setPlaceholder] = useState<{ open: boolean; entry?: PlaceholderEntry }>({ open: false });
   const [countdown, setCountdown] = useState<{ open: boolean; entry?: CountdownEntry }>({ open: false });
+  const [draggingFiles, setDraggingFiles] = useState(false);
+  const dragDepth = useRef(0);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+
+  useEffect(() => {
+    return services.files?.onFileDrop?.({
+      onHover: (active) => {
+        if (active && document.querySelector('[role="dialog"]')) return;
+        setDraggingFiles(active);
+      },
+      onDrop: (files) => {
+        setDraggingFiles(false);
+        if (document.querySelector('[role="dialog"]')) return;
+        void handleDroppedScheduleFiles(files);
+      },
+    });
+  }, []);
+
+  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+  const onDragEnter = (e: React.DragEvent) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth.current += 1;
+    setDraggingFiles(true);
+  };
+  const onDragOver = (e: React.DragEvent) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  };
+  const onDragLeave = (e: React.DragEvent) => {
+    if (!hasFiles(e)) return;
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (dragDepth.current === 0) setDraggingFiles(false);
+  };
+  const onDrop = (e: React.DragEvent) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth.current = 0;
+    setDraggingFiles(false);
+    const list = Array.from(e.dataTransfer.files);
+    if (list.length === 0) return;
+    const dropped: DroppedFile[] = list.map((f) => ({
+      name: f.name,
+      readBinary: () => f.arrayBuffer(),
+      readText: () => f.text(),
+    }));
+    void handleDroppedScheduleFiles(dropped);
+  };
 
   const onDragEnd = (e: DragEndEvent) => {
     if (!schedule || !e.over || e.active.id === e.over.id) return;
@@ -47,35 +97,51 @@ export function ScheduleSidebar() {
   };
 
   return (
-    <aside className="flex h-full min-h-0 flex-col border-r border-border bg-panel">
+    <aside
+      className="relative flex h-full min-h-0 flex-col border-r border-border bg-panel"
+      onDragEnter={onDragEnter}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
       <PanelHeader title="Schedule">
         <ScheduleMenu />
       </PanelHeader>
-      <div className="flex flex-wrap gap-1 border-b border-border p-1.5">
+      <div className="flex items-center gap-1 border-b border-border p-1.5">
         <Button size="sm" variant="secondary" className="h-7 flex-1 gap-1 text-xs" onClick={() => setAddSong(true)} disabled={!schedule}>
           <Plus className="h-3.5 w-3.5" /> Song
         </Button>
-        <Button size="sm" variant="secondary" className="h-7 flex-1 gap-1 text-xs" onClick={() => setTextEdit({ open: true })} disabled={!schedule}>
-          <Type className="h-3.5 w-3.5" /> Text slide
-        </Button>
-        <Button size="sm" variant="secondary" className="h-7 flex-1 gap-1 text-xs" onClick={() => void importPresentationFile()} disabled={!schedule}>
-          <Presentation className="h-3.5 w-3.5" /> PDF / PPTX
-        </Button>
-        <Button size="sm" variant="ghost" className="h-6 flex-1 justify-start gap-1 text-xs" onClick={() => setBibleOpen(true)} disabled={!schedule}>
-          <BookOpen className="h-3.5 w-3.5" /> Bible
-        </Button>
-        <Button size="sm" variant="ghost" className="h-6 flex-1 justify-start gap-1 text-xs" onClick={() => setPlaceholder({ open: true })} disabled={!schedule}>
-          <ListMinus className="h-3.5 w-3.5" /> Placeholder
-        </Button>
-        <Button size="sm" variant="ghost" className="h-6 flex-1 justify-start gap-1 text-xs" onClick={() => setCountdown({ open: true })} disabled={!schedule}>
-          <Timer className="h-3.5 w-3.5" /> Timer
-        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="secondary" className="h-7 gap-1 px-2.5 text-xs" disabled={!schedule} aria-label="Add other schedule item">
+              <Plus className="h-3.5 w-3.5" /> More <ChevronDown className="h-3 w-3 opacity-70" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem onClick={() => setBibleOpen(true)}>
+              <BookOpen className="h-3.5 w-3.5" /> Bible passage…
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setTextEdit({ open: true })}>
+              <Type className="h-3.5 w-3.5" /> Text slide…
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => void importPresentationFile()}>
+              <ImageIcon className="h-3.5 w-3.5" /> Presentation / Image…
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => setCountdown({ open: true })}>
+              <Timer className="h-3.5 w-3.5" /> Countdown timer…
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setPlaceholder({ open: true })}>
+              <ListMinus className="h-3.5 w-3.5" /> Section placeholder…
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {!schedule ? (
           <p className="p-3 text-xs text-muted-foreground">No schedule. Create one from the menu above.</p>
         ) : schedule.entries.length === 0 ? (
-          <p className="p-3 text-xs text-muted-foreground">Empty schedule. Add songs or text slides.</p>
+          <p className="p-3 text-xs text-muted-foreground">Empty schedule. Add songs or drop files here.</p>
         ) : (
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
             <SortableContext items={schedule.entries.map((e) => e.id)} strategy={verticalListSortingStrategy}>
@@ -109,6 +175,16 @@ export function ScheduleSidebar() {
           </DndContext>
         )}
       </div>
+      {draggingFiles && (
+        <div
+          data-testid="schedule-drop-overlay"
+          className="pointer-events-none absolute inset-1.5 z-30 flex flex-col items-center justify-center gap-1.5 rounded-md border-2 border-dashed border-primary bg-panel/95 p-4 text-center"
+        >
+          <Upload className="h-6 w-6 text-primary" />
+          <div className="text-xs font-semibold">Drop files to add to schedule</div>
+          <div className="text-[11px] text-muted-foreground">PDF · PPTX · PNG/JPG · .ll · .sng · .txt</div>
+        </div>
+      )}
       <AddSongDialog open={addSong} onOpenChange={setAddSong} />
       <TextEntryDialog open={textEdit.open} entry={textEdit.entry} onOpenChange={(open) => setTextEdit({ open })} />
       <BibleDialog open={bibleOpen} onOpenChange={setBibleOpen} />
@@ -176,7 +252,7 @@ function EntryRow({ entry, index, onEditText, onEditPlaceholder, onEditCountdown
             "Placeholder"
           ) : (
             <>
-              {entry.type === "song" ? (musicLabel ? `${musicLabel} · rev ${rev?.rev ?? "?"}` : `Song · rev ${rev?.rev ?? "?"}`) : entry.type === "presentation" ? "Presentation" : entry.type === "countdown" ? "Countdown" : "Text"} · {count} slides
+              {entry.type === "song" ? (musicLabel ? `${musicLabel} · rev ${rev?.rev ?? "?"}` : `Song · rev ${rev?.rev ?? "?"}`) : entry.type === "presentation" ? (count === 1 ? "Image / Slide" : "Presentation") : entry.type === "countdown" ? "Countdown" : "Text"} · {count} {count === 1 ? "slide" : "slides"}
             </>
           )}
         </div>

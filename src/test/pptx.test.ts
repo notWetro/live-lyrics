@@ -75,7 +75,7 @@ function buildSamplePptx(): Record<string, Uint8Array> {
           </p:sp>
           <p:pic>
             <p:nvPicPr><p:cNvPr id="3" name="Logo"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>
-            <p:blipFill><a:blip r:embed="rId2"/><a:srcRect l="10000" t="0" r="10000" b="0"/></p:blipFill>
+            <p:blipFill><a:blip r:embed="rId2"><a:lum bright="70000" contrast="-70000"/></a:blip><a:srcRect l="10000" t="0" r="10000" b="0"/></p:blipFill>
             <p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1905000" cy="952500"/></a:xfrm></p:spPr>
           </p:pic>
         </p:spTree></p:cSld>
@@ -158,6 +158,7 @@ describe("pptx parser", () => {
       mediaPath: "ppt/media/logo.png",
       mimeType: "image/png",
       crop: { l: 0.1, t: 0, r: 0.1, b: 0 },
+      effects: { bright: 0.7, contrast: -0.7 },
     });
   });
 
@@ -166,6 +167,7 @@ describe("pptx parser", () => {
     const s2 = deck.slides[1]!;
     expect(s2.background).toEqual({
       type: "gradient",
+      kind: "linear",
       angle: 90,
       stops: [
         { pos: 0, color: "#112233" },
@@ -198,5 +200,101 @@ describe("pptx parser", () => {
 
   it("throws a helpful error on invalid zip contents", () => {
     expect(() => parsePptx({})).toThrow(/Not a valid \.pptx/i);
+  });
+
+  it("resolves clrMapOvr, bgRef theme bgFillStyleLst (phClr), layout showMasterSp=0, AlternateContent, custGeom, and fontRef", () => {
+    const zipped = zipSync({
+      "ppt/presentation.xml": f(`<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+        <p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst>
+        <p:sldSz cx="12192000" cy="6858000"/>
+      </p:presentation>`),
+      "ppt/_rels/presentation.xml.rels": f(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+        <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/>
+      </Relationships>`),
+      "ppt/theme/theme1.xml": f(`<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+        <a:themeElements>
+          <a:clrScheme name="T">
+            <a:dk1><a:srgbClr val="0F172A"/></a:dk1>
+            <a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>
+          </a:clrScheme>
+          <a:fmtScheme name="F">
+            <a:bgFillStyleLst>
+              <a:solidFill><a:schemeClr val="phClr"/></a:solidFill>
+              <a:gradFill>
+                <a:gsLst>
+                  <a:gs pos="0"><a:schemeClr val="phClr"/></a:gs>
+                  <a:gs pos="100000"><a:schemeClr val="phClr"><a:shade val="50000"/></a:schemeClr></a:gs>
+                </a:gsLst>
+                <a:path path="circle"/>
+              </a:gradFill>
+            </a:bgFillStyleLst>
+          </a:fmtScheme>
+        </a:themeElements>
+      </a:theme>`),
+      "ppt/slideMasters/slideMaster1.xml": f(`<p:sldMaster xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+        <p:cSld>
+          <p:bg><p:bgRef idx="1002"><a:schemeClr val="bg1"/></p:bgRef></p:bg>
+          <p:spTree>
+            <p:sp><p:nvSpPr><p:cNvPr id="9" name="MasterBar"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="952500"/></a:xfrm><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></p:spPr></p:sp>
+          </p:spTree>
+        </p:cSld>
+        <p:clrMap bg1="lt1" tx1="dk1"/>
+      </p:sldMaster>`),
+      "ppt/slideMasters/_rels/slideMaster1.xml.rels": f(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+        <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/>
+      </Relationships>`),
+      "ppt/slideLayouts/slideLayout1.xml": f(`<p:sldLayout showMasterSp="0" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+        <p:cSld><p:spTree/></p:cSld>
+        <p:clrMapOvr><a:overrideClrMapping bg1="dk1" tx1="lt1"/></p:clrMapOvr>
+      </p:sldLayout>`),
+      "ppt/slideLayouts/_rels/slideLayout1.xml.rels": f(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+        <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/>
+      </Relationships>`),
+      "ppt/slides/slide1.xml": f(`<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
+        <p:cSld><p:spTree>
+          <mc:AlternateContent>
+            <mc:Choice Requires="a14"/>
+            <mc:Fallback>
+              <p:sp>
+                <p:nvSpPr><p:cNvPr id="5" name="Wave"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+                <p:spPr>
+                  <a:xfrm><a:off x="0" y="0"/><a:ext cx="1905000" cy="952500"/></a:xfrm>
+                  <a:custGeom><a:pathLst><a:path w="100" h="100"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="100" y="0"/></a:lnTo><a:lnTo><a:pt x="0" y="100"/></a:lnTo><a:close/></a:path></a:pathLst></a:custGeom>
+                  <a:solidFill><a:srgbClr val="2563EB"/></a:solidFill>
+                </p:spPr>
+                <p:style><a:fontRef idx="minor"><a:schemeClr val="tx1"/></a:fontRef></p:style>
+                <p:txBody><a:p><a:r><a:t>Hallo</a:t></a:r></a:p></p:txBody>
+              </p:sp>
+            </mc:Fallback>
+          </mc:AlternateContent>
+        </p:spTree></p:cSld>
+      </p:sld>`),
+      "ppt/slides/_rels/slide1.xml.rels": f(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+        <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>
+      </Relationships>`),
+    });
+
+    const deck = parsePptx(unzipSync(zipped));
+    const s1 = deck.slides[0]!;
+    // Background comes from master bgRef idx=1002 (radial gradient) with layout clrMapOvr bg1=dk1 (#0f172a)
+    expect(s1.background).toEqual({
+      type: "gradient",
+      kind: "radial",
+      angle: 0,
+      stops: [
+        { pos: 0, color: "#0f172a" },
+        { pos: 1, color: "#080c15" },
+      ],
+    });
+    // MasterBar was suppressed by layout showMasterSp="0", only the AlternateContent Wave shape remains
+    expect(s1.elements).toHaveLength(1);
+    const wave = s1.elements[0]!;
+    expect(wave.kind).toBe("shape");
+    if (wave.kind === "shape") {
+      expect(wave.preset).toBe("custGeom");
+      expect(wave.customPaths?.[0]?.cmds).toHaveLength(4);
+      // fontRef schemeClr tx1 mapped to lt1 (#ffffff) by layout clrMapOvr
+      expect(wave.text?.paragraphs[0]?.runs[0]?.color).toBe("#ffffff");
+    }
   });
 });
