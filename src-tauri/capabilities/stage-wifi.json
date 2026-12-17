@@ -3,5 +3,5 @@
   "identifier": "stage-wifi",
   "description": "Only the local control window may manage the read-only LAN stage server",
   "windows": ["main"],
-  "permissions": ["allow-start-stage-server", "allow-stop-stage-server", "allow-stage-server-status", "allow-broadcast-stage-frame"]
+  "permissions": ["allow-start-stage-server", "allow-stop-stage-server", "allow-stage-server-status", "allow-set-stage-remote-control", "allow-broadcast-stage-frame"]
 }

@@ -1,4 +1,4 @@
-import type { RemoteStageFrame } from "@/domain/stageWifi";
+import type { RemoteSlideCommand, RemoteStageFrame } from "@/domain/stageWifi";
 
 export type RemoteLayout = "split" | "stacked";
 export type NextSlideMode = "full" | "first-line" | "off";
@@ -15,6 +15,8 @@ export interface DevicePreferences {
   showMusicInfo?: boolean | undefined;
   showNotes?: boolean | undefined;
   showInfo?: boolean | undefined;
+  /** Local visibility toggle for Prev/Next clicker buttons when host allows remote control. */
+  clicker?: boolean | undefined;
 }
 
 const optBool = (v: unknown): boolean | undefined => (typeof v === "boolean" ? v : undefined);
@@ -33,6 +35,7 @@ export function devicePreferences(): DevicePreferences {
       showMusicInfo: optBool(p.showMusicInfo),
       showNotes: optBool(p.showNotes),
       showInfo: optBool(p.showInfo),
+      clicker: optBool(p.clicker),
     };
   } catch {
     return { fontSize: 48, chords: true, controlsHidden: false };
@@ -44,9 +47,10 @@ export function saveDevicePreferences(p: DevicePreferences): void {
 export interface RemoteConnection {
   frame(frame: RemoteStageFrame): void;
   status(status: string): void;
+  send?(fn: (command: RemoteSlideCommand) => void): void;
 }
 
-/** Read-only WebSocket, automatic bounded retries. Token stays in the URL fragment except /ws. */
+/** WebSocket client with automatic bounded retries. Read-only unless host enables remote clicker. */
 export function connectRemoteStage(callbacks: RemoteConnection): () => void {
   const token = decodeURIComponent(location.hash.slice(1));
   if (!token) { callbacks.status("Open the pairing link or scan the QR code from Live Lyrics."); return () => {}; }
@@ -54,6 +58,11 @@ export function connectRemoteStage(callbacks: RemoteConnection): () => void {
   let socket: WebSocket | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let retry = 0;
+  callbacks.send?.((command) => {
+    if (socket?.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: command }));
+    }
+  });
   const connect = () => {
     if (disposed) return;
     callbacks.status(retry ? "Connection lost · Reconnecting…" : "Connecting…");

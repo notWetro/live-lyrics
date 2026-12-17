@@ -81,17 +81,20 @@ export interface OutputBus {
   subscribe(handler: (message: BusMessage) => void): () => void;
 }
 
-/** Native read-only LAN stage server; unavailable in the browser preview. */
+/** Native LAN stage server (read-only by default, optional Next/Prev clicker); unavailable in browser preview. */
 export interface StageServerStatus {
   running: boolean;
   port: number;
   addresses: string[];
   clients: number;
+  remoteControl: boolean;
 }
 export interface StageWifiService {
   readonly native: boolean;
   start(port: number, token: string): Promise<StageServerStatus>;
   stop(): Promise<void>;
   status(): Promise<StageServerStatus>;
+  setRemoteControl(enabled: boolean): Promise<StageServerStatus>;
   publish(frame: import("@/domain/stageWifi").RemoteStageFrame): Promise<void>;
+  onRemoteCommand(handler: (command: import("@/domain/stageWifi").RemoteSlideCommand) => void): () => void;
 }

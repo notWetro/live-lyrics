@@ -5,8 +5,11 @@
 
 use std::{
     net::{IpAddr, Ipv4Addr, UdpSocket},
-    sync::Arc,
-    time::Duration,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    time::{Duration, Instant},
 };
 
 use axum::{
@@ -25,10 +28,15 @@ use tokio::{net::TcpListener, sync::watch, task::JoinHandle};
 /// Looks up a file of the built app: path ("/assets/x.js") -> (bytes, mime type).
 pub type AssetFn = Arc<dyn Fn(&str) -> Option<(Vec<u8>, String)> + Send + Sync>;
 
+/// Invoked when an authorized device sends a whitelisted slide command ("next" | "prev")
+/// while remote slide control is explicitly enabled by the host.
+pub type CommandFn = Arc<dyn Fn(&'static str) + Send + Sync>;
+
 /// The only page devices may open; everything else of the app stays private to this computer.
 pub const STAGE_PATH: &str = "/remote/stage";
 
 #[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StageStatus {
     pub running: bool,
     pub port: u16,
@@ -36,6 +44,8 @@ pub struct StageStatus {
     pub addresses: Vec<String>,
     /// Devices currently connected.
     pub clients: usize,
+    /// Whether paired devices may send Next/Prev slide commands. Off by default.
+    pub remote_control: bool,
 }
 
 #[derive(Clone)]
@@ -44,6 +54,25 @@ struct Ctx {
     stop: watch::Receiver<bool>,
     assets: AssetFn,
     token: Arc<str>,
+    remote_control: Arc<AtomicBool>,
+    on_command: CommandFn,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+enum RemoteCommand {
+    Next,
+    Prev,
+}
+
+fn parse_remote_command(raw: &str) -> Option<&'static str> {
+    if raw.len() > 256 {
+        return None;
+    }
+    match serde_json::from_str::<RemoteCommand>(raw).ok()? {
+        RemoteCommand::Next => Some("next"),
+        RemoteCommand::Prev => Some("prev"),
+    }
 }
 
 struct Running {
@@ -57,6 +86,7 @@ pub struct StageServer {
     /// Latest stage frame (JSON). Lives as long as the app, so a device that connects later
     /// immediately gets what is on stage right now.
     frames: watch::Sender<Arc<str>>,
+    remote_control: Arc<AtomicBool>,
     running: Option<Running>,
 }
 
@@ -69,11 +99,15 @@ impl Default for StageServer {
 impl StageServer {
     pub fn new() -> Self {
         let (frames, _) = watch::channel(Arc::<str>::from(""));
-        Self { frames, running: None }
+        Self { frames, remote_control: Arc::new(AtomicBool::new(false)), running: None }
     }
 
     pub fn publish(&self, frame: String) {
         self.frames.send_replace(Arc::from(frame));
+    }
+
+    pub fn set_remote_control(&self, enabled: bool) {
+        self.remote_control.store(enabled, Ordering::Release);
     }
 
     pub fn status(&self) -> StageStatus {
@@ -82,10 +116,17 @@ impl StageServer {
             port: self.running.as_ref().map_or(0, |r| r.port),
             addresses: local_addresses(),
             clients: if self.running.is_some() { self.frames.receiver_count() } else { 0 },
+            remote_control: self.remote_control.load(Ordering::Acquire),
         }
     }
 
-    pub async fn start(&mut self, port: u16, token: String, assets: AssetFn) -> Result<(), String> {
+    pub async fn start(
+        &mut self,
+        port: u16,
+        token: String,
+        assets: AssetFn,
+        on_command: CommandFn,
+    ) -> Result<(), String> {
         if token.len() < 32 { return Err("A pairing token is required".to_string()); }
         if self.running.as_ref().is_some_and(|r| r.port == port && r.token.as_ref() == token.as_str()) {
             return Ok(());
@@ -96,7 +137,14 @@ impl StageServer {
             .map_err(|e| format!("Port {port} cannot be used: {e}"))?;
         let (stop, stop_rx) = watch::channel(false);
         let token: Arc<str> = Arc::from(token);
-        let ctx = Ctx { frames: self.frames.clone(), stop: stop_rx, assets, token: token.clone() };
+        let ctx = Ctx {
+            frames: self.frames.clone(),
+            stop: stop_rx,
+            assets,
+            token: token.clone(),
+            remote_control: self.remote_control.clone(),
+            on_command,
+        };
         let app = Router::new().route("/ws", get(ws)).fallback(page).with_state(ctx);
         let task = tokio::spawn(async move {
             let _ = axum::serve(listener, app).await;
@@ -106,6 +154,7 @@ impl StageServer {
     }
 
     pub async fn stop(&mut self) {
+        self.remote_control.store(false, Ordering::Release);
         if let Some(r) = self.running.take() {
             let _ = r.stop.send(true);
             r.task.abort();
@@ -140,6 +189,7 @@ async fn client(mut socket: WebSocket, ctx: Ctx) {
     );
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut awaiting_pong = false;
+    let mut last_command = Instant::now() - Duration::from_secs(1);
     loop {
         tokio::select! {
             changed = frames.changed() => {
@@ -154,10 +204,21 @@ async fn client(mut socket: WebSocket, ctx: Ctx) {
                 if socket.send(Message::Ping(Vec::new().into())).await.is_err() { break; }
                 awaiting_pong = true;
             }
-            // Devices only watch: whatever they send is ignored.
+            // Read-only by default; accepts whitelisted Next/Prev only when host enables remote control.
             msg = socket.recv() => match msg {
                 Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
                 Some(Ok(Message::Pong(_))) => { awaiting_pong = false; }
+                Some(Ok(Message::Text(text))) => {
+                    awaiting_pong = false;
+                    if ctx.remote_control.load(Ordering::Acquire)
+                        && last_command.elapsed() >= Duration::from_millis(120)
+                    {
+                        if let Some(cmd) = parse_remote_command(&text) {
+                            last_command = Instant::now();
+                            (ctx.on_command)(cmd);
+                        }
+                    }
+                }
                 Some(Ok(_)) => { awaiting_pong = false; }
             },
         }

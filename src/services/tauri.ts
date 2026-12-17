@@ -198,5 +198,12 @@ export const tauriStageWifi: import("./types").StageWifiService = {
   start: (port, token) => invoke("start_stage_server", { port, token }),
   stop: () => invoke("stop_stage_server"),
   status: () => invoke("stage_server_status"),
+  setRemoteControl: (enabled) => invoke("set_stage_remote_control", { enabled }),
   publish: (frame) => invoke("broadcast_stage_frame", { frame: JSON.stringify(frame) }),
+  onRemoteCommand(handler) {
+    const off = listen<string>("stage-wifi-command", (e) => {
+      if (e.payload === "next" || e.payload === "prev") handler(e.payload);
+    });
+    return () => void off.then((u) => u());
+  },
 };

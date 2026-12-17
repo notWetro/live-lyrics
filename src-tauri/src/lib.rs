@@ -1,4 +1,4 @@
-use tauri::{Manager, WindowEvent};
+use tauri::{Emitter, Manager, WindowEvent};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 mod stage_server;
@@ -7,9 +7,21 @@ use stage_server::{StageServer, StageStatus};
 #[tauri::command]
 async fn start_stage_server(app: tauri::AppHandle, state: tauri::State<'_ , Mutex<StageServer>>, port: u16, token: String) -> Result<StageStatus, String> {
     if port < 1024 { return Err("Choose a port from 1024 to 65535".to_string()); }
-    let assets = Arc::new(move |path: &str| app.asset_resolver().get(path.to_string()).map(|a| (a.bytes, a.mime_type)));
+    let asset_app = app.clone();
+    let assets = Arc::new(move |path: &str| asset_app.asset_resolver().get(path.to_string()).map(|a| (a.bytes, a.mime_type)));
+    let cmd_app = app.clone();
+    let on_command = Arc::new(move |cmd: &'static str| {
+        let _ = cmd_app.emit_to("main", "stage-wifi-command", cmd);
+    });
     let mut server = state.lock().await;
-    server.start(port, token, assets).await?;
+    server.start(port, token, assets, on_command).await?;
+    Ok(server.status())
+}
+
+#[tauri::command]
+async fn set_stage_remote_control(state: tauri::State<'_ , Mutex<StageServer>>, enabled: bool) -> Result<StageStatus, String> {
+    let server = state.lock().await;
+    server.set_remote_control(enabled);
     Ok(server.status())
 }
 
@@ -46,7 +58,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .manage(Mutex::new(StageServer::new()))
-        .invoke_handler(tauri::generate_handler![print_page, start_stage_server, stop_stage_server, stage_server_status, broadcast_stage_frame])
+        .invoke_handler(tauri::generate_handler![print_page, start_stage_server, stop_stage_server, stage_server_status, set_stage_remote_control, broadcast_stage_frame])
         .on_window_event(|window, event| {
             // Closing the control window quits the app, output windows included.
             if let WindowEvent::CloseRequested { .. } = event {

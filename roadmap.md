@@ -12,6 +12,6 @@
 - [x] Livestream: independent output, styling, monitor, previews, capture guide and browser/test checks
 - [ ] Verify native Livestream alpha/chroma capture on Windows/macOS — requires those systems and capture hardware/software
 
-- [x] Stage Wi-Fi: embedded server, offline tablet view, pairing, temporary Stage/Audience QR overlay, settings and checks
-- [ ] Verify Stage Wi-Fi on a real Windows/macOS desktop and iPad — requires those systems and a shared local network
-- [ ] Stage Wi-Fi remote clicker (future): optional host setting ("allow remote slide control") so authorized tablets can advance/rewind slides over LAN
+- [x] Stage Wi-Fi: embedded server, offline tablet view, pairing, temporary Stage/Audience QR overlay, per-device stage settings, settings and checks
+- [x] Verify Stage Wi-Fi on a real macOS desktop and iPad over shared local Wi-Fi
+- [x] Stage Wi-Fi remote clicker: opt-in host setting ("Allow remote slide control") for whitelisted Prev/Next slide navigation from paired tablets (read-only by default)

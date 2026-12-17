@@ -56,4 +56,4 @@ use the editor.
 
 - Livestream uses LivestreamSlide and settings.livestream on the local output bus; it is text-only, with independent hide/enabled state, monitor and fullscreen choice. Hide/clear preserve its alpha/chroma background; native windows are transparent and macOSPrivateApi is enabled for older Tauri. Why: OBS capture must not inherit audience backgrounds or show PDF/timer graphics.
 
-- Stage Wi-Fi is an opt-in embedded Rust/axum server with main-window-only commands, session pairing tokens and read-only sanitized stage frames via StageWifiService; its standalone React client is bundled by vite.stage.config.ts into dist-desktop/stage-client. Why: musicians need offline LAN access without exposing the control app or local library.
+- Stage Wi-Fi is an opt-in embedded Rust/axum server with main-window-only commands, session pairing tokens and sanitized stage frames via StageWifiService; read-only by default with an optional host-enabled Prev/Next remote slide clicker; its standalone React client is bundled by vite.stage.config.ts into dist-desktop/stage-client. Why: musicians need offline LAN access without exposing the control app or local library.

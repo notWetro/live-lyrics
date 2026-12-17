@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { RemoteStageFrame } from "@/domain/stageWifi";
+import type { RemoteSlideCommand, RemoteStageFrame } from "@/domain/stageWifi";
 import { formatClock, formatRemaining } from "@/domain/countdown";
 import { formatMusicInfo } from "@/domain/music/arrangements";
 import { firstLine } from "@/domain/slides";
@@ -29,14 +29,16 @@ export function RemoteStage({ connect = connectRemoteStage }: { connect?: (callb
   const offset = useRef(0);
   const [awake, setAwake] = useState("");
   const release = useRef<(() => void) | null>(null);
+  const sendRef = useRef<(command: RemoteSlideCommand) => void>(() => {});
   useEffect(() => {
     setPrefs(devicePreferences());
     const timer = setInterval(() => setNow(Date.now()), 250);
     const off = connect({
       frame: (f) => { offset.current = f.sentAt - Date.now(); setFrame(f); setNow(Date.now()); },
       status: setStatus,
+      send: (fn) => { sendRef.current = fn; },
     });
-    return () => { clearInterval(timer); off(); release.current?.(); };
+    return () => { clearInterval(timer); off(); sendRef.current = () => {}; release.current?.(); };
   }, [connect]);
   const changePrefs = (patch: Partial<DevicePreferences>) => {
     setPrefs((prev) => {
@@ -75,10 +77,30 @@ export function RemoteStage({ connect = connectRemoteStage }: { connect?: (callb
   const showInfo = prefs.showInfo ?? st?.showInfo ?? true;
   const hasOverrides = OVERRIDE_KEYS.some((k) => prefs[k] !== undefined);
   const music = showMusicInfo && frame ? formatMusicInfo(frame.key, frame.bpm) : "";
+  const canControl = Boolean(frame?.remoteControl) && connected;
+  const showClicker = canControl && prefs.clicker !== false;
+
+  // Support Bluetooth page-turner pedals and keyboards on the iPad when remote clicker is active.
+  useEffect(() => {
+    if (!showClicker) return;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      if (e.key === "ArrowRight" || e.key === "PageDown") {
+        e.preventDefault();
+        sendRef.current("next");
+      } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
+        e.preventDefault();
+        sendRef.current("prev");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showClicker]);
 
   return (
     <main
-      className="remote-stage"
+      className={`remote-stage ${showClicker ? "remote-has-clicker" : ""}`}
       style={{
         background: frame?.black ? "#000" : st?.background,
         color: st?.textColor,
@@ -235,6 +257,16 @@ export function RemoteStage({ connect = connectRemoteStage }: { connect?: (callb
                   />
                   Slide info
                 </label>
+                {frame?.remoteControl && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={prefs.clicker !== false}
+                      onChange={(e) => changePrefs({ clicker: e.target.checked })}
+                    />
+                    Show clicker buttons
+                  </label>
+                )}
               </div>
               <div className="remote-setting-actions">
                 <button
@@ -338,6 +370,26 @@ export function RemoteStage({ connect = connectRemoteStage }: { connect?: (callb
             {showInfo && frame.info && <footer>{frame.info}</footer>}
           </>
         )
+      )}
+      {showClicker && (
+        <nav aria-label="Slide remote control" className="remote-clicker">
+          <button
+            type="button"
+            aria-label="Previous slide"
+            className="remote-clicker-btn"
+            onClick={() => sendRef.current("prev")}
+          >
+            ◀ Prev
+          </button>
+          <button
+            type="button"
+            aria-label="Next slide"
+            className="remote-clicker-btn remote-clicker-next"
+            onClick={() => sendRef.current("next")}
+          >
+            Next ▶
+          </button>
+        </nav>
       )}
     </main>
   );

@@ -20,19 +20,24 @@ async fn main() {
             Err(_) => std::fs::read(format!("{dir}/stage-client/index.html")).ok().map(|b| (b, "text/html".to_string())),
         }
     });
+    let on_command: stage_server::CommandFn = Arc::new(|cmd| {
+        println!("{}", serde_json::json!({ "command": cmd }));
+    });
     let mut server = stage_server::StageServer::new();
     let mut token = "test-pairing-token-not-a-secret-123456".to_string();
-    server.start(port, token.clone(), assets.clone()).await.unwrap();
+    server.start(port, token.clone(), assets.clone(), on_command.clone()).await.unwrap();
     println!("{}", serde_json::to_string(&server.status()).unwrap());
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     while let Ok(Some(line)) = lines.next_line().await {
         if let Some(json) = line.strip_prefix("pub ") { server.publish(json.to_string()); }
+        else if line == "remote on" { server.set_remote_control(true); }
+        else if line == "remote off" { server.set_remote_control(false); }
         else if line == "stop" { server.stop().await; }
-        else if line == "start" { server.start(port, token.clone(), assets.clone()).await.unwrap(); }
-        else if line == "rotate" { server.stop().await; token.push('x'); server.start(port, token.clone(), assets.clone()).await.unwrap(); }
+        else if line == "start" { server.start(port, token.clone(), assets.clone(), on_command.clone()).await.unwrap(); }
+        else if line == "rotate" { server.stop().await; token.push('x'); server.start(port, token.clone(), assets.clone(), on_command.clone()).await.unwrap(); }
         else if line == "conflict" {
             let mut other = stage_server::StageServer::new();
-            assert!(other.start(port, token.clone(), assets.clone()).await.is_err());
+            assert!(other.start(port, token.clone(), assets.clone(), on_command.clone()).await.is_err());
         }
         println!("{}", serde_json::to_string(&server.status()).unwrap());
     }

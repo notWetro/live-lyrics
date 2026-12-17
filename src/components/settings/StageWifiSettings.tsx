@@ -9,7 +9,7 @@ import { services } from "@/services";
 import { resolvedStageAddress, stageWifiQrPayload, useStageWifi } from "@/state/stageWifi";
 
 export function StageWifiSettings({ port, onPort }: { port: number; onPort: (port: number) => void }) {
-  const { status, token, selectedAddress, projectQr, busy, error, start, stop, refresh, setSelectedAddress, toggleProjectQr } = useStageWifi();
+  const { status, token, selectedAddress, projectQr, busy, error, start, stop, refresh, setRemoteControl, setSelectedAddress, toggleProjectQr } = useStageWifi();
   const [portText, setPortText] = useState(String(port));
   const [copied, setCopied] = useState(false);
 
@@ -93,6 +93,21 @@ export function StageWifiSettings({ port, onPort }: { port: number; onPort: (por
       {status.running && (
         <>
           <p role="status">Running · {status.clients} {status.clients === 1 ? "device" : "devices"} connected</p>
+          <div className="flex items-center justify-between gap-3 border border-border bg-background/60 p-2">
+            <div>
+              <label htmlFor="stage-wifi-remote-control" className="font-medium">Allow remote slide control</label>
+              <p className="text-[11px] text-muted-foreground">
+                Lets paired tablets step to the next or previous slide (clicker mode). Turns off when the server stops.
+              </p>
+            </div>
+            <Switch
+              id="stage-wifi-remote-control"
+              aria-label="Allow remote slide control"
+              checked={status.remoteControl}
+              disabled={busy}
+              onCheckedChange={(v) => { void setRemoteControl(v); }}
+            />
+          </div>
           {status.addresses.length > 1 && (
             <label className="flex flex-col gap-1">
               Network address
@@ -166,7 +181,7 @@ export function StageWifiSettings({ port, onPort }: { port: number; onPort: (por
         </>
       )}
       <p className="text-muted-foreground">
-        No internet needed. Devices can only watch, not change slides. The stage monitor can stay off; Stage Black and Clear still apply. Allow Live Lyrics through the firewall on your private network. Guest Wi-Fi may block connections between devices.
+        No internet needed. Devices are read-only unless remote slide control is turned on. The stage monitor can stay off; Stage Black and Clear still apply. Allow Live Lyrics through the firewall on your private network. Guest Wi-Fi may block connections between devices.
       </p>
     </section>
   );

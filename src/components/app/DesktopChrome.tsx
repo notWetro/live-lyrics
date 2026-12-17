@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/menubar";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Switch } from "@/components/ui/switch";
 import { QrSvg } from "@/components/output/QrOverlayView";
 import { OUTPUT_KINDS } from "@/domain/types";
 import { cn } from "@/lib/utils";
@@ -193,6 +194,9 @@ export function MenuBar() {
           <MenubarCheckboxItem disabled={!hasWifiQr} checked={projectQr.audience} onCheckedChange={() => useStageWifi.getState().toggleProjectQr("audience")}>
             Show Stage Wi-Fi QR on Audience<MenubarShortcut>⇧Q</MenubarShortcut>
           </MenubarCheckboxItem>
+          <MenubarCheckboxItem disabled={!wifiStatus.running} checked={wifiStatus.remoteControl} onCheckedChange={(v) => { void useStageWifi.getState().setRemoteControl(v); }}>
+            Allow Stage Wi-Fi remote clicker
+          </MenubarCheckboxItem>
         </MenubarContent>
       </MenubarMenu>
 
@@ -309,6 +313,7 @@ function StageWifiStatusCell() {
   const selectedAddress = useStageWifi((s) => s.selectedAddress);
   const projectQr = useStageWifi((s) => s.projectQr);
   const toggleProjectQr = useStageWifi((s) => s.toggleProjectQr);
+  const setRemoteControl = useStageWifi((s) => s.setRemoteControl);
   const [copied, setCopied] = useState(false);
   if (!status.running) return null;
   const payload = stageWifiQrPayload({ status, token, selectedAddress });
@@ -334,7 +339,7 @@ function StageWifiStatusCell() {
             title="Stage Wi-Fi status and QR code"
           >
             <Wifi className="h-3 w-3 text-ok" />
-            <span className="tabular-nums">Wi-Fi · {status.clients}</span>
+            <span className="tabular-nums">Wi-Fi · {status.clients}{status.remoteControl ? " · Remote" : ""}</span>
             {projecting && <QrCode className="h-3 w-3" />}
           </button>
         </PopoverTrigger>
@@ -356,6 +361,14 @@ function StageWifiStatusCell() {
                   {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                   {copied ? "Copied" : "Copy link"}
                 </Button>
+              </div>
+              <div className="flex items-center justify-between gap-2 border-t border-border pt-2">
+                <span>Allow remote clicker</span>
+                <Switch
+                  checked={status.remoteControl}
+                  onCheckedChange={(v) => { void setRemoteControl(v); }}
+                  aria-label="Allow remote slide control"
+                />
               </div>
               <div className="grid grid-cols-2 gap-1.5">
                 <Button

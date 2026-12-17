@@ -15,6 +15,7 @@ interface WifiState {
   start(port: number): Promise<void>;
   stop(): Promise<void>;
   refresh(): Promise<void>;
+  setRemoteControl(enabled: boolean): Promise<void>;
   setSelectedAddress(address: string): void;
   toggleProjectQr(target: QrTarget): void;
   clearProjectQr(): void;
@@ -45,7 +46,7 @@ export function activeStageWifiQr(state: Pick<WifiState, "status" | "token" | "s
 }
 
 export const useStageWifi = create<WifiState>((set, get) => ({
-  status: { running: false, port: 0, addresses: [], clients: 0 },
+  status: { running: false, port: 0, addresses: [], clients: 0, remoteControl: false },
   token: "",
   selectedAddress: "",
   projectQr: { ...NO_QR },
@@ -62,7 +63,7 @@ export const useStageWifi = create<WifiState>((set, get) => ({
       const status = await services.stageWifi.start(port, token);
       set({ status, token });
     } catch (err) {
-      set({ status: { ...get().status, running: false, clients: 0 }, projectQr: { ...NO_QR }, error: String(err) });
+      set({ status: { ...get().status, running: false, clients: 0, remoteControl: false }, projectQr: { ...NO_QR }, error: String(err) });
     } finally { set({ busy: false }); }
   },
   async stop() {
@@ -70,7 +71,7 @@ export const useStageWifi = create<WifiState>((set, get) => ({
     set({ busy: true, error: "" });
     try {
       await services.stageWifi.stop();
-      set({ status: { ...get().status, running: false, clients: 0 }, token: "", projectQr: { ...NO_QR } });
+      set({ status: { ...get().status, running: false, clients: 0, remoteControl: false }, token: "", projectQr: { ...NO_QR } });
     } catch (err) { set({ error: String(err) }); }
     finally { set({ busy: false }); }
   },
@@ -78,6 +79,14 @@ export const useStageWifi = create<WifiState>((set, get) => ({
     try {
       const status = await services.stageWifi.status();
       set((s) => ({ status, ...(status.running ? {} : { projectQr: { ...NO_QR } }) }));
+    } catch (err) { set({ error: String(err) }); }
+  },
+  async setRemoteControl(enabled) {
+    if (!get().status.running) return;
+    set({ error: "" });
+    try {
+      const status = await services.stageWifi.setRemoteControl(enabled);
+      set({ status });
     } catch (err) { set({ error: String(err) }); }
   },
   setSelectedAddress(selectedAddress) { set({ selectedAddress }); },

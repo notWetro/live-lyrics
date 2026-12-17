@@ -185,6 +185,8 @@ export const webStageWifi: import("./types").StageWifiService = {
   native: false,
   async start() { throw new Error("The Stage Wi-Fi server needs the installed desktop app."); },
   async stop() {},
-  async status() { return { running: false, port: 0, addresses: [], clients: 0 }; },
+  async status() { return { running: false, port: 0, addresses: [], clients: 0, remoteControl: false }; },
+  async setRemoteControl() { return { running: false, port: 0, addresses: [], clients: 0, remoteControl: false }; },
   async publish() {},
+  onRemoteCommand() { return () => {}; },
 };

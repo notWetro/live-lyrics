@@ -124,6 +124,7 @@ function StageWifiQuickControl() {
   const selectedAddress = useStageWifi((s) => s.selectedAddress);
   const projectQr = useStageWifi((s) => s.projectQr);
   const toggleProjectQr = useStageWifi((s) => s.toggleProjectQr);
+  const setRemoteControl = useStageWifi((s) => s.setRemoteControl);
   const payload = stageWifiQrPayload({ status, token, selectedAddress });
   if (!payload) return null;
   return (
@@ -135,6 +136,14 @@ function StageWifiQuickControl() {
         <span className="text-[11px] tabular-nums text-muted-foreground">
           {status.clients} {status.clients === 1 ? "device" : "devices"}
         </span>
+      </div>
+      <div className="mb-2 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+        <span>Allow remote clicker</span>
+        <Switch
+          checked={status.remoteControl}
+          onCheckedChange={(v) => { void setRemoteControl(v); }}
+          aria-label="Allow remote slide control"
+        />
       </div>
       <div className="grid grid-cols-2 gap-1.5">
         <Button

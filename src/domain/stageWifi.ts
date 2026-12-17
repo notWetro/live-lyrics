@@ -2,6 +2,9 @@ import type { OutputFrame } from "./output";
 import type { PresentSlide } from "./types";
 import type { Settings, TimeFormat } from "./settings";
 
+/** Whitelisted slide navigation commands an authorized tablet may send when host enables remote control. */
+export type RemoteSlideCommand = "next" | "prev";
+
 /** Only stage content crosses the LAN: never library records, file paths or image data. */
 export interface RemoteStageFrame {
   version: 1;
@@ -19,6 +22,8 @@ export interface RemoteStageFrame {
   timeFormat: TimeFormat;
   /** Computer's absolute target timestamp, not the tablet's timezone. */
   countdownEnd: number | null;
+  /** True only when the host explicitly allows remote Next/Prev slide control. */
+  remoteControl: boolean;
 }
 
 function textSlide(slide: PresentSlide | null): PresentSlide | null {
@@ -31,7 +36,7 @@ function textSlide(slide: PresentSlide | null): PresentSlide | null {
   };
 }
 
-export function remoteStageFrame(frame: OutputFrame, timeFormat: TimeFormat, now: Date): RemoteStageFrame {
+export function remoteStageFrame(frame: OutputFrame, timeFormat: TimeFormat, now: Date, remoteControl = false): RemoteStageFrame {
   const black = frame.black; // Independent of whether a physical stage window is open.
   let countdownEnd: number | null = null;
   if (frame.slide?.countdown && !black) {
@@ -46,7 +51,7 @@ export function remoteStageFrame(frame: OutputFrame, timeFormat: TimeFormat, now
     key: black ? "" : frame.key, bpm: black ? null : frame.bpm,
     slideNumber: frame.slideNumber, slideCount: frame.slideCount,
     slide: black ? null : textSlide(frame.slide), next: black ? null : textSlide(frame.next),
-    stage: frame.stage, timeFormat, countdownEnd,
+    stage: frame.stage, timeFormat, countdownEnd, remoteControl,
   };
 }
 

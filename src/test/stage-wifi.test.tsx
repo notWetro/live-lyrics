@@ -71,7 +71,7 @@ describe("stage Wi-Fi", () => {
     expect(screen.getByText(/not in this browser preview/)).toBeInTheDocument();
   });
   it("can start and stop the server, and reports port errors without pretending it started", async () => {
-    const status = { running: true, port: 8088, clients: 0, addresses: ["192.168.1.10"] };
+    const status = { running: true, port: 8088, clients: 0, addresses: ["192.168.1.10"], remoteControl: false };
     vi.spyOn(services.stageWifi, "start").mockResolvedValue(status);
     const stop = vi.spyOn(services.stageWifi, "stop").mockResolvedValue();
     await useStageWifi.getState().start(8088);
@@ -101,7 +101,7 @@ describe("stage Wi-Fi", () => {
     expect(screen.getByRole("slider", { name: "Text size" })).toBeInTheDocument();
   });
   it("projects a temporary QR overlay on Stage or Audience without leaking to Livestream, and clears on stop", async () => {
-    const status = { running: true, port: 8088, clients: 1, addresses: ["192.168.1.10"] };
+    const status = { running: true, port: 8088, clients: 1, addresses: ["192.168.1.10"], remoteControl: false };
     vi.spyOn(services.stageWifi, "start").mockResolvedValue(status);
     vi.spyOn(services.stageWifi, "stop").mockResolvedValue();
     await useStageWifi.getState().start(8088);
@@ -178,5 +178,50 @@ describe("stage Wi-Fi", () => {
     render(<StageView frame={{ ...frame, enabled: true, stage: { ...frame.stage, showNext: true, showNextChords: true } }} />);
     expect(screen.getByText("G", { exact: true })).toBeInTheDocument();
     expect(screen.getByText("D", { exact: true })).toBeInTheDocument();
+  });
+  it("keeps remote clicker hidden by default and sends Prev/Next when host allows remote control", async () => {
+    const sent: string[] = [];
+    const startStatus = { running: true, port: 8088, clients: 1, addresses: ["192.168.1.10"], remoteControl: false };
+    vi.spyOn(services.stageWifi, "start").mockResolvedValue(startStatus);
+    vi.spyOn(services.stageWifi, "stop").mockResolvedValue();
+    vi.spyOn(services.stageWifi, "setRemoteControl").mockImplementation(async (enabled) => ({ ...startStatus, remoteControl: enabled }));
+
+    await useStageWifi.getState().start(8088);
+    expect(useStageWifi.getState().status.remoteControl).toBe(false);
+    await useStageWifi.getState().setRemoteControl(true);
+    expect(useStageWifi.getState().status.remoteControl).toBe(true);
+
+    // Read-only frame hides clicker
+    const connectOff = (c: Parameters<NonNullable<Parameters<typeof RemoteStage>[0]["connect"]>>[0]) => {
+      c.send?.((cmd) => sent.push(cmd));
+      c.frame(remoteStageFrame(frame, "24h", new Date(), false));
+      c.status("Connected");
+      return () => {};
+    };
+    render(<RemoteStage connect={connectOff} />);
+    expect(screen.queryByRole("navigation", { name: "Slide remote control" })).not.toBeInTheDocument();
+    cleanup();
+
+    // Enabled frame shows Prev/Next buttons and handles arrow keys + local hide toggle
+    const connectOn = (c: Parameters<NonNullable<Parameters<typeof RemoteStage>[0]["connect"]>>[0]) => {
+      c.send?.((cmd) => sent.push(cmd));
+      c.frame(remoteStageFrame(frame, "24h", new Date(), true));
+      c.status("Connected");
+      return () => {};
+    };
+    render(<RemoteStage connect={connectOn} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next slide" }));
+    fireEvent.click(screen.getByRole("button", { name: "Previous slide" }));
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    fireEvent.keyDown(window, { key: "PageUp" });
+    expect(sent).toEqual(["next", "prev", "next", "prev"]);
+
+    // Musician can locally hide clicker buttons on their own device
+    fireEvent.click(screen.getByRole("button", { name: "Display settings" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show clicker buttons" }));
+    expect(screen.queryByRole("navigation", { name: "Slide remote control" })).not.toBeInTheDocument();
+
+    await useStageWifi.getState().stop();
+    expect(useStageWifi.getState().status.remoteControl).toBe(false);
   });
 });
