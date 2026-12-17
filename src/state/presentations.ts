@@ -121,18 +121,22 @@ export async function savePresentation(
   return meta;
 }
 
-/** Adds a PDF deck to the active schedule. Returns null when the user cancels or the PDF fails. */
+/** Adds a PDF or PowerPoint (.pptx) deck to the active schedule. Returns null when canceled or invalid. */
 export async function importPresentationFile(): Promise<PresentationEntry | null> {
-  const file = await services.files.pickBinaryFile([".pdf"]);
+  const file = await services.files.pickBinaryFile([".pdf", ".pptx"]);
   if (!file) return null;
   const title = file.name.replace(/\.[^.]+$/, "") || "Presentation";
+  const isPptx = file.name.toLowerCase().endsWith(".pptx");
   const toastId = toast.loading(`Rendering “${title}”…`);
   try {
-    const { renderPdfPresentation } = await import("@/lib/pdfPresentation");
-    const pages = await renderPdfPresentation(file.data, (done, total) =>
-      toast.loading(`Rendering “${title}”… ${done}/${total}`, { id: toastId }),
-    );
-    if (pages.length === 0) throw new Error("This PDF has no pages.");
+    const pages = isPptx
+      ? await (await import("@/lib/pptxPresentation")).renderPptxPresentation(file.data, (done, total) =>
+          toast.loading(`Rendering “${title}”… ${done}/${total}`, { id: toastId }),
+        )
+      : await (await import("@/lib/pdfPresentation")).renderPdfPresentation(file.data, (done, total) =>
+          toast.loading(`Rendering “${title}”… ${done}/${total}`, { id: toastId }),
+        );
+    if (pages.length === 0) throw new Error(`This ${isPptx ? "PowerPoint" : "PDF"} file has no slides.`);
     const meta = await savePresentation(title, pages);
     const entry: PresentationEntry = {
       id: uid("ent"),
@@ -146,7 +150,7 @@ export async function importPresentationFile(): Promise<PresentationEntry | null
     toast.success(`Added “${meta.name}” · ${meta.pageCount} slides`, { id: toastId });
     return entry;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : "Could not read this PDF.", { id: toastId });
+    toast.error(e instanceof Error ? e.message : `Could not read this ${isPptx ? "PowerPoint" : "PDF"} file.`, { id: toastId });
     return null;
   }
 }

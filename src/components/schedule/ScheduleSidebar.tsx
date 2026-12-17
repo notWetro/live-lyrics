@@ -59,7 +59,7 @@ export function ScheduleSidebar() {
           <Type className="h-3.5 w-3.5" /> Text slide
         </Button>
         <Button size="sm" variant="secondary" className="h-7 flex-1 gap-1 text-xs" onClick={() => void importPresentationFile()} disabled={!schedule}>
-          <Presentation className="h-3.5 w-3.5" /> PDF deck
+          <Presentation className="h-3.5 w-3.5" /> PDF / PPTX
         </Button>
         <Button size="sm" variant="ghost" className="h-6 flex-1 justify-start gap-1 text-xs" onClick={() => setBibleOpen(true)} disabled={!schedule}>
           <BookOpen className="h-3.5 w-3.5" /> Bible
@@ -176,7 +176,7 @@ function EntryRow({ entry, index, onEditText, onEditPlaceholder, onEditCountdown
             "Placeholder"
           ) : (
             <>
-              {entry.type === "song" ? (musicLabel ? `${musicLabel} · rev ${rev?.rev ?? "?"}` : `Song · rev ${rev?.rev ?? "?"}`) : entry.type === "presentation" ? "PDF deck" : entry.type === "countdown" ? "Countdown" : "Text"} · {count} slides
+              {entry.type === "song" ? (musicLabel ? `${musicLabel} · rev ${rev?.rev ?? "?"}` : `Song · rev ${rev?.rev ?? "?"}`) : entry.type === "presentation" ? "Presentation" : entry.type === "countdown" ? "Countdown" : "Text"} · {count} slides
             </>
           )}
         </div>
