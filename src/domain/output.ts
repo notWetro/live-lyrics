@@ -7,6 +7,13 @@ export interface OutputState {
   black: boolean;
 }
 
+/** Temporary pairing QR shown on Stage or Audience outputs while Stage Wi-Fi is running. */
+export interface QrOverlay {
+  url: string;
+  /** Short host:port display string without the pairing token. */
+  label: string;
+}
+
 /** Everything an output window needs to render. Serializable: sent over the output bus. */
 export interface OutputFrame {
   kind: OutputKind;
@@ -24,6 +31,7 @@ export interface OutputFrame {
   audience: AudienceStyle;
   stage: Settings["stage"];
   livestream: Settings["livestream"];
+  qrOverlay?: QrOverlay | null;
 }
 
 /** What an output actually shows after its own enabled/black state is applied. */

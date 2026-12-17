@@ -48,6 +48,7 @@ struct Ctx {
 
 struct Running {
     port: u16,
+    token: Arc<str>,
     task: JoinHandle<()>,
     stop: watch::Sender<bool>,
 }
@@ -86,7 +87,7 @@ impl StageServer {
 
     pub async fn start(&mut self, port: u16, token: String, assets: AssetFn) -> Result<(), String> {
         if token.len() < 32 { return Err("A pairing token is required".to_string()); }
-        if self.running.as_ref().is_some_and(|r| r.port == port) {
+        if self.running.as_ref().is_some_and(|r| r.port == port && r.token.as_ref() == token.as_str()) {
             return Ok(());
         }
         self.stop().await;
@@ -94,12 +95,13 @@ impl StageServer {
             .await
             .map_err(|e| format!("Port {port} cannot be used: {e}"))?;
         let (stop, stop_rx) = watch::channel(false);
-        let ctx = Ctx { frames: self.frames.clone(), stop: stop_rx, assets, token: Arc::from(token) };
+        let token: Arc<str> = Arc::from(token);
+        let ctx = Ctx { frames: self.frames.clone(), stop: stop_rx, assets, token: token.clone() };
         let app = Router::new().route("/ws", get(ws)).fallback(page).with_state(ctx);
         let task = tokio::spawn(async move {
             let _ = axum::serve(listener, app).await;
         });
-        self.running = Some(Running { port, task, stop });
+        self.running = Some(Running { port, token, task, stop });
         Ok(())
     }
 
@@ -132,7 +134,12 @@ async fn client(mut socket: WebSocket, ctx: Ctx) {
     if !send_frame(&mut socket, &current).await {
         return;
     }
-    let mut ping = tokio::time::interval(Duration::from_secs(15));
+    let mut ping = tokio::time::interval_at(
+        tokio::time::Instant::now() + Duration::from_secs(15),
+        Duration::from_secs(15),
+    );
+    ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut awaiting_pong = false;
     loop {
         tokio::select! {
             changed = frames.changed() => {
@@ -143,12 +150,15 @@ async fn client(mut socket: WebSocket, ctx: Ctx) {
             _ = stop.changed() => break,
             // Notices devices that went to sleep or left the network.
             _ = ping.tick() => {
+                if awaiting_pong { break; }
                 if socket.send(Message::Ping(Vec::new().into())).await.is_err() { break; }
+                awaiting_pong = true;
             }
             // Devices only watch: whatever they send is ignored.
             msg = socket.recv() => match msg {
                 Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
-                Some(Ok(_)) => {}
+                Some(Ok(Message::Pong(_))) => { awaiting_pong = false; }
+                Some(Ok(_)) => { awaiting_pong = false; }
             },
         }
     }
@@ -185,22 +195,43 @@ async fn page(State(ctx): State<Ctx>, uri: Uri) -> Response {
     }
 }
 
-/// IPv4 addresses other devices on the network can reach, the default route's address first.
+fn is_virtual_interface(name: &str, ip: Ipv4Addr) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let virtual_name = [
+        "docker", "br-", "veth", "vmnet", "vbox", "utun", "tun", "tap",
+        "tailscale", "wg", "bridge", "awdl", "llw", "anpi", "virbr",
+    ]
+    .iter()
+    .any(|prefix| lower.starts_with(prefix));
+    let [a, b, _, _] = ip.octets();
+    // 100.64.0.0/10 (RFC 6598 CGNAT, used by Tailscale/VPNs)
+    let is_cgnat = a == 100 && (64..=127).contains(&b);
+    virtual_name || is_cgnat
+}
+
+/// IPv4 addresses other devices on the network can reach, the default route's LAN address first.
 pub fn local_addresses() -> Vec<String> {
     // Connecting a UDP socket sends nothing; it only asks the OS which address it would use.
     let primary = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))
         .and_then(|s| s.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).and_then(|_| s.local_addr()))
         .ok()
         .map(|a| a.ip());
-    let mut list: Vec<Ipv4Addr> = if_addrs::get_if_addrs()
+    let mut list: Vec<(bool, Ipv4Addr)> = if_addrs::get_if_addrs()
         .unwrap_or_default()
         .into_iter()
         .filter_map(|i| match i.ip() {
-            IpAddr::V4(ip) if !ip.is_loopback() && !ip.is_link_local() && !ip.is_unspecified() => Some(ip),
+            IpAddr::V4(ip) if !ip.is_loopback() && !ip.is_link_local() && !ip.is_unspecified() => {
+                Some((is_virtual_interface(&i.name, ip), ip))
+            }
             _ => None,
         })
         .collect();
-    list.sort_by_key(|ip| (Some(IpAddr::V4(*ip)) != primary, !ip.is_private(), ip.octets()));
-    list.dedup();
-    list.into_iter().map(|ip| ip.to_string()).collect()
+    // Prefer real (non-virtual) LAN interfaces; keep virtual ones as fallback if no LAN interface exists.
+    if list.iter().any(|(virt, _)| !*virt) {
+        list.retain(|(virt, _)| !*virt);
+    }
+    list.sort_by_key(|(virt, ip)| (*virt, Some(IpAddr::V4(*ip)) != primary, !ip.is_private(), ip.octets()));
+    let mut ips: Vec<Ipv4Addr> = list.into_iter().map(|(_, ip)| ip).collect();
+    ips.dedup();
+    ips.into_iter().map(|ip| ip.to_string()).collect()
 }

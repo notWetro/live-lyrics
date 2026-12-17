@@ -14,13 +14,14 @@ async fn start_stage_server(app: tauri::AppHandle, state: tauri::State<'_ , Mute
 }
 
 #[tauri::command]
-async fn stop_stage_server(state: tauri::State<'_ , Mutex<StageServer>>) {
+async fn stop_stage_server(state: tauri::State<'_ , Mutex<StageServer>>) -> Result<(), String> {
     state.lock().await.stop().await;
+    Ok(())
 }
 
 #[tauri::command]
-async fn stage_server_status(state: tauri::State<'_ , Mutex<StageServer>>) -> StageStatus {
-    state.lock().await.status()
+async fn stage_server_status(state: tauri::State<'_ , Mutex<StageServer>>) -> Result<StageStatus, String> {
+    Ok(state.lock().await.status())
 }
 
 #[tauri::command]

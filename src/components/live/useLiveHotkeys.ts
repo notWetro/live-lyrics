@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useLive } from "@/state/live";
 import { sendSelectedLive, stepLive } from "@/state/presentation";
+import { useStageWifi } from "@/state/stageWifi";
 
 export function useLiveHotkeys() {
   useEffect(() => {
@@ -27,10 +28,17 @@ export function useLiveHotkeys() {
           break;
         case "Escape":
           live.clear();
+          useStageWifi.getState().clearProjectQr();
           break;
         case "b":
         case "B":
-          live.toggleBlack("audience");
+          if (!e.ctrlKey && !e.metaKey && !e.altKey) live.toggleBlack("audience");
+          break;
+        case "q":
+        case "Q":
+          if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+            useStageWifi.getState().toggleProjectQr(e.shiftKey ? "audience" : "stage");
+          }
           break;
       }
     };

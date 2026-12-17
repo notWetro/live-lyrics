@@ -1,8 +1,10 @@
 import { formatClock } from "@/domain/countdown";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Eraser,
   FileInput,
   LayoutGrid,
@@ -11,8 +13,10 @@ import {
   MonitorSpeaker,
   Moon,
   Music2,
+  QrCode,
   Send,
   Settings2,
+  Wifi,
   type LucideIcon,
   PanelRight,
 } from "lucide-react";
@@ -30,6 +34,9 @@ import {
   MenubarSubTrigger,
   MenubarTrigger,
 } from "@/components/ui/menubar";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { QrSvg } from "@/components/output/QrOverlayView";
 import { OUTPUT_KINDS } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { isTauri, services } from "@/services";
@@ -37,6 +44,7 @@ import { useActiveSchedule, useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
 import { sendSelectedLive, setOutputEnabled, stepLive, toggleOutput, useFrames } from "@/state/presentation";
 import { exportActiveSchedule, importScheduleFile } from "@/state/scheduleFiles";
+import { stageWifiQrPayload, useStageWifi } from "@/state/stageWifi";
 import { useUi } from "@/state/ui";
 
 const isMac = () => typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
@@ -83,6 +91,11 @@ export function MenuBar() {
   const schedule = useActiveSchedule();
   const theme = useLibrary((s) => s.settings.general.theme);
   const outputs = useLive((s) => s.outputs);
+  const wifiStatus = useStageWifi((s) => s.status);
+  const wifiToken = useStageWifi((s) => s.token);
+  const wifiAddress = useStageWifi((s) => s.selectedAddress);
+  const projectQr = useStageWifi((s) => s.projectQr);
+  const hasWifiQr = !!stageWifiQrPayload({ status: wifiStatus, token: wifiToken, selectedAddress: wifiAddress });
   const ui = useUi.getState;
   const livePanelOpen = useUi((s) => s.livePanelOpen);
   const live = useLive.getState;
@@ -173,6 +186,13 @@ export function MenuBar() {
             Black stage
           </MenubarCheckboxItem>
           <MenubarCheckboxItem checked={outputs.livestream.black} onCheckedChange={() => live().toggleBlack("livestream")}>Hide livestream text</MenubarCheckboxItem>
+          <MenubarSeparator />
+          <MenubarCheckboxItem disabled={!hasWifiQr} checked={projectQr.stage} onCheckedChange={() => useStageWifi.getState().toggleProjectQr("stage")}>
+            Show Stage Wi-Fi QR on Stage<MenubarShortcut>Q</MenubarShortcut>
+          </MenubarCheckboxItem>
+          <MenubarCheckboxItem disabled={!hasWifiQr} checked={projectQr.audience} onCheckedChange={() => useStageWifi.getState().toggleProjectQr("audience")}>
+            Show Stage Wi-Fi QR on Audience<MenubarShortcut>⇧Q</MenubarShortcut>
+          </MenubarCheckboxItem>
         </MenubarContent>
       </MenubarMenu>
 
@@ -282,6 +302,102 @@ function Cell({ children, className }: { children: ReactNode; className?: string
   return <div className={cn("flex h-full items-center gap-1.5 border-r border-border px-2.5 last:border-r-0", className)}>{children}</div>;
 }
 
+function StageWifiStatusCell() {
+  const navigate = useNavigate();
+  const status = useStageWifi((s) => s.status);
+  const token = useStageWifi((s) => s.token);
+  const selectedAddress = useStageWifi((s) => s.selectedAddress);
+  const projectQr = useStageWifi((s) => s.projectQr);
+  const toggleProjectQr = useStageWifi((s) => s.toggleProjectQr);
+  const [copied, setCopied] = useState(false);
+  if (!status.running) return null;
+  const payload = stageWifiQrPayload({ status, token, selectedAddress });
+  const projecting = projectQr.stage || projectQr.audience;
+  const copyLink = async () => {
+    if (!payload) return;
+    try {
+      await navigator.clipboard.writeText(payload.url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch { /* ignore */ }
+  };
+  return (
+    <Cell>
+      <Popover>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className={cn(
+              "flex items-center gap-1.5 text-[11px] hover:text-foreground",
+              projecting ? "font-semibold text-live" : "text-foreground/80",
+            )}
+            title="Stage Wi-Fi status and QR code"
+          >
+            <Wifi className="h-3 w-3 text-ok" />
+            <span className="tabular-nums">Wi-Fi · {status.clients}</span>
+            {projecting && <QrCode className="h-3 w-3" />}
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-72 space-y-2.5 p-3 text-xs">
+          <div className="flex items-center justify-between">
+            <span className="font-semibold">Stage Wi-Fi</span>
+            <span className="tabular-nums text-muted-foreground">
+              {status.clients} {status.clients === 1 ? "device" : "devices"}
+            </span>
+          </div>
+          {payload ? (
+            <>
+              <div className="flex justify-center border border-border bg-white p-2">
+                <QrSvg url={payload.url} size={180} />
+              </div>
+              <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-muted-foreground">
+                <span className="truncate">{payload.label}</span>
+                <Button type="button" size="sm" variant="ghost" className="h-6 gap-1 px-1.5 text-[11px]" onClick={() => void copyLink()}>
+                  {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                  {copied ? "Copied" : "Copy link"}
+                </Button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={projectQr.stage ? "default" : "outline"}
+                  aria-pressed={projectQr.stage}
+                  className="h-7 gap-1 text-[11px]"
+                  onClick={() => toggleProjectQr("stage")}
+                >
+                  <QrCode className="h-3 w-3" /> Stage QR
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={projectQr.audience ? "default" : "outline"}
+                  aria-pressed={projectQr.audience}
+                  className="h-7 gap-1 text-[11px]"
+                  onClick={() => toggleProjectQr("audience")}
+                >
+                  <QrCode className="h-3 w-3" /> Audience QR
+                </Button>
+              </div>
+            </>
+          ) : (
+            <p className="text-muted-foreground">No local IPv4 address detected.</p>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="h-7 w-full justify-start px-1.5 text-[11px] text-muted-foreground"
+            onClick={() => void navigate({ to: "/settings", search: { tab: "stage" } })}
+          >
+            Stage Wi-Fi settings…
+          </Button>
+        </PopoverContent>
+      </Popover>
+    </Cell>
+  );
+}
+
 export function StatusBar({ leds }: { leds: ReactNode }) {
   const frames = useFrames();
   const schedule = useActiveSchedule();
@@ -295,6 +411,7 @@ export function StatusBar({ leds }: { leds: ReactNode }) {
       <Cell className="min-w-0">
         <span className="truncate">{a.slide ? `On air: ${a.title} · ${a.slideNumber}/${a.slideCount}` : "Nothing on air"}</span>
       </Cell>
+      <StageWifiStatusCell />
       <Cell className="gap-3">{leds}</Cell>
       <Cell><Clock /></Cell>
     </footer>

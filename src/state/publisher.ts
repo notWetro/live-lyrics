@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { remoteStageFrame } from "@/domain/stageWifi";
-import { useStageWifi } from "./stageWifi";
+import { activeStageWifiQr, useStageWifi } from "./stageWifi";
 import { getOutputBus, services } from "@/services";
 import { buildFrames } from "./presentation";
 import { useLibrary } from "./library";
@@ -15,11 +15,12 @@ export function useOutputPublisher() {
       const lib = useLibrary.getState();
       if (!lib.hydrated) return;
       const schedule = lib.activeScheduleId ? (lib.schedules[lib.activeScheduleId] ?? null) : null;
-      const frames = buildFrames(schedule, lib.revisions, lib.settings, useLive.getState());
+      const wifi = useStageWifi.getState();
+      const frames = buildFrames(schedule, lib.revisions, lib.settings, useLive.getState(), activeStageWifiQr(wifi));
       bus.post({ type: "frame", frame: frames.audience });
       bus.post({ type: "frame", frame: frames.stage });
       bus.post({ type: "frame", frame: frames.livestream });
-      if (useStageWifi.getState().status.running) {
+      if (wifi.status.running) {
         const frame = remoteStageFrame(frames.stage, lib.settings.general.timeFormat, new Date());
         const signature = JSON.stringify({ ...frame, sentAt: 0 });
         if (lastWifi !== signature) {

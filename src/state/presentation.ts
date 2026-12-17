@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { toast } from "sonner";
 import { stepPosition } from "@/domain/live";
-import type { OutputFrame } from "@/domain/output";
+import type { OutputFrame, QrOverlay } from "@/domain/output";
 import { resolveAudienceStyle } from "@/domain/settings";
 import { entryMusic, entrySlides, entryTitle } from "@/domain/slides";
 import type { OutputKind, PresentSlide, Schedule, SongRevision } from "@/domain/types";
@@ -9,6 +9,7 @@ import type { Settings } from "@/domain/settings";
 import { services } from "@/services";
 import { useActiveSchedule, useLibrary } from "./library";
 import { useLive } from "./live";
+import { activeStageWifiQr, useStageWifi, type QrTarget } from "./stageWifi";
 
 function outputOptions(kind: OutputKind) {
   const d = useLibrary.getState().settings.displays;
@@ -102,6 +103,7 @@ export function buildFrames(
   revisions: Record<string, SongRevision>,
   settings: Settings,
   live: ReturnType<typeof useLive.getState>,
+  qr: Record<QrTarget, QrOverlay | null> = { audience: null, stage: null },
 ): Record<OutputKind, OutputFrame> {
   const entry = schedule?.entries.find((e) => e.id === live.liveEntryId);
   const slides = entry ? entrySlides(entry, revisions) : [];
@@ -131,9 +133,9 @@ export function buildFrames(
     livestream: settings.livestream,
   };
   return {
-    audience: { kind: "audience", ...live.outputs.audience, ...base, next: live.cleared ? null : nextInEntry },
-    stage: { kind: "stage", ...live.outputs.stage, ...base, next: live.cleared ? null : stageNext },
-    livestream: { kind: "livestream", ...live.outputs.livestream, ...base, next: null },
+    audience: { kind: "audience", ...live.outputs.audience, ...base, next: live.cleared ? null : nextInEntry, qrOverlay: qr.audience },
+    stage: { kind: "stage", ...live.outputs.stage, ...base, next: live.cleared ? null : stageNext, qrOverlay: qr.stage },
+    livestream: { kind: "livestream", ...live.outputs.livestream, ...base, next: null, qrOverlay: null },
   };
 }
 
@@ -142,5 +144,19 @@ export function useFrames(): Record<OutputKind, OutputFrame> {
   const revisions = useLibrary((s) => s.revisions);
   const settings = useLibrary((s) => s.settings);
   const live = useLive();
-  return useMemo(() => buildFrames(schedule, revisions, settings, live), [schedule, revisions, settings, live]);
+  const wifiStatus = useStageWifi((s) => s.status);
+  const wifiToken = useStageWifi((s) => s.token);
+  const wifiAddress = useStageWifi((s) => s.selectedAddress);
+  const projectQr = useStageWifi((s) => s.projectQr);
+  return useMemo(
+    () =>
+      buildFrames(
+        schedule,
+        revisions,
+        settings,
+        live,
+        activeStageWifiQr({ status: wifiStatus, token: wifiToken, selectedAddress: wifiAddress, projectQr }),
+      ),
+    [schedule, revisions, settings, live, wifiStatus, wifiToken, wifiAddress, projectQr],
+  );
 }

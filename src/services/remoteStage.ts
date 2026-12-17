@@ -1,11 +1,42 @@
 import type { RemoteStageFrame } from "@/domain/stageWifi";
 
-export interface DevicePreferences { fontSize: number; chords: boolean }
+export type RemoteLayout = "split" | "stacked";
+export type NextSlideMode = "full" | "first-line" | "off";
+
+export interface DevicePreferences {
+  fontSize: number;
+  chords: boolean;
+  controlsHidden?: boolean | undefined;
+  /** Undefined values inherit from the host's Stage Display settings until overridden on this device. */
+  layout?: RemoteLayout | undefined;
+  nextMode?: NextSlideMode | undefined;
+  nextChords?: boolean | undefined;
+  showSongTitle?: boolean | undefined;
+  showMusicInfo?: boolean | undefined;
+  showNotes?: boolean | undefined;
+  showInfo?: boolean | undefined;
+}
+
+const optBool = (v: unknown): boolean | undefined => (typeof v === "boolean" ? v : undefined);
+
 export function devicePreferences(): DevicePreferences {
   try {
     const p = JSON.parse(localStorage.getItem("ll.remoteStage") ?? "{}");
-    return { fontSize: Math.min(96, Math.max(24, Number(p.fontSize) || 48)), chords: p.chords !== false };
-  } catch { return { fontSize: 48, chords: true }; }
+    return {
+      fontSize: Math.min(96, Math.max(24, Number(p.fontSize) || 48)),
+      chords: p.chords !== false,
+      controlsHidden: p.controlsHidden === true,
+      layout: p.layout === "split" || p.layout === "stacked" ? p.layout : undefined,
+      nextMode: p.nextMode === "full" || p.nextMode === "first-line" || p.nextMode === "off" ? p.nextMode : undefined,
+      nextChords: optBool(p.nextChords),
+      showSongTitle: optBool(p.showSongTitle),
+      showMusicInfo: optBool(p.showMusicInfo),
+      showNotes: optBool(p.showNotes),
+      showInfo: optBool(p.showInfo),
+    };
+  } catch {
+    return { fontSize: 48, chords: true, controlsHidden: false };
+  }
 }
 export function saveDevicePreferences(p: DevicePreferences): void {
   try { localStorage.setItem("ll.remoteStage", JSON.stringify(p)); } catch { /* Storage can be disabled on a device. */ }
@@ -28,6 +59,11 @@ export function connectRemoteStage(callbacks: RemoteConnection): () => void {
     callbacks.status(retry ? "Connection lost · Reconnecting…" : "Connecting…");
     const current = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?token=${encodeURIComponent(token)}`);
     socket = current;
+    current.onopen = () => {
+      if (disposed || socket !== current) return;
+      retry = 0;
+      callbacks.status("Connected");
+    };
     current.onmessage = (event) => {
       try {
         const frame = JSON.parse(String(event.data)) as RemoteStageFrame;

@@ -121,6 +121,7 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
               ["showNext", "Next slide"],
               ["showNextFirstLine", "Next slide first line"],
               ["showChords", "Chords"],
+              ["showNextChords", "Next slide chords"],
               ["showSongTitle", "Song title"],
               ["showInfo", "Information"],
               ["showNotes", "Musician notes"],

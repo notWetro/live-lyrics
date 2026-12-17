@@ -12,12 +12,12 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-sql = { version = "2", features = ["sqlite"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 serde_json = "1"
-axum = { version = "0.8", default-features = false, features = ["ws", "http1", "tokio"] }
+axum = { version = "0.8", default-features = false, features = ["ws", "http1", "tokio", "query"] }
 tokio = { version = "1", features = ["net", "sync", "time", "rt", "macros"] }
 if-addrs = "0.13"
 serde = { version = "1", features = ["derive"] }

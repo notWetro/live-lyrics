@@ -36,6 +36,7 @@ export interface Settings {
     showNext: boolean;
     showNextFirstLine: boolean;
     showChords: boolean;
+    showNextChords: boolean;
     showSongTitle: boolean;
     showInfo: boolean;
     showNotes: boolean;
@@ -108,6 +109,7 @@ export const DEFAULT_SETTINGS: Settings = {
     showNext: true,
     showNextFirstLine: true,
     showChords: true,
+    showNextChords: false,
     showSongTitle: true,
     showInfo: true,
     showNotes: true,

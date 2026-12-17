@@ -1,30 +1,56 @@
 @import "@fontsource-variable/inter";
-.remote-stage { --stage-accent: #f5b942; font-family: "Inter Variable", system-ui, sans-serif; background: #0b0b0c; color: #f5f5f5; min-height: 100dvh; padding: 16px; box-sizing: border-box; }
+.remote-stage {
+  --stage-accent: #f5b942;
+  font-family: "Inter Variable", system-ui, sans-serif;
+  background: #0b0b0c;
+  color: #f5f5f5;
+  min-height: 100dvh;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  box-sizing: border-box;
+}
 .remote-stage * { box-sizing: border-box; }
-body:has(.remote-stage) { margin: 0; }
-.remote-controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; padding-bottom: 14px; border-bottom: 1px solid #383838; font-size: 14px; }
-.remote-controls label { display: flex; gap: 8px; align-items: center; min-height: 44px; }
-.remote-controls input { accent-color: var(--stage-accent); }
+body:has(.remote-stage) { margin: 0; background: #0b0b0c; }
+.remote-controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding-bottom: 12px; border-bottom: 1px solid #383838; font-size: 14px; }
+.remote-controls-compact { justify-content: space-between; padding-bottom: 8px; }
+.remote-controls-compact button { padding: 6px 10px; font-size: 12px; }
+.remote-controls label, .remote-settings-panel label { display: flex; gap: 8px; align-items: center; min-height: 44px; cursor: pointer; }
+.remote-font-control { display: flex; align-items: center; gap: 8px; }
+.remote-font-control button { min-width: 44px; min-height: 44px; padding: 8px 10px; font-weight: 600; }
+.remote-stage input { accent-color: var(--stage-accent); }
 .remote-controls input[type="range"] { width: 100px; }
-.remote-controls button { background: #262626; border: 1px solid #555; color: #fff; padding: 12px; cursor: pointer; font: inherit; }
-.remote-controls button:focus-visible { outline: 2px solid var(--stage-accent); }
+.remote-stage button { background: #262626; border: 1px solid #555; color: #fff; padding: 10px 12px; cursor: pointer; font: inherit; border-radius: 4px; }
+.remote-stage button:focus-visible { outline: 2px solid var(--stage-accent); }
+.remote-stage button.remote-btn-active { border-color: var(--stage-accent); background: color-mix(in srgb, var(--stage-accent) 22%, #262626); color: #fff; }
+.remote-collapse-btn { margin-left: auto; }
+.remote-settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid #383838;
+  font-size: 14px;
+}
+.remote-setting-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.remote-setting-label { min-width: 90px; color: #bbb; font-weight: 600; }
+.remote-segment { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.remote-segment button { min-height: 44px; padding: 8px 14px; }
+.remote-setting-checks { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.remote-setting-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .remote-connected { color: #9dc89d; }
 .remote-disconnected, .remote-warning { color: #f5b942; }
-.remote-help, .remote-warning { margin: 8px 0; font-size: 14px; }
-.remote-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; padding: 20px 0; border-bottom: 1px solid #383838; }
+.remote-help, .remote-warning { margin: 4px 0 0; font-size: 14px; color: #ddd; }
+.remote-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 0; border-bottom: 1px solid #383838; }
 .remote-header h1 { margin: 0; font-size: 28px; overflow-wrap: anywhere; }
 .remote-header strong, .remote-chords, .remote-notes { color: var(--stage-accent); }
 .remote-header time, .remote-countdown { font-variant-numeric: tabular-nums; }
-.remote-slides { display: grid; gap: 24px; padding: 24px 0; }
+.remote-slides { display: grid; gap: 24px; padding: 20px 0; }
 .remote-current, .remote-next { min-width: 0; }
 .remote-stage h2 { font-size: 16px; text-transform: uppercase; letter-spacing: 1px; color: var(--stage-accent); margin: 0 0 18px; }
 .remote-lyrics { line-height: 1.25; font-weight: 600; white-space: pre-wrap; overflow-x: auto; }
 .remote-next { opacity: .65; border-top: 1px solid #383838; padding-top: 24px; }
+.remote-split { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+.remote-split .remote-next { border-top: 0; border-left: 1px solid #383838; padding: 0 0 0 24px; }
 .remote-notes { font-size: 22px; border-top: 1px solid #383838; padding-top: 16px; }
 .remote-stage footer { color: #aaa; font-size: 16px; padding-top: 16px; border-top: 1px solid #383838; }
 .remote-countdown { font-size: clamp(60px, 13vw, 160px); font-weight: 700; }
 .remote-empty { font-size: 24px; padding: 40px 0; }
-@media (min-width: 900px) and (orientation: landscape) {
-  .remote-split { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-  .remote-split .remote-next { border-top: 0; border-left: 1px solid #383838; padding: 0 0 0 24px; }
-}

@@ -1,8 +1,10 @@
 import { useEffect, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { hydrateLibrary, useLibrary } from "@/state/library";
+import { useLibrary, hydrateLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
 import { useOutputPublisher } from "@/state/publisher";
+import { useStageWifi } from "@/state/stageWifi";
+import { services } from "@/services";
 import { OUTPUT_KINDS, type OutputKind } from "@/domain/types";
 import { AppDialogs } from "./AppDialogs";
 import { MenuBar, StatusBar, Toolbar, useDesktopShortcuts } from "./DesktopChrome";
@@ -30,10 +32,16 @@ export function OutputLed({ kind }: { kind: OutputKind }) {
 export function AppShell({ children }: { children: ReactNode }) {
   const hydrated = useLibrary((s) => s.hydrated);
   const theme = useLibrary((s) => s.settings.general.theme);
+  const wifiRunning = useStageWifi((s) => s.status.running);
   useOutputPublisher();
   useEffect(() => {
     void hydrateLibrary();
   }, []);
+  useEffect(() => {
+    if (!services.stageWifi.native || !wifiRunning) return;
+    const timer = setInterval(() => { void useStageWifi.getState().refresh(); }, 3000);
+    return () => clearInterval(timer);
+  }, [wifiRunning]);
   useEffect(() => {
     document.documentElement.classList.toggle("light", theme === "light");
   }, [theme]);

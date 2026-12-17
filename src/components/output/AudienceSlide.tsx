@@ -1,16 +1,18 @@
 import { fitFontSize } from "@/domain/fit";
 import { formatMusicInfo } from "@/domain/music/arrangements";
-import { audienceContent, audienceLabels, audienceNextLine } from "@/domain/output";
+import { audienceContent, audienceLabels, audienceNextLine, type QrOverlay } from "@/domain/output";
 import type { AudienceStyle } from "@/domain/settings";
 import type { PresentSlide } from "@/domain/types";
 import { CHORD_LINE_HEIGHT, ChordLyrics } from "./ChordLyrics";
 import { PresentationImage } from "./PresentationImage";
 import { CountdownView } from "./Countdown";
+import { QrOverlayView } from "./QrOverlayView";
 
 type SlideLike = Pick<PresentSlide, "text" | "chordText" | "presentation" | "countdown"> & Partial<Pick<PresentSlide, "index" | "sectionType" | "sectionLabel">>;
 
 /** Audience output content on a 1920x1080 canvas. Colors come from user settings, not theme tokens. */
-export function AudienceSlide({ slide, next = null, title = "", style, black, music }: { slide: SlideLike | null; next?: SlideLike | null; title?: string; style: AudienceStyle; black?: boolean; music?: { key: string; bpm: number | null } }) {
+export function AudienceSlide({ slide, next = null, title = "", style, black, music, qrOverlay = null }: { slide: SlideLike | null; next?: SlideLike | null; title?: string; style: AudienceStyle; black?: boolean; music?: { key: string; bpm: number | null }; qrOverlay?: QrOverlay | null | undefined }) {
+  if (qrOverlay) return <QrOverlayView qr={qrOverlay} />;
   const content = audienceContent(slide, style);
   const text = content?.text ?? "";
   const chords = content?.chordText ?? null;

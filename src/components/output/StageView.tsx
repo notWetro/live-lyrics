@@ -6,9 +6,11 @@ import { formatMusicInfo } from "@/domain/music/arrangements";
 import { CHORD_LINE_HEIGHT, ChordLyrics } from "./ChordLyrics";
 import { PresentationImage } from "./PresentationImage";
 import { CountdownTime } from "./Countdown";
+import { QrOverlayView } from "./QrOverlayView";
 
 /** Stage output on a 1920x1080 canvas: current, next, chords, info and notes per stage settings. */
 export function StageView({ frame }: { frame: OutputFrame }) {
+  if (frame.enabled && frame.qrOverlay) return <QrOverlayView qr={frame.qrOverlay} />;
   const st = frame.stage;
   const slide = visibleSlide(frame);
   const blackedOut = !frame.enabled || frame.black;
@@ -60,7 +62,22 @@ export function StageView({ frame }: { frame: OutputFrame }) {
                 </div>
               ) : (
                 <div style={{ fontSize: st.showNext ? 52 : 64, lineHeight: 1.25, whiteSpace: "pre-line" }}>
-                  {next ? (st.showNext ? next.text : firstLine(next.text)) : "—"}
+                  {next ? (
+                    st.showNextChords && next.chordText ? (
+                      <ChordLyrics text={st.showNext ? next.chordText : firstLine(next.chordText)} chordColor={st.accentColor} />
+                    ) : (
+                      <>
+                        {st.showNextChords && next.chords && (
+                          <div style={{ fontSize: 32, color: st.accentColor, fontFamily: "monospace", marginBottom: 8, whiteSpace: "pre-line" }}>
+                            {next.chords}
+                          </div>
+                        )}
+                        {st.showNext ? next.text : firstLine(next.text)}
+                      </>
+                    )
+                  ) : (
+                    "—"
+                  )}
                 </div>
               )}
             </div>
