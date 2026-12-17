@@ -1,3 +1,5 @@
 fn main() {
-    tauri_build::build()
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
+        tauri_build::AppManifest::new().commands(&["print_page", "start_stage_server", "stop_stage_server", "stage_server_status", "broadcast_stage_frame"]),
+    )).expect("Tauri build configuration failed")
 }

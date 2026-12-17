@@ -30,7 +30,7 @@ use the editor.
 <!-- LOVABLE:END -->
 
 # Live Lyrics — project rules
-- Offline-only desktop app (target: Tauri 2). No Lovable Cloud, Supabase, auth or network services; fonts are bundled via @fontsource. Why: must run with no internet.
+- Offline-only desktop app (target: Tauri 2). No Lovable Cloud, Supabase, auth or internet services; fonts are bundled via @fontsource. Why: must run with no internet.
 - All native/browser-platform access (storage, displays, windows, files, output bus) goes through `src/services/` interfaces; web impls in `web.ts`, Tauri impls in `tauri.ts`, chosen by `isTauri()`. Why: one UI for browser preview and desktop.
 - Native shell lives in `src-tauri/` (Tauri 2; plugins sql, dialog, fs); new native APIs need a permission in `src-tauri/capabilities/default.json`. Installers are built by `.github/workflows/desktop.yml`. Why: Windows/macOS can't be built in the sandbox.
 - Desktop builds are a static SPA: vite.config.ts enables TanStack Start SPA mode when `TAURI_ENV_PLATFORM` is set (output in `dist/client` or `.output/public`, copied to `dist-desktop/` by `scripts/collect-desktop-dist.ts`). Why: Tauri loads files from disk, no server.
@@ -55,3 +55,5 @@ use the editor.
 - Countdown timers are a `countdown` schedule entry (target time of day "HH:MM", 9-grid position, optional downscaled JPEG data-URL background); time math in pure src/domain/countdown.ts; the 24h/12h clock format is `settings.general.timeFormat`. Why: travels with schedule export and renders identically in previews and outputs.
 
 - Livestream uses LivestreamSlide and settings.livestream on the local output bus; it is text-only, with independent hide/enabled state, monitor and fullscreen choice. Hide/clear preserve its alpha/chroma background; native windows are transparent and macOSPrivateApi is enabled for older Tauri. Why: OBS capture must not inherit audience backgrounds or show PDF/timer graphics.
+
+- Stage Wi-Fi is an opt-in embedded Rust/axum server with main-window-only commands, session pairing tokens and read-only sanitized stage frames via StageWifiService; its standalone React client is bundled by vite.stage.config.ts into dist-desktop/stage-client. Why: musicians need offline LAN access without exposing the control app or local library.

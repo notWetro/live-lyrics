@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { StageWifiSettings } from "./StageWifiSettings";
 import { Info, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -130,6 +131,7 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
             <Row label="Background"><Color value={st.background} onChange={(v) => set("stage", { background: v })} /></Row>
             <Row label="Text color"><Color value={st.textColor} onChange={(v) => set("stage", { textColor: v })} /></Row>
             <Row label="Accent color"><Color value={st.accentColor} onChange={(v) => set("stage", { accentColor: v })} /></Row>
+            <StageWifiSettings port={settings.stageWifi.port} onPort={(port) => set("stageWifi", { port })} />
           </TabsContent>
           <TabsContent value="livestream" className="mt-0 max-w-lg space-y-3">
             <Row label="Output monitor"><Choice value={d.livestreamDisplayId || "__none"} onChange={(v) => updateDisplays({ livestreamDisplayId: v === "__none" ? "" : v })} options={monitorOptions(monitors, d.livestreamDisplayId)} /></Row>

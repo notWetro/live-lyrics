@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "bun run dev --port 8080 --strictPort",
     "devUrl": "http://localhost:8080",
-    "beforeBuildCommand": "bun run build && bun scripts/collect-desktop-dist.ts",
+    "beforeBuildCommand": "bun run build && bun run stage:build && bun scripts/collect-desktop-dist.ts",
     "frontendDist": "../dist-desktop"
   },
   "app": {

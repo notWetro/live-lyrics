@@ -31,6 +31,7 @@ export interface OpenOutputOptions {
 /** Output window management. */
 export interface WindowService {
   readonly native: boolean;
+  openStagePreview(): Promise<void>;
   openOutput(kind: OutputKind, options: OpenOutputOptions): Promise<void>;
   closeOutput(kind: OutputKind): Promise<void>;
   /** Toggle full screen for the control window. */
@@ -78,4 +79,19 @@ export type BusMessage =
 export interface OutputBus {
   post(message: BusMessage): void;
   subscribe(handler: (message: BusMessage) => void): () => void;
+}
+
+/** Native read-only LAN stage server; unavailable in the browser preview. */
+export interface StageServerStatus {
+  running: boolean;
+  port: number;
+  addresses: string[];
+  clients: number;
+}
+export interface StageWifiService {
+  readonly native: boolean;
+  start(port: number, token: string): Promise<StageServerStatus>;
+  stop(): Promise<void>;
+  status(): Promise<StageServerStatus>;
+  publish(frame: import("@/domain/stageWifi").RemoteStageFrame): Promise<void>;
 }

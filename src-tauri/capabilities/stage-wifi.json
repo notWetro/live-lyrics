@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "stage-wifi",
+  "description": "Only the local control window may manage the read-only LAN stage server",
+  "windows": ["main"],
+  "permissions": ["allow-start-stage-server", "allow-stop-stage-server", "allow-stage-server-status", "allow-broadcast-stage-frame"]
+}

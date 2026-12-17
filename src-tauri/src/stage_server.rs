@@ -12,14 +12,14 @@ use std::{
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
-        State,
+        State, Query,
     },
     http::{header, StatusCode, Uri},
     response::{IntoResponse, Redirect, Response},
     routing::get,
     Router,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::{net::TcpListener, sync::watch, task::JoinHandle};
 
 /// Looks up a file of the built app: path ("/assets/x.js") -> (bytes, mime type).
@@ -43,6 +43,7 @@ struct Ctx {
     frames: watch::Sender<Arc<str>>,
     stop: watch::Receiver<bool>,
     assets: AssetFn,
+    token: Arc<str>,
 }
 
 struct Running {
@@ -83,7 +84,8 @@ impl StageServer {
         }
     }
 
-    pub async fn start(&mut self, port: u16, assets: AssetFn) -> Result<(), String> {
+    pub async fn start(&mut self, port: u16, token: String, assets: AssetFn) -> Result<(), String> {
+        if token.len() < 32 { return Err("A pairing token is required".to_string()); }
         if self.running.as_ref().is_some_and(|r| r.port == port) {
             return Ok(());
         }
@@ -92,7 +94,7 @@ impl StageServer {
             .await
             .map_err(|e| format!("Port {port} cannot be used: {e}"))?;
         let (stop, stop_rx) = watch::channel(false);
-        let ctx = Ctx { frames: self.frames.clone(), stop: stop_rx, assets };
+        let ctx = Ctx { frames: self.frames.clone(), stop: stop_rx, assets, token: Arc::from(token) };
         let app = Router::new().route("/ws", get(ws)).fallback(page).with_state(ctx);
         let task = tokio::spawn(async move {
             let _ = axum::serve(listener, app).await;
@@ -110,7 +112,12 @@ impl StageServer {
     }
 }
 
-async fn ws(State(ctx): State<Ctx>, upgrade: WebSocketUpgrade) -> Response {
+#[derive(Deserialize)]
+struct Pairing { token: Option<String> }
+async fn ws(State(ctx): State<Ctx>, Query(pairing): Query<Pairing>, upgrade: WebSocketUpgrade) -> Response {
+    if pairing.token.as_deref() != Some(ctx.token.as_ref()) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
     upgrade.on_upgrade(move |socket| client(socket, ctx))
 }
 
@@ -154,11 +161,11 @@ async fn page(State(ctx): State<Ctx>, uri: Uri) -> Response {
     }
     let html = path.trim_end_matches('/') == STAGE_PATH;
     // Only real files (with an extension) besides the stage page; never the control app's pages.
-    let is_file = path.rsplit('/').next().is_some_and(|name| name.contains('.'));
+    let is_file = path.starts_with("/stage-client/assets/") && path.rsplit('/').next().is_some_and(|name| name.contains('.'));
     if !html && (!is_file || path.contains("..") || path.ends_with(".html")) {
         return StatusCode::NOT_FOUND.into_response();
     }
-    match (ctx.assets)(if html { "/index.html" } else { path }) {
+    match (ctx.assets)(if html { "/stage-client/index.html" } else { path }) {
         // An asset lookup may fall back to the app page for unknown files: do not pass that on.
         Some((_, mime)) if !html && mime.starts_with("text/html") => StatusCode::NOT_FOUND.into_response(),
         Some((bytes, mime)) => (

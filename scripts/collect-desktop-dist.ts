@@ -10,4 +10,6 @@ if (!src) {
 }
 rmSync("dist-desktop", { recursive: true, force: true });
 cpSync(src, "dist-desktop", { recursive: true });
+if (!existsSync("dist/stage-client/index.html")) throw new Error("Stage client build missing. Run bun run stage:build first.");
+cpSync("dist/stage-client", "dist-desktop/stage-client", { recursive: true });
 console.log(`Copied ${src} -> dist-desktop`);

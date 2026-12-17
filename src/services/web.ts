@@ -51,6 +51,7 @@ export const webDisplays: DisplayService = {
 
 const windows: Partial<Record<OutputKind, Window>> = {};
 export const webWindows: WindowService = {
+  async openStagePreview() { window.open("/remote/stage", "_blank", "noopener"); },
   native: false,
   async openOutput(kind) {
     const existing = windows[kind];
@@ -179,3 +180,11 @@ export function createBroadcastBus(): OutputBus {
     },
   };
 }
+
+export const webStageWifi: import("./types").StageWifiService = {
+  native: false,
+  async start() { throw new Error("The Stage Wi-Fi server needs the installed desktop app."); },
+  async stop() {},
+  async status() { return { running: false, port: 0, addresses: [], clients: 0 }; },
+  async publish() {},
+};

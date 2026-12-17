@@ -44,6 +44,7 @@ export interface Settings {
     textColor: string;
     accentColor: string;
   };
+  stageWifi: { port: number };
   livestream: {
     fontFamily: string;
     fontSize: number;
@@ -115,6 +116,7 @@ export const DEFAULT_SETTINGS: Settings = {
     textColor: "#f5f5f5",
     accentColor: "#f5b942",
   },
+  stageWifi: { port: 8088 },
   livestream: {
     fontFamily: "Montserrat Variable", fontSize: 64, textColor: "#ffffff",
     align: "center", position: "bottom", boxHeight: 300, margin: 80,
@@ -148,6 +150,7 @@ export function mergeSettings(partial: unknown): Settings {
     general: { ...DEFAULT_SETTINGS.general, ...p.general },
     audience: { ...DEFAULT_SETTINGS.audience, ...p.audience },
     stage: { ...DEFAULT_SETTINGS.stage, ...p.stage, showSongTitle: p.stage?.showSongTitle ?? p.stage?.showInfo ?? DEFAULT_SETTINGS.stage.showSongTitle },
+    stageWifi: { ...DEFAULT_SETTINGS.stageWifi, ...p.stageWifi },
     livestream: { ...DEFAULT_SETTINGS.livestream, ...p.livestream },
     displays: { ...DEFAULT_SETTINGS.displays, ...p.displays },
     workspace: { ...DEFAULT_SETTINGS.workspace, ...p.workspace },

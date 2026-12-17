@@ -1,5 +1,7 @@
 import { useEffect } from "react";
-import { getOutputBus } from "@/services";
+import { remoteStageFrame } from "@/domain/stageWifi";
+import { useStageWifi } from "./stageWifi";
+import { getOutputBus, services } from "@/services";
 import { buildFrames } from "./presentation";
 import { useLibrary } from "./library";
 import { useLive } from "./live";
@@ -8,6 +10,7 @@ import { useLive } from "./live";
 export function useOutputPublisher() {
   useEffect(() => {
     const bus = getOutputBus();
+    let lastWifi = "";
     const publish = () => {
       const lib = useLibrary.getState();
       if (!lib.hydrated) return;
@@ -16,10 +19,19 @@ export function useOutputPublisher() {
       bus.post({ type: "frame", frame: frames.audience });
       bus.post({ type: "frame", frame: frames.stage });
       bus.post({ type: "frame", frame: frames.livestream });
+      if (useStageWifi.getState().status.running) {
+        const frame = remoteStageFrame(frames.stage, lib.settings.general.timeFormat, new Date());
+        const signature = JSON.stringify({ ...frame, sentAt: 0 });
+        if (lastWifi !== signature) {
+          lastWifi = signature;
+          void services.stageWifi.publish(frame).catch(() => { lastWifi = ""; });
+        }
+      } else lastWifi = "";
     };
     const unsubs = [
       useLibrary.subscribe(publish),
       useLive.subscribe(publish),
+      useStageWifi.subscribe(publish),
       bus.subscribe((m) => {
         if (m.type === "hello") publish();
         else if (m.type === "closed") useLive.getState().setEnabled(m.kind, false);

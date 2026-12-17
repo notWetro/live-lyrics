@@ -11,3 +11,6 @@
 
 - [x] Livestream: independent output, styling, monitor, previews, capture guide and browser/test checks
 - [ ] Verify native Livestream alpha/chroma capture on Windows/macOS — requires those systems and capture hardware/software
+
+- [ ] Stage Wi-Fi: embedded server, offline tablet view, pairing, settings and checks
+- [ ] Verify Stage Wi-Fi on a real Windows/macOS desktop and iPad — requires those systems and a shared local network

@@ -15,6 +15,7 @@ import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as LibraryIndexRouteImport } from './routes/library/index'
 import { Route as LibrarySongIdRouteImport } from './routes/library/$songId'
 import { Route as OutputKindRouteImport } from './routes/output/$kind'
+import { Route as RemoteStageRouteImport } from './routes/remote/stage'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -46,6 +47,11 @@ const OutputKindRoute = OutputKindRouteImport.update({
   path: '/output/$kind',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RemoteStageRoute = RemoteStageRouteImport.update({
+  id: '/remote/stage',
+  path: '/remote/stage',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -53,6 +59,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/library/$songId': typeof LibrarySongIdRoute
   '/output/$kind': typeof OutputKindRoute
+  '/remote/stage': typeof RemoteStageRoute
   '/library/': typeof LibraryIndexRoute
 }
 export interface FileRoutesByTo {
@@ -61,6 +68,7 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/library/$songId': typeof LibrarySongIdRoute
   '/output/$kind': typeof OutputKindRoute
+  '/remote/stage': typeof RemoteStageRoute
   '/library': typeof LibraryIndexRoute
 }
 export interface FileRoutesById {
@@ -70,6 +78,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/library/$songId': typeof LibrarySongIdRoute
   '/output/$kind': typeof OutputKindRoute
+  '/remote/stage': typeof RemoteStageRoute
   '/library/': typeof LibraryIndexRoute
 }
 export interface FileRouteTypes {
@@ -80,6 +89,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/library/$songId'
     | '/output/$kind'
+    | '/remote/stage'
     | '/library/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -88,6 +98,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/library/$songId'
     | '/output/$kind'
+    | '/remote/stage'
     | '/library'
   id:
     | '__root__'
@@ -96,6 +107,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/library/$songId'
     | '/output/$kind'
+    | '/remote/stage'
     | '/library/'
   fileRoutesById: FileRoutesById
 }
@@ -105,6 +117,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   LibrarySongIdRoute: typeof LibrarySongIdRoute
   OutputKindRoute: typeof OutputKindRoute
+  RemoteStageRoute: typeof RemoteStageRoute
   LibraryIndexRoute: typeof LibraryIndexRoute
 }
 
@@ -152,6 +165,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OutputKindRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/remote/stage': {
+      id: '/remote/stage'
+      path: '/remote/stage'
+      fullPath: '/remote/stage'
+      preLoaderRoute: typeof RemoteStageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -161,6 +181,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   LibrarySongIdRoute: LibrarySongIdRoute,
   OutputKindRoute: OutputKindRoute,
+  RemoteStageRoute: RemoteStageRoute,
   LibraryIndexRoute: LibraryIndexRoute,
 }
 export const routeTree = rootRouteImport

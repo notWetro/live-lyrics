@@ -59,6 +59,11 @@ const outputLabel = (kind: string) => `output-${kind}`;
 const isMac = () => navigator.userAgent.includes("Mac");
 
 export const tauriWindows: WindowService = {
+  async openStagePreview() {
+    const existing = await WebviewWindow.getByLabel("stage-preview");
+    if (existing) { await existing.setFocus(); return; }
+    new WebviewWindow("stage-preview", { url: "/remote/stage", title: "Stage tablet preview", width: 820, height: 1000 });
+  },
   native: true,
   async openOutput(kind, { displayId, fullscreen }) {
     const monitors = await availableMonitors();
@@ -187,3 +192,11 @@ export function createTauriBus(): OutputBus {
     },
   };
 }
+
+export const tauriStageWifi: import("./types").StageWifiService = {
+  native: true,
+  start: (port, token) => invoke("start_stage_server", { port, token }),
+  stop: () => invoke("stop_stage_server"),
+  status: () => invoke("stage_server_status"),
+  publish: (frame) => invoke("broadcast_stage_frame", { frame: JSON.stringify(frame) }),
+};
