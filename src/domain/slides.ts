@@ -62,6 +62,10 @@ export function entrySlides(entry: ScheduleEntry, revisions: Record<string, Song
       sectionType: "text" as const,
       sectionLabel: entry.title,
       text: s.text,
+      ...(s.reference ? { reference: s.reference } : {}),
+      ...(s.referencePosition ? { referencePosition: s.referencePosition } : {}),
+      ...(s.referenceColor ? { referenceColor: s.referenceColor } : {}),
+      ...(s.align ? { align: s.align } : {}),
     }));
   }
   const rev = revisions[entry.revisionId];

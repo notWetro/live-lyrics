@@ -326,20 +326,32 @@ export function RemoteStage({ connect = connectRemoteStage }: { connect?: (callb
                       </div>
                     </>
                   ) : (
-                    <div className="remote-lyrics" style={{ fontSize: prefs.fontSize }}>
-                      {slide ? (
-                        showChords && slide.chordText ? (
-                          <ChordLyrics text={slide.chordText} chordColor={st.accentColor} />
-                        ) : (
-                          <>
-                            {showChords && slide.chords && <div className="remote-chords">{slide.chords}</div>}
-                            {slide.text}
-                          </>
-                        )
-                      ) : (
-                        "—"
+                    <>
+                      {slide?.reference && slide.referencePosition === "top" && (
+                        <div style={{ fontSize: Math.max(20, prefs.fontSize * 0.55), fontWeight: 700, color: slide.referenceColor || st.accentColor, marginBottom: 10 }}>
+                          {slide.reference}
+                        </div>
                       )}
-                    </div>
+                      <div className="remote-lyrics" style={{ fontSize: prefs.fontSize }}>
+                        {slide ? (
+                          showChords && slide.chordText ? (
+                            <ChordLyrics text={slide.chordText} chordColor={st.accentColor} />
+                          ) : (
+                            <>
+                              {showChords && slide.chords && <div className="remote-chords">{slide.chords}</div>}
+                              {slide.text}
+                            </>
+                          )
+                        ) : (
+                          "—"
+                        )}
+                      </div>
+                      {slide?.reference && slide.referencePosition !== "top" && (
+                        <div style={{ fontSize: Math.max(20, prefs.fontSize * 0.55), fontWeight: 700, color: slide.referenceColor || st.accentColor, marginTop: 12 }}>
+                          {slide.reference}
+                        </div>
+                      )}
+                    </>
                   )}
                   {showNotes && slide?.stageNotes && <p className="remote-notes">{slide.stageNotes}</p>}
                 </section>

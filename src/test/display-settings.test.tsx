@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
+import { AudienceSlide } from "@/components/output/AudienceSlide";
 import { StageView } from "@/components/output/StageView";
 import { DEFAULT_SETTINGS, mergeSettings, resolveAudienceStyle } from "@/domain/settings";
 import { buildFrames } from "@/state/presentation";
@@ -49,5 +50,33 @@ describe("display settings", () => {
   it("keeps the saved audience next-line preference", () => {
     expect(resolveAudienceStyle(mergeSettings({ workspace: { showNextFirstLine: false } })).showNextFirstLine).toBe(false);
     expect(resolveAudienceStyle(mergeSettings({ workspace: { showNextFirstLine: true } })).showNextFirstLine).toBe(true);
+  });
+
+  it("renders Bible slide reference color and left alignment without changing centered song alignment", () => {
+    const style = resolveAudienceStyle(DEFAULT_SETTINGS);
+    expect(style.align).toBe("center");
+
+    const { container } = render(
+      <AudienceSlide
+        slide={{
+          text: "¹⁶ Denn so sehr hat Gott die Welt geliebt.",
+          reference: "Johannes 3:16 · LUT",
+          referencePosition: "bottom",
+          referenceColor: "#38bdf8",
+          align: "left",
+        }}
+        style={style}
+      />,
+    );
+    const ref = screen.getByTestId("audience-reference");
+    expect(ref).toHaveTextContent("Johannes 3:16 · LUT");
+    expect(ref).toHaveStyle({ color: "rgb(56, 189, 248)", textAlign: "left" });
+    expect(container.firstElementChild).toHaveStyle({ alignItems: "flex-start" });
+    cleanup();
+
+    // Ordinary song slide still uses Audience's centered alignment
+    const songRender = render(<AudienceSlide slide={{ text: "Amazing Grace" }} style={style} />);
+    expect(songRender.container.firstElementChild).toHaveStyle({ alignItems: "center" });
+    expect(screen.queryByTestId("audience-reference")).not.toBeInTheDocument();
   });
 });

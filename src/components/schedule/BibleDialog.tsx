@@ -5,7 +5,18 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { bibleSlides, formatReference, getPassage, parseReference, type Bible } from "@/domain/bible";
+import {
+  bibleSlideItems,
+  DEFAULT_BIBLE_REFERENCE_COLOR,
+  formatReference,
+  getPassage,
+  parseReference,
+  type Bible,
+  type BibleReferenceMode,
+  type BibleReferencePosition,
+  type BibleTextAlign,
+  type VerseNumberStyle,
+} from "@/domain/bible";
 import { uid } from "@/domain/id";
 import { getBible, importBibleFile, loadBibleIndex, removeBible, useBibles } from "@/state/bibles";
 import { useLibrary } from "@/state/library";
@@ -13,25 +24,59 @@ import { useLive } from "@/state/live";
 
 const PREF_KEY = "ll.bibleDialog";
 
+interface SavedBiblePrefs {
+  bibleId?: string;
+  versesPerSlide?: number;
+  maxLinesPerSlide?: number;
+  maxCharsPerLine?: number;
+  verseNumbers?: boolean;
+  verseNumberStyle?: VerseNumberStyle;
+  startNewVerseOnNewLine?: boolean;
+  referenceOnSlides?: boolean;
+  referenceMode?: BibleReferenceMode;
+  referencePosition?: BibleReferencePosition;
+  referenceColor?: string;
+  includeTranslation?: boolean;
+  align?: BibleTextAlign;
+}
+
 export function BibleDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const metas = useBibles((s) => s.metas);
   const [bibleId, setBibleId] = useState("");
   const [bible, setBible] = useState<Bible | null>(null);
   const [reference, setReference] = useState("");
-  const [versesPerSlide, setVersesPerSlide] = useState(1);
-  const [verseNumbers, setVerseNumbers] = useState(true);
-  const [referenceOnSlides, setReferenceOnSlides] = useState(true);
+  const [pickedBook, setPickedBook] = useState("");
+  const [pickedChapter, setPickedChapter] = useState("");
+  const [versesPerSlide, setVersesPerSlide] = useState(0); // 0 = auto by maxLinesPerSlide
+  const [maxLinesPerSlide, setMaxLinesPerSlide] = useState(4);
+  const [maxCharsPerLine, setMaxCharsPerLine] = useState(46);
+  const [verseNumberStyle, setVerseNumberStyle] = useState<VerseNumberStyle>("superscript");
+  const [startNewVerseOnNewLine, setStartNewVerseOnNewLine] = useState(true);
+  const [referenceMode, setReferenceMode] = useState<BibleReferenceMode>("every-slide");
+  const [referencePosition, setReferencePosition] = useState<BibleReferencePosition>("bottom");
+  const [referenceColor, setReferenceColor] = useState(DEFAULT_BIBLE_REFERENCE_COLOR);
+  const [includeTranslation, setIncludeTranslation] = useState(true);
+  const [align, setAlign] = useState<BibleTextAlign>("left");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     void loadBibleIndex();
     try {
-      const p = JSON.parse(localStorage.getItem(PREF_KEY) ?? "{}") as { bibleId?: string; versesPerSlide?: number; verseNumbers?: boolean; referenceOnSlides?: boolean };
+      const p = JSON.parse(localStorage.getItem(PREF_KEY) ?? "{}") as SavedBiblePrefs;
       if (p.bibleId) setBibleId(p.bibleId);
-      if (p.versesPerSlide) setVersesPerSlide(p.versesPerSlide);
-      if (p.verseNumbers !== undefined) setVerseNumbers(p.verseNumbers);
-      if (p.referenceOnSlides !== undefined) setReferenceOnSlides(p.referenceOnSlides);
+      if (typeof p.versesPerSlide === "number" && p.versesPerSlide >= 0) setVersesPerSlide(p.versesPerSlide);
+      if (typeof p.maxLinesPerSlide === "number" && p.maxLinesPerSlide >= 1) setMaxLinesPerSlide(p.maxLinesPerSlide);
+      if (typeof p.maxCharsPerLine === "number" && p.maxCharsPerLine >= 18) setMaxCharsPerLine(p.maxCharsPerLine);
+      if (p.verseNumberStyle) setVerseNumberStyle(p.verseNumberStyle);
+      else if (p.verseNumbers !== undefined) setVerseNumberStyle(p.verseNumbers ? "plain" : "none");
+      if (p.startNewVerseOnNewLine !== undefined) setStartNewVerseOnNewLine(p.startNewVerseOnNewLine);
+      if (p.referenceMode) setReferenceMode(p.referenceMode);
+      else if (p.referenceOnSlides !== undefined) setReferenceMode(p.referenceOnSlides ? "every-slide" : "none");
+      if (p.referencePosition) setReferencePosition(p.referencePosition);
+      if (p.referenceColor) setReferenceColor(p.referenceColor);
+      if (p.includeTranslation !== undefined) setIncludeTranslation(p.includeTranslation);
+      if (p.align) setAlign(p.align);
     } catch { /* ignore */ }
   }, [open]);
 
@@ -46,17 +91,49 @@ export function BibleDialog({ open, onOpenChange }: { open: boolean; onOpenChang
     return () => { alive = false; };
   }, [bibleId]);
 
+  const selectedBook = useMemo(() => {
+    if (!bible || !pickedBook) return null;
+    return bible.books.find((b) => String(b.number) === pickedBook) ?? null;
+  }, [bible, pickedBook]);
+
   const translation = metas.find((m) => m.id === bibleId)?.name ?? "";
   const result = useMemo(() => {
     if (!bible || !reference.trim()) return null;
     const passage = parseReference(reference, bible);
-    if (!passage) return { error: "Unknown reference — try e.g. “John 3:16-18” or “Psalm 23”." };
+    if (!passage) return { error: "Unknown reference — try e.g. “Johannes 3,16-18”, “Joh 3:16-4:3” or “Psalm 23”." };
     const found = getPassage(bible, passage);
     if (!found) return { error: "This passage isn't in the selected Bible." };
     const title = formatReference(found.book.name, passage, found.verses);
-    const slides = bibleSlides(found.book.name, passage.chapter, found.verses, translation, { versesPerSlide, verseNumbers, referenceOnSlides });
+    const slides = bibleSlideItems(found.book.name, passage.chapter, found.verses, translation, {
+      versesPerSlide,
+      maxLinesPerSlide,
+      maxCharsPerLine,
+      verseNumbers: verseNumberStyle !== "none",
+      verseNumberStyle,
+      startNewVerseOnNewLine,
+      referenceOnSlides: referenceMode !== "none",
+      referenceMode,
+      referencePosition,
+      referenceColor,
+      includeTranslation,
+      align,
+    });
     return { title, slides };
-  }, [bible, reference, translation, versesPerSlide, verseNumbers, referenceOnSlides]);
+  }, [
+    bible,
+    reference,
+    translation,
+    versesPerSlide,
+    maxLinesPerSlide,
+    maxCharsPerLine,
+    verseNumberStyle,
+    startNewVerseOnNewLine,
+    referenceMode,
+    referencePosition,
+    referenceColor,
+    includeTranslation,
+    align,
+  ]);
 
   const importFile = async () => {
     setBusy(true);
@@ -75,9 +152,33 @@ export function BibleDialog({ open, onOpenChange }: { open: boolean; onOpenChang
 
   const add = () => {
     if (!result || !("slides" in result) || !result.slides) return;
-    try { localStorage.setItem(PREF_KEY, JSON.stringify({ bibleId, versesPerSlide, verseNumbers, referenceOnSlides })); } catch { /* ignore */ }
+    try {
+      localStorage.setItem(
+        PREF_KEY,
+        JSON.stringify({
+          bibleId,
+          versesPerSlide,
+          maxLinesPerSlide,
+          maxCharsPerLine,
+          verseNumbers: verseNumberStyle !== "none",
+          verseNumberStyle,
+          startNewVerseOnNewLine,
+          referenceOnSlides: referenceMode !== "none",
+          referenceMode,
+          referencePosition,
+          referenceColor,
+          includeTranslation,
+          align,
+        } satisfies SavedBiblePrefs),
+      );
+    } catch { /* ignore */ }
     useLibrary.getState().addEntry(
-      { id: uid("ent"), type: "text", title: `${result.title}${translation ? ` (${translation})` : ""}`, slides: result.slides.map((text) => ({ id: uid("sl"), text })) },
+      {
+        id: uid("ent"),
+        type: "text",
+        title: `${result.title}${translation ? ` (${translation})` : ""}`,
+        slides: result.slides.map((item) => ({ id: uid("sl"), ...item })),
+      },
       useLive.getState().selectedEntryId ?? undefined,
     );
     onOpenChange(false);
@@ -86,7 +187,7 @@ export function BibleDialog({ open, onOpenChange }: { open: boolean; onOpenChang
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl gap-3 p-4">
+      <DialogContent className="max-w-3xl gap-3 p-4">
         <DialogHeader>
           <DialogTitle className="text-sm">Add Bible passage</DialogTitle>
         </DialogHeader>
@@ -112,42 +213,226 @@ export function BibleDialog({ open, onOpenChange }: { open: boolean; onOpenChang
         </div>
         {metas.length === 0 && (
           <p className="text-[11px] text-muted-foreground">
-            Import a Zefania XML or OpenSong XML Bible file. Free public-domain translations are available e.g. from the Zefania project on SourceForge or the OpenSong Bible downloads. Once imported, it works fully offline.
+            Import a Zefania, OpenSong, OSIS, or standard XML Bible file. Free public-domain translations are available e.g. from the Zefania project on SourceForge or OpenSong Bible downloads. Once imported, it works fully offline.
           </p>
         )}
-        <div className="space-y-1">
-          <Label htmlFor="bible-reference" className="text-xs">Passage</Label>
-          <Input
-            id="bible-reference"
-            autoFocus
-            value={reference}
-            onChange={(e) => setReference(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && add()}
-            placeholder="e.g. Johannes 3,16-18 · John 3:16 · Psalm 23"
-            className="h-8"
-            disabled={!bible}
-          />
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_180px_100px]">
+          <div className="space-y-1">
+            <Label htmlFor="bible-reference" className="text-xs">Passage</Label>
+            <Input
+              id="bible-reference"
+              autoFocus
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && add()}
+              placeholder="e.g. Johannes 3,16-18 · Joh 3:16-4:3 · Psalm 23"
+              className="h-8"
+              disabled={!bible}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="bible-book-pick" className="text-xs text-muted-foreground">Quick pick book</Label>
+            <select
+              id="bible-book-pick"
+              disabled={!bible}
+              value={pickedBook}
+              onChange={(e) => {
+                const num = e.target.value;
+                setPickedBook(num);
+                setPickedChapter("1");
+                const b = bible?.books.find((x) => String(x.number) === num);
+                if (b) setReference(`${b.name} 1`);
+              }}
+              className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+            >
+              <option value="">Choose book…</option>
+              {bible?.books.map((b) => <option key={b.number} value={String(b.number)}>{b.name}</option>)}
+            </select>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="bible-chapter-pick" className="text-xs text-muted-foreground">Chapter</Label>
+            <select
+              id="bible-chapter-pick"
+              disabled={!selectedBook}
+              value={pickedChapter}
+              onChange={(e) => {
+                const ch = e.target.value;
+                setPickedChapter(ch);
+                if (selectedBook && ch) setReference(`${selectedBook.name} ${ch}`);
+              }}
+              className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+            >
+              {!selectedBook && <option value="">—</option>}
+              {selectedBook?.chapters.map((_, i) => <option key={i + 1} value={String(i + 1)}>{i + 1}</option>)}
+            </select>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-4 text-xs">
-          <label className="flex items-center gap-2">
-            Verses per slide
-            <Input type="number" min={1} max={10} value={versesPerSlide} onChange={(e) => setVersesPerSlide(Math.max(1, Math.min(10, Number(e.target.value) || 1)))} className="h-7 w-14" aria-label="Verses per slide" />
-          </label>
-          <label className="flex items-center gap-2"><Switch checked={verseNumbers} onCheckedChange={setVerseNumbers} aria-label="Verse numbers" /> Verse numbers</label>
-          <label className="flex items-center gap-2"><Switch checked={referenceOnSlides} onCheckedChange={setReferenceOnSlides} aria-label="Reference on each slide" /> Reference on each slide</label>
+
+        <div className="grid grid-cols-1 gap-2 rounded-md border border-border bg-panel/60 p-2.5 text-xs sm:grid-cols-2">
+          <div className="space-y-2">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Slide splitting &amp; layout</div>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-1.5">
+                Max lines
+                <Input
+                  type="number"
+                  min={1}
+                  max={10}
+                  value={maxLinesPerSlide}
+                  onChange={(e) => setMaxLinesPerSlide(Math.max(1, Math.min(10, Number(e.target.value) || 4)))}
+                  className="h-7 w-14"
+                  aria-label="Max lines per slide"
+                />
+              </label>
+              <label className="flex items-center gap-1.5">
+                Chars/line
+                <Input
+                  type="number"
+                  min={24}
+                  max={80}
+                  value={maxCharsPerLine}
+                  onChange={(e) => setMaxCharsPerLine(Math.max(24, Math.min(80, Number(e.target.value) || 46)))}
+                  className="h-7 w-16"
+                  aria-label="Max characters per line"
+                />
+              </label>
+              <label className="flex items-center gap-1.5">
+                Verses/slide
+                <select
+                  aria-label="Verses per slide"
+                  value={versesPerSlide}
+                  onChange={(e) => setVersesPerSlide(Number(e.target.value))}
+                  className="h-7 rounded-md border border-input bg-background px-1.5 text-xs"
+                >
+                  <option value={0}>Auto (by lines)</option>
+                  {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => <option key={n} value={n}>Max {n}</option>)}
+                </select>
+              </label>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 pt-0.5">
+              <label className="flex items-center gap-1.5">
+                Alignment
+                <select
+                  aria-label="Bible text alignment"
+                  value={align}
+                  onChange={(e) => setAlign(e.target.value as BibleTextAlign)}
+                  className="h-7 rounded-md border border-input bg-background px-1.5 text-xs"
+                >
+                  <option value="left">Left (scripture only)</option>
+                  <option value="center">Center</option>
+                  <option value="right">Right</option>
+                  <option value="default">Audience default</option>
+                </select>
+              </label>
+              <label className="flex items-center gap-2">
+                <Switch
+                  checked={startNewVerseOnNewLine}
+                  onCheckedChange={setStartNewVerseOnNewLine}
+                  aria-label="Start new verse on new line"
+                />
+                Start new verse on new line
+              </label>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Verses &amp; reference display</div>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-1.5">
+                Verse numbers
+                <select
+                  aria-label="Verse numbers"
+                  value={verseNumberStyle}
+                  onChange={(e) => setVerseNumberStyle(e.target.value as VerseNumberStyle)}
+                  className="h-7 rounded-md border border-input bg-background px-1.5 text-xs"
+                >
+                  <option value="superscript">Superscript (¹⁶)</option>
+                  <option value="plain">Plain (16)</option>
+                  <option value="none">Hidden</option>
+                </select>
+              </label>
+              <label className="flex items-center gap-1.5">
+                Reference
+                <select
+                  aria-label="Bible reference display"
+                  value={referenceMode}
+                  onChange={(e) => setReferenceMode(e.target.value as BibleReferenceMode)}
+                  className="h-7 rounded-md border border-input bg-background px-1.5 text-xs"
+                >
+                  <option value="every-slide">Every slide</option>
+                  <option value="first-slide">First slide only</option>
+                  <option value="last-slide">Last slide only</option>
+                  <option value="none">Hidden</option>
+                </select>
+              </label>
+            </div>
+            {referenceMode !== "none" && (
+              <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                <label className="flex items-center gap-1.5">
+                  Position
+                  <select
+                    aria-label="Reference position"
+                    value={referencePosition}
+                    onChange={(e) => setReferencePosition(e.target.value as BibleReferencePosition)}
+                    className="h-7 rounded-md border border-input bg-background px-1.5 text-xs"
+                  >
+                    <option value="bottom">Bottom</option>
+                    <option value="top">Top</option>
+                  </select>
+                </label>
+                <label className="flex items-center gap-1.5">
+                  Color
+                  <input
+                    aria-label="Reference highlight color"
+                    type="color"
+                    value={referenceColor}
+                    onChange={(e) => setReferenceColor(e.target.value)}
+                    className="h-7 w-8 cursor-pointer rounded border border-border bg-transparent"
+                  />
+                  <span className="font-mono text-[10px] text-muted-foreground">{referenceColor}</span>
+                </label>
+                <label className="flex items-center gap-2">
+                  <Switch
+                    checked={includeTranslation}
+                    onCheckedChange={setIncludeTranslation}
+                    aria-label="Show translation name"
+                  />
+                  Translation
+                </label>
+              </div>
+            )}
+          </div>
         </div>
-        <div className="max-h-64 min-h-16 overflow-y-auto rounded-md border border-border bg-panel p-2 text-xs">
+
+        <div className="max-h-64 min-h-20 overflow-y-auto rounded-md border border-border bg-panel p-2 text-xs">
           {!result ? (
-            <p className="text-muted-foreground">{bible ? "Type a passage to preview the slides." : metas.length ? "Loading Bible…" : "No Bible imported yet."}</p>
+            <p className="text-muted-foreground">{bible ? "Type a passage or pick a book to preview the slides." : metas.length ? "Loading Bible…" : "No Bible imported yet."}</p>
           ) : "error" in result ? (
             <p className="text-destructive">{result.error}</p>
           ) : (
             <ol className="space-y-2" aria-label="Bible slides preview">
-              {result.slides?.map((s, i) => (
-                <li key={i} className="whitespace-pre-wrap border-b border-border pb-2 last:border-0">
-                  <span className="mr-2 font-mono text-muted-foreground">{i + 1}</span>{s}
-                </li>
-              ))}
+              {result.slides?.map((s, i) => {
+                const previewAlign = s.align ?? "center";
+                const refEl = s.reference ? (
+                  <div className="font-semibold" style={{ color: s.referenceColor || DEFAULT_BIBLE_REFERENCE_COLOR }}>
+                    {s.reference}
+                  </div>
+                ) : null;
+                return (
+                  <li key={i} className="rounded border border-border bg-background/60 p-2">
+                    <div className="mb-1 flex items-center justify-between text-[10px] font-mono text-muted-foreground">
+                      <span>Slide {i + 1}</span>
+                      <span>{s.text.split("\n").length} lines</span>
+                    </div>
+                    <div className="space-y-1 whitespace-pre-wrap leading-snug" style={{ textAlign: previewAlign }}>
+                      {s.referencePosition === "top" && refEl}
+                      <div>{s.text}</div>
+                      {s.referencePosition !== "top" && refEl}
+                    </div>
+                  </li>
+                );
+              })}
             </ol>
           )}
         </div>

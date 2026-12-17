@@ -45,10 +45,16 @@ export function StageView({ frame }: { frame: OutputFrame }) {
               ) : (
                 <>
                   {slide && <div style={{ fontSize: 28, textTransform: "uppercase", letterSpacing: 2, color: st.accentColor, marginBottom: 12 }}>{slide.sectionLabel}</div>}
+                  {slide?.reference && slide.referencePosition === "top" && (
+                    <div style={{ fontSize: 36, fontWeight: 700, color: slide.referenceColor || st.accentColor, marginBottom: 12 }}>{slide.reference}</div>
+                  )}
                   {st.showChords && slide?.chords && <div style={{ fontSize: 44, color: st.accentColor, fontFamily: "monospace", marginBottom: 12, whiteSpace: "pre-line" }}>{slide.chords}</div>}
                   <div style={{ fontSize: slide ? fitFontSize(slide.text, 96, split ? 1100 : 1800, split ? 600 : 460, chordText ? CHORD_LINE_HEIGHT : 1.2) : 60, lineHeight: 1.2, whiteSpace: "pre-line", fontWeight: 600 }}>
                     {slide ? (chordText ? <ChordLyrics text={chordText} chordColor={st.accentColor} /> : slide.text) : <span style={{ opacity: 0.3 }}>—</span>}
                   </div>
+                  {slide?.reference && slide.referencePosition !== "top" && (
+                    <div style={{ fontSize: 36, fontWeight: 700, color: slide.referenceColor || st.accentColor, marginTop: 16 }}>{slide.reference}</div>
+                  )}
                 </>
               )}
             </div>

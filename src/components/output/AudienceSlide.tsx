@@ -8,7 +8,8 @@ import { PresentationImage } from "./PresentationImage";
 import { CountdownView } from "./Countdown";
 import { QrOverlayView } from "./QrOverlayView";
 
-type SlideLike = Pick<PresentSlide, "text" | "chordText" | "presentation" | "countdown"> & Partial<Pick<PresentSlide, "index" | "sectionType" | "sectionLabel">>;
+type SlideLike = Pick<PresentSlide, "text" | "chordText" | "presentation" | "countdown"> &
+  Partial<Pick<PresentSlide, "index" | "sectionType" | "sectionLabel" | "reference" | "referencePosition" | "referenceColor" | "align">>;
 
 /** Audience output content on a 1920x1080 canvas. Colors come from user settings, not theme tokens. */
 export function AudienceSlide({ slide, next = null, title = "", style, black, music, qrOverlay = null }: { slide: SlideLike | null; next?: SlideLike | null; title?: string; style: AudienceStyle; black?: boolean; music?: { key: string; bpm: number | null }; qrOverlay?: QrOverlay | null | undefined }) {
@@ -20,13 +21,34 @@ export function AudienceSlide({ slide, next = null, title = "", style, black, mu
   const countdown = !black ? (slide?.countdown ?? null) : null;
   const nextLine = media || countdown ? "" : audienceNextLine(slide, next, style.showNextFirstLine);
   const labels = audienceLabels(black ? null : slide, title, style);
-  const labelHeight = (labels.title ? 90 : 0) + (labels.section ? 65 : 0);
+  const refText = !black && !media && !countdown ? (slide?.reference ?? "") : "";
+  const refPos = slide?.referencePosition ?? "bottom";
+  const refColor = slide?.referenceColor || "#f5b942";
+  const align = slide?.align ?? style.align;
+  const labelHeight = (labels.title ? 90 : 0) + (labels.section ? 65 : 0) + (refText ? 80 : 0);
   const lineHeight = chords ? CHORD_LINE_HEIGHT : 1.25;
   const size = text ? (style.autoScale ? fitFontSize(text, style.fontSize, undefined, (nextLine ? 780 : 864) - labelHeight, lineHeight) : style.fontSize) : style.fontSize;
-  const justify = style.align === "left" ? "flex-start" : style.align === "right" ? "flex-end" : "center";
+  const justify = align === "left" ? "flex-start" : align === "right" ? "flex-end" : "center";
   const vertical = style.position === "top" ? "flex-start" : style.position === "bottom" ? "flex-end" : "center";
   const nextSize = nextLine ? Math.min(size * 0.8, fitFontSize(nextLine, size * 0.8, 1690, 140)) : 0;
   const info = style.showMusicInfo && music ? formatMusicInfo(music.key, music.bpm) : "";
+  const refNode = refText ? (
+    <div
+      data-testid="audience-reference"
+      style={{
+        fontSize: fitFontSize(refText, Math.min(48, Math.max(28, Math.round(size * 0.65))), 1690, 64),
+        lineHeight: 1.2,
+        fontWeight: 700,
+        color: refColor,
+        textAlign: align,
+        marginBottom: refPos === "top" ? 26 : 0,
+        marginTop: refPos === "bottom" ? 28 : 0,
+        textShadow: "0 2px 8px rgba(0,0,0,.55)",
+      }}
+    >
+      {refText}
+    </div>
+  ) : null;
   return (
     <div
       style={{
@@ -50,18 +72,20 @@ export function AudienceSlide({ slide, next = null, title = "", style, black, mu
       ) : null}
       {countdown ? <CountdownView countdown={countdown} fontFamily={`"${style.fontFamily}", system-ui, sans-serif`} color={style.textColor} /> : null}
       {labels.title ? (
-        <div data-testid="audience-song-title" style={{ fontSize: fitFontSize(labels.title, 56, 1690, 70), lineHeight: 1.25, marginBottom: 20, textAlign: style.align, fontWeight: 600 }}>{labels.title}</div>
+        <div data-testid="audience-song-title" style={{ fontSize: fitFontSize(labels.title, 56, 1690, 70), lineHeight: 1.25, marginBottom: 20, textAlign: align, fontWeight: 600 }}>{labels.title}</div>
       ) : null}
       {labels.section ? (
-        <div data-testid="audience-section-name" style={{ fontSize: fitFontSize(labels.section, 36, 1690, 45), lineHeight: 1.25, marginBottom: 20, textAlign: style.align, fontWeight: 500, opacity: 0.7 }}>{labels.section}</div>
+        <div data-testid="audience-section-name" style={{ fontSize: fitFontSize(labels.section, 36, 1690, 45), lineHeight: 1.25, marginBottom: 20, textAlign: align, fontWeight: 500, opacity: 0.7 }}>{labels.section}</div>
       ) : null}
+      {refPos === "top" ? refNode : null}
       {!black && !media && !countdown && content && text ? (
-        <div style={{ fontSize: size, lineHeight: 1.25, whiteSpace: "pre-line", textAlign: style.align, fontWeight: 600, textShadow: "0 2px 8px rgba(0,0,0,.5)" }}>
-          {chords ? <ChordLyrics text={chords} align={style.align} /> : text}
+        <div style={{ fontSize: size, lineHeight: 1.25, whiteSpace: "pre-line", textAlign: align, fontWeight: 600, textShadow: "0 2px 8px rgba(0,0,0,.5)" }}>
+          {chords ? <ChordLyrics text={chords} align={align} /> : text}
         </div>
       ) : null}
+      {refPos === "bottom" ? refNode : null}
       {!black && nextLine ? (
-        <div data-testid="audience-next-line" style={{ marginTop: nextSize * 0.35, fontSize: nextSize, lineHeight: 1.25, textAlign: style.align, fontWeight: 500, opacity: 0.6, textShadow: "0 2px 8px rgba(0,0,0,.5)" }}>{nextLine}</div>
+        <div data-testid="audience-next-line" style={{ marginTop: nextSize * 0.35, fontSize: nextSize, lineHeight: 1.25, textAlign: align, fontWeight: 500, opacity: 0.6, textShadow: "0 2px 8px rgba(0,0,0,.5)" }}>{nextLine}</div>
       ) : null}
       {!black && info ? (
         <div data-testid="music-info" style={{ position: "absolute", right: 40, bottom: 28, fontSize: 30, opacity: 0.7, fontWeight: 500 }}>{info}</div>

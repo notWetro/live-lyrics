@@ -29,6 +29,14 @@ export interface Slide {
   chords?: string;
   /** Stage-only notes for musicians. */
   stageNotes?: string;
+  /** Optional scripture reference / caption line styled distinctly from the body text. */
+  reference?: string;
+  /** Where to show `reference` ("top" | "bottom"); defaults to "bottom". */
+  referencePosition?: "top" | "bottom";
+  /** Optional highlight color for `reference` (e.g. "#f5b942"). */
+  referenceColor?: string;
+  /** Optional per-slide text alignment override without changing global audience song alignment. */
+  align?: "left" | "center" | "right";
 }
 
 export interface Section {
@@ -179,6 +187,10 @@ export interface PresentSlide {
   /** Legacy chord line, transposed. */
   chords?: string;
   stageNotes?: string;
+  reference?: string;
+  referencePosition?: "top" | "bottom";
+  referenceColor?: string;
+  align?: "left" | "center" | "right";
   /** Reference to an imported PDF page. Small enough to send through the output bus. */
   presentation?: { id: string; page: number };
   countdown?: { target: string; position: TimerPosition; message?: string; background?: string };
