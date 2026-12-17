@@ -121,6 +121,32 @@ export async function savePresentation(
   return meta;
 }
 
+/** Renders and saves a PDF, PowerPoint (.pptx), or image (PNG/JPG/WebP) buffer without modifying any schedule yet. */
+export async function renderAndSavePresentation(
+  fileName: string,
+  data: ArrayBuffer,
+  onProgress?: (done: number, total: number) => void,
+): Promise<PresentationEntry> {
+  const title = fileName.replace(/\.[^.]+$/, "") || "Presentation";
+  const lower = fileName.toLowerCase();
+  const isPptx = lower.endsWith(".pptx");
+  const isImage = /\.(png|jpe?g|webp)$/.test(lower);
+  const pages = isImage
+    ? await (await import("@/lib/imagePresentation")).renderImagePresentation(data, fileName)
+    : isPptx
+      ? await (await import("@/lib/pptxPresentation")).renderPptxPresentation(data, onProgress)
+      : await (await import("@/lib/pdfPresentation")).renderPdfPresentation(data, onProgress);
+  if (pages.length === 0) throw new Error(`This ${isImage ? "image" : isPptx ? "PowerPoint" : "PDF"} file has no slides.`);
+  const meta = await savePresentation(title, pages);
+  return {
+    id: uid("ent"),
+    type: "presentation",
+    title: meta.name,
+    presentationId: meta.id,
+    pageCount: meta.pageCount,
+  };
+}
+
 /** Renders and adds a PDF, PowerPoint (.pptx), or image (PNG/JPG/WebP) buffer to the active schedule. */
 export async function importPresentationData(
   fileName: string,
@@ -132,27 +158,12 @@ export async function importPresentationData(
   const isImage = /\.(png|jpe?g|webp)$/.test(lower);
   const toastId = toast.loading(isImage ? `Adding “${title}”…` : `Rendering “${title}”…`);
   try {
-    const pages = isImage
-      ? await (await import("@/lib/imagePresentation")).renderImagePresentation(data, fileName)
-      : isPptx
-        ? await (await import("@/lib/pptxPresentation")).renderPptxPresentation(data, (done, total) =>
-            toast.loading(`Rendering “${title}”… ${done}/${total}`, { id: toastId }),
-          )
-        : await (await import("@/lib/pdfPresentation")).renderPdfPresentation(data, (done, total) =>
-            toast.loading(`Rendering “${title}”… ${done}/${total}`, { id: toastId }),
-          );
-    if (pages.length === 0) throw new Error(`This ${isImage ? "image" : isPptx ? "PowerPoint" : "PDF"} file has no slides.`);
-    const meta = await savePresentation(title, pages);
-    const entry: PresentationEntry = {
-      id: uid("ent"),
-      type: "presentation",
-      title: meta.name,
-      presentationId: meta.id,
-      pageCount: meta.pageCount,
-    };
+    const entry = await renderAndSavePresentation(fileName, data, (done, total) =>
+      toast.loading(`Rendering “${title}”… ${done}/${total}`, { id: toastId }),
+    );
     useLibrary.getState().addEntry(entry, useLive.getState().selectedEntryId ?? undefined);
     useLive.getState().selectEntry(entry.id);
-    toast.success(`Added “${meta.name}” · ${meta.pageCount} ${meta.pageCount === 1 ? "slide" : "slides"}`, { id: toastId });
+    toast.success(`Added “${entry.title}” · ${entry.pageCount} ${entry.pageCount === 1 ? "slide" : "slides"}`, { id: toastId });
     return entry;
   } catch (e) {
     toast.error(e instanceof Error ? e.message : `Could not read this ${isImage ? "image" : isPptx ? "PowerPoint" : "PDF"} file.`, { id: toastId });

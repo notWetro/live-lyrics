@@ -118,6 +118,9 @@ export function MenuBar() {
           <MenubarItem onClick={() => void importScheduleFile()}>
             Open schedule file…<MenubarShortcut>{M}O</MenubarShortcut>
           </MenubarItem>
+          <MenubarItem onClick={() => ui().set({ churchToolsOpen: true })}>
+            Import from ChurchTools…
+          </MenubarItem>
           <MenubarItem disabled={!schedule} onClick={() => void exportActiveSchedule()}>
             Save schedule to file…<MenubarShortcut>{M}S</MenubarShortcut>
           </MenubarItem>
@@ -141,6 +144,10 @@ export function MenuBar() {
       <MenubarMenu>
         <MenubarTrigger className="menu-trigger">Schedule</MenubarTrigger>
         <MenubarContent className="menu-content">
+          <MenubarItem onClick={() => ui().set({ churchToolsOpen: true })}>
+            Import from ChurchTools…
+          </MenubarItem>
+          <MenubarSeparator />
           <MenubarItem disabled={!schedule} onClick={() => schedule && ui().set({ schedulePrompt: { mode: "rename", value: schedule.name } })}>
             Rename…
           </MenubarItem>

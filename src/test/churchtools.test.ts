@@ -1,0 +1,430 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { parseBibleXml, type Bible } from "@/domain/bible";
+import {
+  applyPreferredVersionToPlanItems,
+  buildChurchToolsImportPlan,
+  collectLocalArrangementNames,
+  ctFileName,
+  deduplicateCtFiles,
+  extractBibleReferences,
+  extractKeyFromFilename,
+  filterPresentationFiles,
+  listSongCandidateFiles,
+  matchLocalSong,
+  normalizeChurchToolsUrl,
+  parseCtAgenda,
+  parseCtEvents,
+  parseCtFile,
+  pickBestSongFile,
+  resolveSongArrangementId,
+  type CtEvent,
+  type CtFile,
+} from "@/domain/churchtools";
+import { createSong } from "@/domain/songs";
+import type { Song, SongContent, SongRevision } from "@/domain/types";
+import { services } from "@/services";
+import { useBibles } from "@/state/bibles";
+import {
+  executeChurchToolsImport,
+  useChurchTools,
+} from "@/state/churchtools";
+import { useLibrary } from "@/state/library";
+
+function makeSong(title: string, opts?: Partial<SongContent>): { song: Song; revision: SongRevision } {
+  return createSong({
+    title,
+    artist: opts?.artist ?? "",
+    key: opts?.key ?? "G",
+    language: opts?.language ?? "de",
+    tags: opts?.tags ?? [],
+    notes: opts?.notes ?? "",
+    ...(opts?.bpm ? { bpm: opts.bpm } : {}),
+    ...(opts?.arrangements ? { arrangements: opts.arrangements } : {}),
+    sections: opts?.sections ?? [
+      { id: "sec-1", type: "verse", label: "Verse 1", slides: [{ id: "sl-1", text: "[G]Sample line" }] },
+    ],
+  });
+}
+
+const SAMPLE_BIBLE_XML = `<?xml version="1.0" encoding="utf-8"?>
+<XMLBIBLE biblename="Luther 1912">
+  <BIBLEBOOK bnumber="43" bname="Johannes">
+    <CHAPTER cnumber="3">
+      <VERS vnumber="16">Also hat Gott die Welt geliebt, dass er seinen eingeborenen Sohn gab.</VERS>
+      <VERS vnumber="17">Denn Gott hat seinen Sohn nicht gesandt in die Welt, dass er die Welt richte.</VERS>
+      <VERS vnumber="18">Wer an ihn glaubt, der wird nicht gerichtet.</VERS>
+    </CHAPTER>
+  </BIBLEBOOK>
+  <BIBLEBOOK bnumber="45" bname="Römer">
+    <CHAPTER cnumber="8">
+      <VERS vnumber="28">Wir wissen aber, dass denen, die Gott lieben, alle Dinge zum Besten dienen.</VERS>
+    </CHAPTER>
+  </BIBLEBOOK>
+  <BIBLEBOOK bnumber="19" bname="Psalm">
+    <CHAPTER cnumber="23">
+      <VERS vnumber="1">Der HERR ist mein Hirte, mir wird nichts mangeln.</VERS>
+      <VERS vnumber="2">Er weidet mich auf einer grünen Aue.</VERS>
+    </CHAPTER>
+  </BIBLEBOOK>
+</XMLBIBLE>`;
+
+const SAMPLE_BIBLE: Bible = parseBibleXml(SAMPLE_BIBLE_XML, "luther.xml");
+
+describe("ChurchTools URL normalization & payload parsers", () => {
+  it("normalizes https URLs and rejects http or empty inputs", () => {
+    expect(normalizeChurchToolsUrl("gemeinde.church.tools/")).toBe("https://gemeinde.church.tools");
+    expect(normalizeChurchToolsUrl("  https://demo.church.tools/// ")).toBe("https://demo.church.tools");
+    expect(() => normalizeChurchToolsUrl("http://demo.church.tools")).toThrow(/https/i);
+    expect(() => normalizeChurchToolsUrl("   ")).toThrow();
+  });
+
+  it("parses events filtering out canceled ones and sorting chronologically", () => {
+    const events = parseCtEvents({
+      data: [
+        { id: 2, name: "Abendgottesdienst", startDate: "2026-12-20T18:00:00Z", isCanceled: false },
+        { id: 3, name: "Abgesagt", startDate: "2026-12-19T10:00:00Z", isCanceled: true },
+        { id: 1, name: "Gottesdienst", startDate: "2026-12-20T10:00:00Z", eventFiles: [{ id: 9, name: "Predigt.pptx", fileUrl: "/files/9" }] },
+      ],
+    });
+    expect(events.map((e) => e.id)).toEqual([1, 2]);
+    expect(events[0]?.eventFiles).toHaveLength(1);
+  });
+
+  it("parses ChurchTools DomainObject eventFiles (frontendUrl / domainAttributes) and deduplicates with /api/files/service", () => {
+    const domainObj = parseCtFile({
+      title: "Predigt",
+      domainType: "file",
+      domainIdentifier: "777",
+      frontendUrl: "https://demo.church.tools/?q=churchcore/filedownload&id=777&filename=Predigt%20Sonntag.pptx",
+      domainAttributes: { filename: "Predigt Sonntag.pptx" },
+    });
+    const restFile = parseCtFile({
+      id: 777,
+      name: "Predigt Sonntag.pptx",
+      filename: "Predigt Sonntag.pptx",
+      fileUrl: "https://demo.church.tools/?q=churchcore/filedownload&id=777&filename=Predigt%20Sonntag.pptx",
+    });
+    expect(domainObj).not.toBeNull();
+    expect(ctFileName(domainObj!)).toBe("Predigt Sonntag.pptx");
+    expect(deduplicateCtFiles([domainObj!, restFile!])).toHaveLength(1);
+  });
+
+  it("parses agenda items defensively including string BPM and pre-event flags", () => {
+    const agenda = parseCtAgenda({
+      data: {
+        id: 50,
+        name: "Ablauf",
+        items: [
+          { id: 10, position: 2, title: "Song", type: "song", isBeforeEvent: false, song: { songId: 7, arrangementId: 70, title: "Amazing Grace", key: "D", bpm: "74", arrangement: "Akustik" } },
+          { id: 11, position: 1, title: "Soundcheck", type: "normal", isBeforeEvent: true },
+        ],
+      },
+    });
+    expect(agenda.items.map((i) => i.id)).toEqual([11, 10]);
+    expect(agenda.items[1]?.song?.bpm).toBe(74);
+    expect(agenda.items[0]?.isBeforeEvent).toBe(true);
+  });
+});
+
+describe("ChurchTools fuzzy song matching", () => {
+  it("matches exact, umlaut, songbook-numbered, and parenthetical titles plus arrangements", () => {
+    const a = makeSong("Großer Gott, wir loben dich", {
+      arrangements: [{ id: "arr-akustik", name: "Akustik Band", description: "", sectionIds: ["sec-1"] }],
+    });
+    const b = makeSong("Amazing Grace");
+    const songs = [a.song, b.song];
+    const revisions = { [a.revision.id]: a.revision, [b.revision.id]: b.revision };
+
+    const m1 = matchLocalSong({ title: "123 - Grosser Gott wir loben dich (Live)", arrangement: "Akustik" }, songs, revisions);
+    expect(m1?.song.id).toBe(a.song.id);
+    expect(m1?.arrangementId).toBe("arr-akustik");
+
+    const m2 = matchLocalSong({ title: "EG 321 Amazing Grace" }, songs, revisions);
+    expect(m2?.song.id).toBe(b.song.id);
+
+    const m3 = matchLocalSong({ title: "Completely Different Song" }, songs, revisions);
+    expect(m3).toBeNull();
+  });
+
+  it("applies a preferred song version (e.g. 'Jugend') when available and falls back to default otherwise", () => {
+    const withJugend = makeSong("Großer Gott", {
+      arrangements: [
+        { id: "arr-band", name: "Band", description: "", sectionIds: ["sec-1"] },
+        { id: "arr-jugend", name: "Jugend", description: "", sectionIds: ["sec-1"] },
+      ],
+    });
+    const withoutJugend = makeSong("Amazing Grace", {
+      arrangements: [{ id: "arr-akustik", name: "Akustik", description: "", sectionIds: ["sec-1"] }],
+    });
+    const songs = [withJugend.song, withoutJugend.song];
+    const revisions = {
+      [withJugend.revision.id]: withJugend.revision,
+      [withoutJugend.revision.id]: withoutJugend.revision,
+    };
+
+    expect(collectLocalArrangementNames(songs, revisions)).toEqual(["Akustik", "Band", "Jugend"]);
+    expect(resolveSongArrangementId(withJugend.revision, "Jugend", "Band")).toBe("arr-jugend");
+    expect(resolveSongArrangementId(withoutJugend.revision, "Jugend", "Akustik")).toBeUndefined();
+    expect(resolveSongArrangementId(withoutJugend.revision, "", "Akustik")).toBe("arr-akustik");
+
+    const plan = buildChurchToolsImportPlan({
+      event: { id: 1, name: "Jugendgottesdienst", startDate: "2026-12-20T18:00:00Z", eventFiles: [] },
+      agenda: parseCtAgenda({
+        data: {
+          id: 1,
+          name: "Ablauf",
+          items: [
+            { id: 1, position: 1, title: "Großer Gott", type: "song", isBeforeEvent: false, song: { songId: 1, arrangementId: 1, title: "Großer Gott", arrangement: "Band" } },
+            { id: 2, position: 2, title: "Amazing Grace", type: "song", isBeforeEvent: false, song: { songId: 2, arrangementId: 2, title: "Amazing Grace", arrangement: "Akustik" } },
+          ],
+        },
+      }),
+      songs,
+      revisions,
+      arrangementFiles: {},
+      eventFiles: [],
+      preferredVersion: "Jugend",
+    });
+
+    expect(plan.items[0]?.matchedArrangementId).toBe("arr-jugend");
+    expect(plan.items[1]?.matchedArrangementId).toBeUndefined();
+
+    // Switching back to Default ("") restores ChurchTools arrangement matching
+    const reset = applyPreferredVersionToPlanItems(plan.items, revisions, "");
+    expect(reset[0]?.matchedArrangementId).toBe("arr-band");
+    expect(reset[1]?.matchedArrangementId).toBe("arr-akustik");
+  });
+});
+
+describe("ChurchTools Bible reference extraction", () => {
+  it("detects embedded German and English scripture references without false positives", () => {
+    const r1 = extractBibleReferences("Textlesung: Johannes 3,16-18", SAMPLE_BIBLE);
+    expect(r1).toHaveLength(1);
+    expect(r1[0]?.formatted).toBe("Johannes 3:16-18");
+    expect(r1[0]?.verseCount).toBe(3);
+
+    const r2 = extractBibleReferences("Predigt (Röm 8,28)", SAMPLE_BIBLE);
+    expect(r2).toHaveLength(1);
+    expect(r2[0]?.formatted).toBe("Römer 8:28");
+
+    const r3 = extractBibleReferences("Lesung Psalm 23", SAMPLE_BIBLE);
+    expect(r3).toHaveLength(1);
+    expect(r3[0]?.verseCount).toBe(2);
+
+    // Must NOT false-match ordinary agenda text, times, dates, or words starting with book prefixes
+    expect(extractBibleReferences("Ansagen")).toEqual([]);
+    expect(extractBibleReferences("Chorlied")).toEqual([]);
+    expect(extractBibleReferences("Predigt Teil 2")).toEqual([]);
+    expect(extractBibleReferences("Am 15.03.2026 um 10:00 Uhr")).toEqual([]);
+    expect(extractBibleReferences("Hi 5 Begrüßung")).toEqual([]);
+  });
+});
+
+describe("ChurchTools file prioritization & import planning", () => {
+  it("prioritizes .ll > .sng > .pdf (chord sheet over piano score) > .txt and ignores audio", () => {
+    const files: CtFile[] = [
+      { id: 1, name: "song.mp3", filename: "song.mp3", fileUrl: "/1" },
+      { id: 2, name: "song.txt", filename: "song.txt", fileUrl: "/2" },
+      { id: 3, name: "song-piano-noten.pdf", filename: "song-piano-noten.pdf", fileUrl: "/3" },
+      { id: 4, name: "song-chords-G.pdf", filename: "song-chords-G.pdf", fileUrl: "/4" },
+    ];
+    expect(pickBestSongFile(files)?.id).toBe(4);
+
+    const withSng: CtFile[] = [...files, { id: 5, name: "song.sng", filename: "song.sng", fileUrl: "/5" }];
+    expect(pickBestSongFile(withSng)?.id).toBe(5);
+
+    const withLl: CtFile[] = [...withSng, { id: 6, name: "song.ll", filename: "song.ll", fileUrl: "/6" }];
+    expect(pickBestSongFile(withLl)?.id).toBe(6);
+
+    // Real-world ChurchTools multi-key chord PDF list + lyrics.txt + Spotify link
+    const gloriaFiles: CtFile[] = [
+      { id: 101, name: "Gloria (Dieses Lob)-chords-A.pdf", filename: "Gloria (Dieses Lob)-chords-A.pdf", fileUrl: "/101" },
+      { id: 102, name: "Gloria (Dieses Lob)-chords-C.pdf", filename: "Gloria (Dieses Lob)-chords-C.pdf", fileUrl: "/102" },
+      { id: 103, name: "Gloria (Dieses Lob)-chords-E.pdf", filename: "Gloria (Dieses Lob)-chords-E.pdf", fileUrl: "/103" },
+      { id: 104, name: "Gloria (Dieses Lob)-chords-G.pdf", filename: "Gloria (Dieses Lob)-chords-G.pdf", fileUrl: "/104" },
+      { id: 105, name: "Gloria (Dieses Lob)-lyrics.txt", filename: "Gloria (Dieses Lob)-lyrics.txt", fileUrl: "/105" },
+      { id: 106, name: "Spotify", filename: "Spotify", fileUrl: "https://open.spotify.com/track/xyz" },
+    ];
+    expect(extractKeyFromFilename("Gloria (Dieses Lob)-chords-G.pdf")).toBe("G");
+    expect(pickBestSongFile(gloriaFiles, "G")?.id).toBe(104);
+    expect(pickBestSongFile(gloriaFiles, "E")?.id).toBe(103);
+    expect(listSongCandidateFiles(gloriaFiles, "C").map((f) => f.id)).toEqual([102, 101, 103, 104, 105]);
+
+    const pres = filterPresentationFiles([
+      { id: 10, name: "Predigt.pptx", filename: "Predigt.pptx", fileUrl: "/10" },
+      { id: 11, name: "Intro.png", filename: "Intro.png", fileUrl: "/11" },
+      { id: 12, name: "Track.wav", filename: "Track.wav", fileUrl: "/12" },
+    ]);
+    expect(pres.map((f) => f.id)).toEqual([10, 11]);
+  });
+
+  it("builds an ordered import plan with matched/new/missing songs, Bible passages, placeholders, and matched presentations", () => {
+    const known = makeSong("Amazing Grace");
+    const event: CtEvent = {
+      id: 42,
+      name: "Gottesdienst",
+      startDate: "2026-12-20T10:00:00Z",
+      eventFiles: [],
+    };
+    const agenda = parseCtAgenda({
+      data: {
+        id: 1,
+        name: "Sonntag",
+        items: [
+          { id: 1, position: 1, title: "Einlass", type: "normal", isBeforeEvent: true },
+          { id: 2, position: 2, title: "Lobpreis", type: "header", isBeforeEvent: false },
+          { id: 3, position: 3, title: "Amazing Grace", type: "song", isBeforeEvent: false, song: { songId: 1, arrangementId: 11, title: "Amazing Grace", key: "A", bpm: 72 } },
+          { id: 4, position: 4, title: "Neues Lied", type: "song", isBeforeEvent: false, song: { songId: 2, arrangementId: 22, title: "Neues Lied", key: "C" } },
+          { id: 5, position: 5, title: "Chorlied", type: "normal", isBeforeEvent: false },
+          { id: 6, position: 6, title: "Textlesung: Johannes 3,16-18", type: "normal", isBeforeEvent: false },
+          { id: 7, position: 7, title: "Predigt", type: "normal", note: "Text: Röm 8,28", isBeforeEvent: false },
+          { id: 8, position: 8, title: "Unbekanntes Lied", type: "song", isBeforeEvent: false, song: { songId: 3, arrangementId: 33, title: "Unbekanntes Lied" } },
+        ],
+      },
+    });
+
+    const plan = buildChurchToolsImportPlan({
+      event,
+      agenda,
+      songs: [known.song],
+      revisions: { [known.revision.id]: known.revision },
+      arrangementFiles: {
+        22: [{ id: 99, name: "Neues Lied.sng", filename: "Neues Lied.sng", fileUrl: "/files/99" }],
+        33: [],
+      },
+      eventFiles: [
+        { id: 200, name: "Predigt.pptx", filename: "Predigt.pptx", fileUrl: "/files/200" },
+        { id: 201, name: "Ansagen.pdf", filename: "Ansagen.pdf", fileUrl: "/files/201" },
+        { id: 202, name: "Alt.ppt", filename: "Alt.ppt", fileUrl: "/files/202" },
+      ],
+      bible: SAMPLE_BIBLE,
+    });
+
+    expect(plan.scheduleName).toBe("Gottesdienst (20.12.2026)");
+    expect(plan.hasPreEventItems).toBe(true);
+    expect(plan.unsupportedAttachments).toHaveLength(1);
+    expect(plan.unsupportedAttachments[0]?.fileName).toBe("Alt.ppt");
+    expect(plan.unsupportedAttachments[0]?.reason).toMatch(/\.pptx/i);
+    expect(plan.items.map((i) => `${i.kind}:${i.title}:${i.included}`)).toEqual([
+      "placeholder:Einlass:false",
+      "matched-song:Amazing Grace:true",
+      "new-song:Neues Lied:true",
+      "placeholder:Chorlied:true",
+      "bible:Johannes 3:16-18:true",
+      "placeholder:Predigt:true",
+      "presentation:Predigt:true",
+      "bible:Römer 8:28:true",
+      "missing-song:Unbekanntes Lied:true",
+      "presentation:Ansagen:true",
+    ]);
+  });
+});
+
+describe("ChurchTools end-to-end import execution", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("creates a new schedule, saves newly downloaded .sng songs as .ll files in the song folder, and builds Bible slides", async () => {
+    const known = makeSong("Amazing Grace");
+    const writtenFiles: Record<string, string> = {};
+    const memStorage = new Map<string, string>();
+    vi.spyOn(services, "storage", "get").mockReturnValue({
+      backend: "memory",
+      get: async (k) => memStorage.get(k) ?? null,
+      set: async (k, v) => { memStorage.set(k, v); },
+      remove: async (k) => { memStorage.delete(k); },
+    });
+
+    useLibrary.setState({
+      songFolder: { id: "folder-1", label: "Songs" },
+      songs: { [known.song.id]: known.song },
+      revisions: { [known.revision.id]: known.revision },
+      songSources: {},
+      schedules: {},
+      activeScheduleId: null,
+    });
+
+    useBibles.setState({
+      loaded: true,
+      metas: [{ id: "b1", name: SAMPLE_BIBLE.name, language: "de", bookCount: 3, importedAt: 1 }],
+      cache: { b1: SAMPLE_BIBLE },
+    });
+
+    useChurchTools.setState({
+      loaded: true,
+      baseUrl: "https://demo.church.tools",
+      token: "secret-token",
+      bibleId: "b1",
+    });
+
+    vi.spyOn(services, "songFolder", "get").mockReturnValue({
+      connect: async () => null,
+      list: async () => Object.keys(writtenFiles),
+      read: async (_id, name) => ({ name, text: writtenFiles[name] ?? "", modifiedAt: 1000 }),
+      write: async (_id, name, text) => { writtenFiles[name] = text; },
+      remove: async (_id, name) => { delete writtenFiles[name]; },
+    });
+
+    const sngText = "#Title=Neues Lied\n#Author=Band\n#Key=C\n---\nVerse 1\nZeile eins\nZeile zwei\n";
+    vi.spyOn(services, "churchTools", "get").mockReturnValue({
+      native: true,
+      getJson: async () => ({ data: {} }) as never,
+      downloadFile: async () => new TextEncoder().encode(sngText).buffer,
+    });
+
+    const plan = buildChurchToolsImportPlan({
+      event: { id: 1, name: "Sonntag", startDate: "2026-12-20T10:00:00Z", eventFiles: [] },
+      agenda: parseCtAgenda({
+        data: {
+          id: 1,
+          name: "Ablauf",
+          items: [
+            { id: 1, position: 1, title: "Amazing Grace", type: "song", isBeforeEvent: false, song: { songId: 1, arrangementId: 10, title: "Amazing Grace", key: "D", bpm: 76 } },
+            { id: 2, position: 2, title: "Neues Lied", type: "song", isBeforeEvent: false, song: { songId: 2, arrangementId: 20, title: "Neues Lied", key: "C" } },
+            { id: 3, position: 3, title: "Chorlied", type: "normal", isBeforeEvent: false },
+            { id: 4, position: 4, title: "Textlesung: Johannes 3,16-17", type: "normal", isBeforeEvent: false },
+          ],
+        },
+      }),
+      songs: [known.song],
+      revisions: { [known.revision.id]: known.revision },
+      arrangementFiles: {
+        20: [{ id: 55, name: "Neues Lied.sng", filename: "Neues Lied.sng", fileUrl: "/files/55" }],
+      },
+      eventFiles: [],
+      bible: SAMPLE_BIBLE,
+    });
+
+    const summary = await executeChurchToolsImport({
+      scheduleName: plan.scheduleName,
+      items: plan.items,
+      bibleId: "b1",
+    });
+
+    expect(summary.totalEntries).toBe(4);
+    expect(summary.matchedSongs).toEqual(["Amazing Grace"]);
+    expect(summary.createdSongs).toHaveLength(1);
+    expect(summary.createdSongs[0]?.savedToFolder).toBe(true);
+    expect(summary.createdSongs[0]?.title).toBe("Neues Lied");
+    expect(Object.keys(writtenFiles)).toHaveLength(1);
+    expect(Object.keys(writtenFiles)[0]).toMatch(/\.ll$/);
+    expect(summary.placeholders).toEqual(["Chorlied"]);
+    expect(summary.createdBibles).toHaveLength(1);
+
+    const schedule = useLibrary.getState().schedules[summary.scheduleId];
+    expect(schedule?.entries).toHaveLength(4);
+    expect(schedule?.entries[0]?.type).toBe("song");
+    if (schedule?.entries[0]?.type === "song") {
+      expect(schedule.entries[0].key).toBe("D");
+      expect(schedule.entries[0].bpm).toBe(76);
+    }
+    expect(schedule?.entries[1]?.type).toBe("song");
+    expect(schedule?.entries[2]?.type).toBe("placeholder");
+    expect(schedule?.entries[3]?.type).toBe("text");
+    if (schedule?.entries[3]?.type === "text") {
+      expect(schedule.entries[3].slides.length).toBeGreaterThan(0);
+      expect(schedule.entries[3].slides[0]?.text).toContain("Also hat Gott die Welt geliebt");
+    }
+  });
+});

@@ -235,3 +235,15 @@ export const tauriStageWifi: import("./types").StageWifiService = {
     return () => void off.then((u) => u());
   },
 };
+
+export const tauriChurchTools: import("./types").ChurchToolsService = {
+  native: true,
+  async getJson<T>(baseUrl: string, token: string, path: string): Promise<T> {
+    const raw = await invoke<string>("churchtools_request", { baseUrl, token, path });
+    return JSON.parse(raw) as T;
+  },
+  async downloadFile(baseUrl: string, token: string, fileUrl: string): Promise<ArrayBuffer> {
+    const bytes = await invoke<number[]>("churchtools_download", { baseUrl, token, fileUrl });
+    return new Uint8Array(bytes).buffer;
+  },
+};

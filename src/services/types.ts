@@ -106,3 +106,10 @@ export interface StageWifiService {
   publish(frame: import("@/domain/stageWifi").RemoteStageFrame): Promise<void>;
   onRemoteCommand(handler: (command: import("@/domain/stageWifi").RemoteSlideCommand) => void): () => void;
 }
+
+/** Optional ChurchTools REST API client; Tauri uses native Rust HTTP (no CORS), web falls back to fetch. */
+export interface ChurchToolsService {
+  readonly native: boolean;
+  getJson<T>(baseUrl: string, token: string, path: string): Promise<T>;
+  downloadFile(baseUrl: string, token: string, fileUrl: string): Promise<ArrayBuffer>;
+}

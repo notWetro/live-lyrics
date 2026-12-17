@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { ChurchToolsImportDialog } from "@/components/schedule/ChurchToolsImportDialog";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { services } from "@/services";
@@ -87,6 +88,11 @@ export function AppDialogs() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ChurchToolsImportDialog
+        open={ui.churchToolsOpen}
+        onOpenChange={(o) => ui.set({ churchToolsOpen: o })}
+      />
 
       <Dialog open={ui.shortcutsOpen} onOpenChange={(o) => ui.set({ shortcutsOpen: o })}>
         <DialogContent className="max-w-md gap-3 p-4">

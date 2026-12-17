@@ -6,12 +6,11 @@
 - [x] Classic desktop UI: menu bar, toolbar, status bar, keyboard shortcuts
 - [x] Tauri 2 project + native services (SQLite, monitors, output windows, file dialogs) + CI installers
 - [x] Chords (ChordPro), key/BPM, transposition, song versions, per-display chord settings, printing
-- [ ] First real Windows/macOS build via GitHub Actions — needs the project connected to GitHub
-- [ ] More content types (media, scripture), more import formats
-
+- [x] Offline Bibles: Zefania, OpenSong, OSIS & generic XML parser, clause-aware wrapping/splitting, superscript/plain verse numbers, colored references, per-slide alignment
+- [x] Offline presentations & media: PDF decks, PowerPoint (.pptx) offline canvas renderer, PNG/JPG/WebP image slides, grouped schedule toolbar, native + browser Drag & Drop
 - [x] Livestream: independent output, styling, monitor, previews, capture guide and browser/test checks
+- [x] Stage Wi-Fi: embedded server, offline tablet view, pairing, temporary Stage/Audience QR overlay, per-device stage settings, opt-in Prev/Next remote clicker, verified on real macOS + iPad
+- [x] ChurchTools integration: Settings (Login Token + test connection), Rust HTTPS client (main-window capability), upcoming event picker, interactive import preview, fuzzy song matching, auto-import of missing `.ll`/`.sng`/`.pdf`/`.txt` songs into the song folder, embedded Bible passage detection, event `.pptx`/`.pdf`/image downloads, named placeholders, and post-import summary notifications
+- [ ] Verify ChurchTools schedule import against a live church ChurchTools instance (events, agendas, arrangement files, event attachments)
 - [ ] Verify native Livestream alpha/chroma capture on Windows/macOS — requires those systems and capture hardware/software
-
-- [x] Stage Wi-Fi: embedded server, offline tablet view, pairing, temporary Stage/Audience QR overlay, per-device stage settings, settings and checks
-- [x] Verify Stage Wi-Fi on a real macOS desktop and iPad over shared local Wi-Fi
-- [x] Stage Wi-Fi remote clicker: opt-in host setting ("Allow remote slide control") for whitelisted Prev/Next slide navigation from paired tablets (read-only by default)
+- [ ] More content types (video/audio playback, lower-thirds themes) and additional import formats (OpenLyrics, ProPresenter)

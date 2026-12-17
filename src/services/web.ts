@@ -193,3 +193,54 @@ export const webStageWifi: import("./types").StageWifiService = {
   async publish() {},
   onRemoteCommand() { return () => {}; },
 };
+
+function normalizeWebBase(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  if (!trimmed) throw new Error("ChurchTools URL is empty.");
+  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  if (!withScheme.toLowerCase().startsWith("https://")) {
+    throw new Error("ChurchTools URL must use https://");
+  }
+  return withScheme;
+}
+
+export const webChurchTools: import("./types").ChurchToolsService = {
+  native: false,
+  async getJson<T>(baseUrl: string, token: string, path: string): Promise<T> {
+    const base = normalizeWebBase(baseUrl);
+    if (!path.startsWith("/api/")) throw new Error("ChurchTools path must start with /api/");
+    let res: Response;
+    try {
+      res = await fetch(`${base}${path}`, {
+        headers: {
+          Authorization: `Login ${token.trim()}`,
+          Accept: "application/json",
+        },
+      });
+    } catch {
+      throw new Error("Browser blocked the ChurchTools request (CORS). Please use the installed Live Lyrics desktop app.");
+    }
+    if (!res.ok) {
+      if (res.status === 401 || res.status === 403) {
+        throw new Error(`ChurchTools authentication failed (HTTP ${res.status}). Please check your Login Token and permissions.`);
+      }
+      throw new Error(`ChurchTools returned HTTP ${res.status}.`);
+    }
+    return (await res.json()) as T;
+  },
+  async downloadFile(baseUrl: string, token: string, fileUrl: string): Promise<ArrayBuffer> {
+    const base = normalizeWebBase(baseUrl);
+    const resolved = new URL(fileUrl.trim(), `${base}/`);
+    const baseOrigin = new URL(base).origin;
+    const headers: Record<string, string> = {};
+    if (resolved.origin === baseOrigin) headers["Authorization"] = `Login ${token.trim()}`;
+    let res: Response;
+    try {
+      res = await fetch(resolved.toString(), { headers });
+    } catch {
+      throw new Error("Browser blocked downloading the file from ChurchTools (CORS). Please use the installed desktop app.");
+    }
+    if (!res.ok) throw new Error(`File download failed (HTTP ${res.status}).`);
+    return res.arrayBuffer();
+  },
+};

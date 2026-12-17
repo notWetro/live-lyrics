@@ -22,10 +22,12 @@ export function TextEntryDialog({ open, entry, onOpenChange }: { open: boolean; 
   }, [open, editing]);
 
   const save = () => {
-    const slides = textToSlideTexts(text).map((t) => ({ id: uid("sl"), text: t }));
+    const texts = textToSlideTexts(text);
+    const slides = (texts.length > 0 ? texts : [""]).map((t) => ({ id: uid("sl"), text: t }));
+    const nextTitle = title.trim() || (texts.length === 0 ? "Blank slide" : "Text");
     const { addEntry, updateEntry } = useLibrary.getState();
-    if (editing) updateEntry({ ...editing, title: title || "Text", slides });
-    else addEntry({ id: uid("ent"), type: "text", title: title || "Text", slides }, useLive.getState().selectedEntryId ?? undefined);
+    if (editing) updateEntry({ ...editing, title: nextTitle, slides });
+    else addEntry({ id: uid("ent"), type: "text", title: nextTitle, slides }, useLive.getState().selectedEntryId ?? undefined);
     onOpenChange(false);
   };
 
@@ -40,12 +42,12 @@ export function TextEntryDialog({ open, entry, onOpenChange }: { open: boolean; 
           <Input id="text-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Announcements" className="h-8" />
         </div>
         <div className="space-y-1">
-          <Label htmlFor="text-body" className="text-xs">Slides — separate slides with an empty line</Label>
-          <Textarea id="text-body" value={text} onChange={(e) => setText(e.target.value)} rows={10} className="font-mono text-xs" />
+          <Label htmlFor="text-body" className="text-xs">Slides — separate slides with an empty line (leave empty for a blank slide)</Label>
+          <Textarea id="text-body" value={text} onChange={(e) => setText(e.target.value)} rows={10} placeholder="Leave empty to create a single blank slide" className="font-mono text-xs" />
         </div>
         <DialogFooter>
           <Button size="sm" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button size="sm" onClick={save} disabled={textToSlideTexts(text).length === 0}>{editing ? "Save" : "Add"}</Button>
+          <Button size="sm" onClick={save}>{editing ? "Save" : "Add"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

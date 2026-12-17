@@ -1,4 +1,4 @@
-import { ChevronDown, Copy, Download, FilePlus, FolderOpen, Pencil, Trash2, Upload } from "lucide-react";
+import { CalendarSync, ChevronDown, Copy, Download, FilePlus, FolderOpen, Pencil, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -70,6 +70,9 @@ export function ScheduleMenu() {
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => void importScheduleFile()}>
           <Upload className="h-3.5 w-3.5" /> Open from file…
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => ui().set({ churchToolsOpen: true })}>
+          <CalendarSync className="h-3.5 w-3.5" /> Import from ChurchTools…
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-[10px] font-normal text-muted-foreground">Changes are saved automatically on this computer.</DropdownMenuLabel>

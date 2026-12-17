@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "churchtools",
+  "description": "Only the local control window may call the user-configured ChurchTools instance",
+  "windows": ["main"],
+  "permissions": ["allow-churchtools-request", "allow-churchtools-download"]
+}

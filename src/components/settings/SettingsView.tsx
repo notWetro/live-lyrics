@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { ChurchToolsSettings } from "./ChurchToolsSettings";
 import { StageWifiSettings } from "./StageWifiSettings";
 import { Info, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,7 +24,7 @@ function useSet() {
   return <K extends Section>(section: K, patch: Partial<Settings[K]>) => update((s) => ({ ...s, [section]: { ...s[section], ...patch } }));
 }
 
-const TABS = ["general", "audience", "stage", "livestream", "displays"] as const;
+const TABS = ["general", "audience", "stage", "livestream", "displays", "integrations"] as const;
 
 function monitorOptions(list: DisplayInfo[], currentId: string) {
   const opts = [
@@ -66,7 +67,7 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
       <Tabs value={tab} onValueChange={setTab} className="grid min-h-0 flex-1 grid-cols-[200px_minmax(0,1fr)_480px] gap-0">
         <TabsList className="flex h-full flex-col items-stretch justify-start rounded-none border-r border-border bg-panel p-1">
           {TABS.map((t) => (
-            <TabsTrigger key={t} value={t} className="justify-start rounded-sm capitalize">{t === "audience" ? "Audience display" : t === "stage" ? "Stage display" : t === "livestream" ? "Livestream display" : t}</TabsTrigger>
+            <TabsTrigger key={t} value={t} className="justify-start rounded-sm capitalize">{t === "audience" ? "Audience display" : t === "stage" ? "Stage display" : t === "livestream" ? "Livestream display" : t === "integrations" ? "Integrations" : t}</TabsTrigger>
           ))}
         </TabsList>
         <div className="min-h-0 overflow-y-auto p-4">
@@ -153,6 +154,9 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
           </TabsContent>
           <TabsContent value="displays" className="mt-0 max-w-lg space-y-3">
             <DisplaysTab displays={d} list={monitors} onRefresh={refreshMonitors} onChange={updateDisplays} />
+          </TabsContent>
+          <TabsContent value="integrations" className="mt-0 max-w-lg space-y-4">
+            <ChurchToolsSettings />
           </TabsContent>
         </div>
         <div className="space-y-3 border-l border-border bg-panel p-3">
