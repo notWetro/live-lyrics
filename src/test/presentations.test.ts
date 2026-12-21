@@ -19,16 +19,24 @@ vi.mock("@/services", () => ({
   },
 }));
 
-import type { PresentationBundle } from "@/domain/types";
+import type { PresentationBundle, Schedule } from "@/domain/types";
 import { serializeLl } from "@/domain/ll";
+import {
+  presentationDecodeWindow,
+  presentationPreloadOrder,
+  schedulePreloadDecks,
+} from "@/domain/presentations";
 import { imageMimeForName, isImageFileName } from "@/lib/imagePresentation";
 import { useLibrary } from "@/state/library";
 import { handleDroppedScheduleFiles } from "@/state/scheduleDrop";
 import {
+  clearPresentationRenderCache,
   exportPresentationBundles,
   importPresentationBundles,
   loadPresentationMeta,
   loadPresentationPage,
+  preloadPresentation,
+  preloadScheduleDecks,
   removePresentationIfUnused,
   savePresentation,
   usePresentations,
@@ -38,6 +46,7 @@ const page = (data: string) => ({ data, width: 1920, height: 1080 });
 
 beforeEach(() => {
   store.clear();
+  clearPresentationRenderCache();
   usePresentations.setState({ metas: {}, pages: {} });
   useLibrary.setState({ schedules: {}, activeScheduleId: null });
 });
@@ -144,5 +153,70 @@ describe("presentation storage", () => {
       expect(entries[2].title).toBe("Announcements");
       expect(entries[2].slides).toHaveLength(2);
     }
+  });
+
+  it("orders presentation preload pages from current slide outward", () => {
+    expect(presentationPreloadOrder(8, 2)).toEqual([2, 3, 4, 1, 5, 6, 7, 0]);
+    expect(presentationPreloadOrder(3, 0)).toEqual([0, 1, 2]);
+    expect(presentationPreloadOrder(0, 0)).toEqual([]);
+    expect(presentationDecodeWindow(10, 2, 4)).toEqual([2, 3, 4, 1]);
+  });
+
+  it("extracts prioritized schedule preload hints for live, upcoming, and selected decks", () => {
+    const schedule: Schedule = {
+      id: "svc",
+      name: "Sunday",
+      createdAt: 0,
+      updatedAt: 0,
+      entries: [
+        { id: "e1", type: "presentation", title: "Welcome", presentationId: "p1", pageCount: 5 },
+        { id: "ph", type: "placeholder", title: "Pause" },
+        { id: "e2", type: "presentation", title: "Sermon", presentationId: "p2", pageCount: 12 },
+        { id: "e3", type: "presentation", title: "Closing", presentationId: "p3", pageCount: 3 },
+      ],
+    };
+    const hints = schedulePreloadDecks(schedule, {
+      liveEntryId: "e1",
+      liveSlideIndex: 2,
+      selectedEntryId: "e3",
+      selectedSlideIndex: 1,
+      cleared: false,
+    });
+    expect(hints).toEqual([
+      { id: "p1", pageCount: 5, page: 2, priority: true },
+      { id: "p2", pageCount: 12, page: 0, priority: true },
+      { id: "p3", pageCount: 3, page: 1, priority: true },
+    ]);
+  });
+
+  it("preloads the full presentation and schedule decks into memory cache", async () => {
+    const deckA = await savePresentation("Deck A", [
+      page("data:a0"),
+      page("data:a1"),
+      page("data:a2"),
+      page("data:a3"),
+      page("data:a4"),
+    ]);
+    const deckB = await savePresentation("Deck B", [page("data:b0"), page("data:b1")]);
+
+    // Simulate a fresh output window with an empty in-memory Zustand cache.
+    clearPresentationRenderCache();
+    usePresentations.setState({ metas: {}, pages: {} });
+
+    await preloadPresentation(deckA.id, 1, { pageCount: 5 });
+    const cachedA = usePresentations.getState().pages;
+    expect(cachedA[`${deckA.id}:0`]).toBe("data:a0");
+    expect(cachedA[`${deckA.id}:1`]).toBe("data:a1");
+    expect(cachedA[`${deckA.id}:2`]).toBe("data:a2");
+    expect(cachedA[`${deckA.id}:3`]).toBe("data:a3");
+    expect(cachedA[`${deckA.id}:4`]).toBe("data:a4");
+
+    await preloadScheduleDecks([
+      { id: deckA.id, pageCount: 5, page: 1, priority: true },
+      { id: deckB.id, pageCount: 2, page: 0, priority: false },
+    ]);
+    const cachedAll = usePresentations.getState().pages;
+    expect(cachedAll[`${deckB.id}:0`]).toBe("data:b0");
+    expect(cachedAll[`${deckB.id}:1`]).toBe("data:b1");
   });
 });

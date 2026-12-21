@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, Eraser, Moon, QrCode, Send, Wifi } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -11,12 +12,26 @@ import type { OutputKind } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { useLive } from "@/state/live";
 import { sendSelectedLive, setOutputEnabled, stepLive, useFrames } from "@/state/presentation";
+import { preloadPresentation } from "@/state/presentations";
 import { stageWifiQrPayload, useStageWifi } from "@/state/stageWifi";
 
 export function LivePanel() {
   const frames = useFrames();
   const { clear, cleared } = useLive();
   const a = frames.audience;
+  const slidePres = a.slide?.presentation ?? null;
+  const nextPres = frames.stage.next?.presentation ?? null;
+  useEffect(() => {
+    if (slidePres) {
+      void preloadPresentation(slidePres.id, slidePres.page, {
+        ...(a.slideCount > 0 ? { pageCount: a.slideCount } : {}),
+        decode: true,
+      });
+    }
+    if (nextPres && nextPres.id !== slidePres?.id) {
+      void preloadPresentation(nextPres.id, nextPres.page, { decode: true });
+    }
+  }, [slidePres?.id, slidePres?.page, nextPres?.id, nextPres?.page, a.slideCount]);
   return (
     <aside className="flex h-full min-h-0 flex-col border-l border-border bg-panel">
       <PanelHeader title="Live" />

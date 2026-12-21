@@ -1,7 +1,12 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
 import { uid } from "@/domain/id";
+import {
+  presentationDecodeWindow,
+  presentationPreloadOrder,
+  type PreloadDeckHint,
+} from "@/domain/presentations";
 import type {
   PresentationBundle,
   PresentationEntry,
@@ -17,6 +22,11 @@ const metaKey = (id: string) => `${META_PREFIX}${id}`;
 const pageKey = (id: string, page: number) => `${META_PREFIX}${id}:page:${page}`;
 const pageCacheKey = (id: string, page: number) => `${id}:${page}`;
 
+const DECODE_CACHE_LIMIT = 24;
+const DEFAULT_DECODE_WINDOW = 20;
+const BACKGROUND_CONCURRENCY = 2;
+const SCHEDULE_BACKGROUND_PAGE_BUDGET = 150;
+
 interface PresentationsState {
   metas: Record<string, PresentationMedia>;
   pages: Record<string, string>;
@@ -27,6 +37,115 @@ export const usePresentations = create<PresentationsState>()(() => ({ metas: {},
 
 const metaLoads = new Map<string, Promise<PresentationMedia | null>>();
 const pageLoads = new Map<string, Promise<string | null>>();
+const blobUrls = new Map<string, { data: string; url: string }>();
+const decodedImages = new Map<string, { url: string; img: HTMLImageElement }>();
+const decodeLoads = new Map<string, Promise<void>>();
+const deckPreloadGen = new Map<string, number>();
+let schedulePreloadGen = 0;
+
+function revokeBlobUrl(url: string) {
+  if (url.startsWith("blob:") && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function dataUrlToBlobUrl(dataUrl: string): string {
+  if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function") return dataUrl;
+  if (!dataUrl.startsWith("data:")) return dataUrl;
+  const comma = dataUrl.indexOf(",");
+  if (comma < 0) return dataUrl;
+  const header = dataUrl.slice(5, comma);
+  if (!header.includes(";base64")) return dataUrl;
+  const mime = header.split(";")[0] || "application/octet-stream";
+  try {
+    const binary = atob(dataUrl.slice(comma + 1));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return URL.createObjectURL(new Blob([bytes], { type: mime }));
+  } catch {
+    return dataUrl;
+  }
+}
+
+/**
+ * Returns a fast display URL (`blob:` for base64 data URLs, cached per page) so WebViews
+ * can share decoded bitmaps across `<img>` elements without re-parsing large base64 strings.
+ */
+export function getPresentationPageUrl(id: string, page: number, data: string): string {
+  const key = pageCacheKey(id, page);
+  const existing = blobUrls.get(key);
+  if (existing && existing.data === data) return existing.url;
+  if (existing) revokeBlobUrl(existing.url);
+  const url = dataUrlToBlobUrl(data);
+  blobUrls.set(key, { data, url });
+  return url;
+}
+
+function touchDecodedLru(key: string, entry: { url: string; img: HTMLImageElement }) {
+  decodedImages.delete(key);
+  decodedImages.set(key, entry);
+  while (decodedImages.size > DECODE_CACHE_LIMIT) {
+    const oldest = decodedImages.keys().next().value;
+    if (oldest === undefined) break;
+    decodedImages.delete(oldest);
+  }
+}
+
+/** Pre-decodes a cached presentation page into a warm bitmap in the browser's image cache. */
+export async function decodePresentationPage(
+  id: string,
+  page: number,
+  data?: string | null,
+): Promise<void> {
+  if (typeof Image === "undefined") return;
+  const key = pageCacheKey(id, page);
+  const raw = data ?? usePresentations.getState().pages[key];
+  if (!raw) return;
+  const url = getPresentationPageUrl(id, page, raw);
+  const cached = decodedImages.get(key);
+  if (cached && cached.url === url) {
+    touchDecodedLru(key, cached);
+    return;
+  }
+  const pending = decodeLoads.get(key);
+  if (pending) return pending;
+  const task = (async () => {
+    try {
+      const img = new Image();
+      img.decoding = "async";
+      img.src = url;
+      if (typeof img.decode === "function") {
+        await img.decode();
+      }
+      touchDecodedLru(key, { url, img });
+    } catch {
+      // Ignore decode failures during speculative background preloading.
+    } finally {
+      decodeLoads.delete(key);
+    }
+  })();
+  decodeLoads.set(key, task);
+  return task;
+}
+
+/** Releases cached blob URLs and decoded bitmaps for one deck (or all decks when id is omitted). */
+export function clearPresentationRenderCache(id?: string): void {
+  const prefix = id ? `${id}:` : null;
+  for (const [key, entry] of blobUrls.entries()) {
+    if (!prefix || key.startsWith(prefix)) {
+      revokeBlobUrl(entry.url);
+      blobUrls.delete(key);
+    }
+  }
+  for (const key of decodedImages.keys()) {
+    if (!prefix || key.startsWith(prefix)) decodedImages.delete(key);
+  }
+  if (id) deckPreloadGen.delete(id);
+  else {
+    deckPreloadGen.clear();
+    schedulePreloadGen++;
+  }
+}
 
 export async function loadPresentationMeta(id: string): Promise<PresentationMedia | null> {
   const cached = usePresentations.getState().metas[id];
@@ -95,6 +214,118 @@ export function usePresentationPage(
     if (id !== undefined && page !== undefined) void loadPresentationPage(id, page);
   }, [id, page]);
   return data;
+}
+
+/** Loads one rendered page and returns a cached display URL (`blob:` for base64 images). */
+export function usePresentationPageUrl(
+  ref: { id: string; page: number } | null | undefined,
+): string | null {
+  const id = ref?.id;
+  const page = ref?.page;
+  const data = usePresentationPage(ref);
+  return useMemo(() => {
+    if (id === undefined || page === undefined || !data) return null;
+    return getPresentationPageUrl(id, page, data);
+  }, [id, page, data]);
+}
+
+export interface PreloadPresentationOptions {
+  pageCount?: number;
+  decode?: boolean;
+  decodeLimit?: number;
+  /** Cap total pages fetched from storage in this call (defaults to full deck). */
+  maxPages?: number;
+}
+
+/**
+ * Preloads a presentation from local storage into memory (and pre-decodes nearby bitmaps)
+ * prioritized from `currentPage` outward so advancing slides never waits on storage or JPEG decode.
+ */
+export async function preloadPresentation(
+  id: string,
+  currentPage = 0,
+  options: PreloadPresentationOptions = {},
+): Promise<void> {
+  const gen = (deckPreloadGen.get(id) ?? 0) + 1;
+  deckPreloadGen.set(id, gen);
+
+  const knownCount =
+    options.pageCount ??
+    usePresentations.getState().metas[id]?.pageCount ??
+    (await loadPresentationMeta(id))?.pageCount ??
+    0;
+  if (knownCount <= 0 || deckPreloadGen.get(id) !== gen) return;
+
+  const fullOrder = presentationPreloadOrder(knownCount, currentPage);
+  const order =
+    options.maxPages !== undefined ? fullOrder.slice(0, Math.max(0, options.maxPages)) : fullOrder;
+  const decodeSet =
+    options.decode === false
+      ? new Set<number>()
+      : new Set(
+          presentationDecodeWindow(knownCount, currentPage, options.decodeLimit ?? DEFAULT_DECODE_WINDOW),
+        );
+
+  const loadOne = async (page: number) => {
+    if (deckPreloadGen.get(id) !== gen) return;
+    const data = await loadPresentationPage(id, page);
+    if (!data || deckPreloadGen.get(id) !== gen) return;
+    getPresentationPageUrl(id, page, data);
+    if (decodeSet.has(page)) {
+      await decodePresentationPage(id, page, data);
+    }
+  };
+
+  // Phase 1: warm current + immediate neighbors right away in parallel.
+  const immediate = order.slice(0, 4);
+  await Promise.all(immediate.map((p) => loadOne(p)));
+  if (deckPreloadGen.get(id) !== gen) return;
+
+  // Phase 2: load & decode the rest of the deck with bounded concurrency so UI/storage stay responsive.
+  const rest = order.slice(4);
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < rest.length && deckPreloadGen.get(id) === gen) {
+      const page = rest[cursor++];
+      if (page !== undefined) await loadOne(page);
+    }
+  };
+  const workers = Array.from({ length: Math.min(BACKGROUND_CONCURRENCY, rest.length) }, () => worker());
+  await Promise.all(workers);
+}
+
+/**
+ * Preloads presentations referenced by the active schedule:
+ * priority decks (live / next / selected) load & decode aggressively; other decks warm in the background.
+ */
+export async function preloadScheduleDecks(decks: PreloadDeckHint[]): Promise<void> {
+  const gen = ++schedulePreloadGen;
+  const priorityDecks = decks.filter((d) => d.priority);
+  const backgroundDecks = decks.filter((d) => !d.priority);
+
+  await Promise.all(
+    priorityDecks.map((d) =>
+      preloadPresentation(d.id, d.page, {
+        pageCount: d.pageCount,
+        decode: true,
+        decodeLimit: DEFAULT_DECODE_WINDOW,
+      }),
+    ),
+  );
+  if (schedulePreloadGen !== gen) return;
+
+  let remainingBudget = SCHEDULE_BACKGROUND_PAGE_BUDGET;
+  for (const deck of backgroundDecks) {
+    if (schedulePreloadGen !== gen || remainingBudget <= 0) break;
+    const maxPages = Math.min(deck.pageCount, remainingBudget);
+    remainingBudget -= maxPages;
+    await preloadPresentation(deck.id, deck.page, {
+      pageCount: deck.pageCount,
+      decode: true,
+      decodeLimit: 2,
+      maxPages,
+    });
+  }
 }
 
 export async function savePresentation(
@@ -233,4 +464,5 @@ export async function removePresentationIfUnused(id: string): Promise<void> {
     for (const key of Object.keys(pages)) if (key.startsWith(`${id}:`)) delete pages[key];
     return { metas, pages };
   });
+  clearPresentationRenderCache(id);
 }

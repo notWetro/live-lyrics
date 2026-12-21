@@ -8,6 +8,7 @@ import { StageView } from "@/components/output/StageView";
 import { livestreamBackground, visibleSlide, type OutputFrame } from "@/domain/output";
 import { OUTPUT_KINDS, type OutputKind } from "@/domain/types";
 import { getOutputBus, services } from "@/services";
+import { preloadPresentation, preloadScheduleDecks } from "@/state/presentations";
 
 export const Route = createFileRoute("/output/$kind")({
   ssr: false,
@@ -35,6 +36,7 @@ function OutputPage() {
     const bus = getOutputBus();
     const off = bus.subscribe((m) => {
       if (m.type === "frame" && m.frame.kind === kind) setFrame(m.frame);
+      else if (m.type === "preload" && kind !== "livestream") void preloadScheduleDecks(m.decks);
     });
     bus.post({ type: "hello", kind: kind as OutputKind });
     const onUnload = () => bus.post({ type: "closed", kind: kind as OutputKind });
@@ -44,6 +46,22 @@ function OutputPage() {
       off();
     };
   }, [kind]);
+
+  const slidePres = frame?.slide?.presentation ?? null;
+  const nextPres = frame?.next?.presentation ?? null;
+  const slideCount = frame?.slideCount ?? 0;
+  useEffect(() => {
+    if (kind === "livestream") return;
+    if (slidePres) {
+      void preloadPresentation(slidePres.id, slidePres.page, {
+        ...(slideCount > 0 ? { pageCount: slideCount } : {}),
+        decode: true,
+      });
+    }
+    if (nextPres && nextPres.id !== slidePres?.id) {
+      void preloadPresentation(nextPres.id, nextPres.page, { decode: true });
+    }
+  }, [kind, slidePres?.id, slidePres?.page, nextPres?.id, nextPres?.page, slideCount]);
 
   const toggleFullscreen = () => {
     void services.windows.toggleFullscreen();

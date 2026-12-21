@@ -1,4 +1,5 @@
 import type { OutputFrame } from "@/domain/output";
+import type { PreloadDeckHint } from "@/domain/presentations";
 import type { OutputKind } from "@/domain/types";
 
 /** Local persistence. Web: IndexedDB. Tauri: SQLite via tauri-plugin-sql (see docs/TAURI.md). */
@@ -80,6 +81,7 @@ export interface PrintService {
 
 export type BusMessage =
   | { type: "frame"; frame: OutputFrame }
+  | { type: "preload"; decks: PreloadDeckHint[] }
   | { type: "hello"; kind: OutputKind }
   | { type: "closed"; kind: OutputKind };
 
