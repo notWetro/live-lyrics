@@ -17,8 +17,9 @@ import {
   parseCtEvents,
   parseCtFile,
   pickBestSongFile,
+  preserveAttachmentChoices,
   resolveSongArrangementId,
-  syncAutoSongBlockDividers,
+  stripAutoSectionDividers,
   type CtEvent,
   type CtFile,
 } from "@/domain/churchtools";
@@ -431,7 +432,7 @@ describe("ChurchTools end-to-end import execution", () => {
     }
   });
 
-  it("inserts colored automatic section dividers for headers and song blocks when enabled and strips them when disabled", () => {
+  it("imports only ChurchTools agenda headers as colored auto section dividers and strips them when disabled", () => {
     const agenda = parseCtAgenda({
       data: {
         id: 2,
@@ -456,18 +457,17 @@ describe("ChurchTools end-to-end import execution", () => {
       autoSectionDividers: true,
     });
 
-    // Begrüßung -> [Auto: Songs (blue)] -> Lied 1 -> Lied 2 -> [Header: Predigt (amber)] -> Abschlusslied (no duplicate Songs divider right after a header)
+    // Only ChurchTools header ("Predigt") becomes an auto section divider — no synthetic "Songs" divider before song blocks.
     expect(withAuto.items.map((i) => ({ title: i.title, kind: i.kind, color: i.sectionColor, auto: Boolean(i.autoSection) }))).toEqual([
       { title: "Begrüßung", kind: "placeholder", color: undefined, auto: false },
-      { title: "Songs", kind: "placeholder", color: "#3b82f6", auto: true },
       { title: "Lied 1", kind: "missing-song", color: undefined, auto: false },
       { title: "Lied 2", kind: "missing-song", color: undefined, auto: false },
       { title: "Predigt", kind: "placeholder", color: "#f59e0b", auto: true },
       { title: "Abschlusslied", kind: "missing-song", color: undefined, auto: false },
     ]);
 
-    // Toggling off removes auto dividers while preserving normal agenda items.
-    const stripped = syncAutoSongBlockDividers(withAuto.items, false);
+    // Toggling off removes header dividers while preserving normal agenda items.
+    const stripped = stripAutoSectionDividers(withAuto.items);
     expect(stripped.map((i) => i.title)).toEqual(["Begrüßung", "Lied 1", "Lied 2", "Abschlusslied"]);
   });
 
@@ -557,9 +557,25 @@ describe("ChurchTools end-to-end import execution", () => {
 
     // Apply template defaults -> images default to "slideshow" targeting tpl-slideshow.
     const routedItems = applyTemplateImageDefaults(plan.items, ["tpl-slideshow"], true).map((it) =>
-      it.title === "highlight-both" ? { ...it, imageMode: "both" as const } : it,
+      it.title === "highlight-both" ? { ...it, imageMode: "both" as const, imageModeUserSet: true } : it,
     );
     expect(routedItems.find((i) => i.title === "info-only")?.imageMode).toBe("slideshow");
+
+    // Re-applying template defaults or refreshing plan MUST preserve explicit "both" choice!
+    const afterTemplateSwitch = applyTemplateImageDefaults(routedItems, ["tpl-other-slideshow"], true);
+    expect(afterTemplateSwitch.find((i) => i.title === "highlight-both")).toMatchObject({
+      imageMode: "both",
+      targetSlideshowId: "tpl-other-slideshow",
+    });
+    const afterRefresh = applyTemplateImageDefaults(
+      preserveAttachmentChoices(plan.items, routedItems),
+      ["tpl-slideshow"],
+      true,
+    );
+    expect(afterRefresh.find((i) => i.title === "highlight-both")).toMatchObject({
+      imageMode: "both",
+      targetSlideshowId: "tpl-slideshow",
+    });
 
     const summary = await executeChurchToolsImport({
       scheduleName: plan.scheduleName,

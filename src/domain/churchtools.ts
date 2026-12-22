@@ -755,6 +755,8 @@ export interface PlannedImportItem {
   isImageAttachment?: boolean | undefined;
   /** How a downloaded image attachment should be imported: separate slide, into a slideshow, or both. */
   imageMode?: ImageAttachmentMode | undefined;
+  /** True once the user explicitly picked an image placement mode in the import preview. */
+  imageModeUserSet?: boolean | undefined;
   /** Target template slideshow item id (or `"__new_slideshow__"`) when `imageMode` includes slideshow. */
   targetSlideshowId?: string | undefined;
 }
@@ -826,59 +828,42 @@ export function inferSectionColor(title: string): string {
   return "#64748b";
 }
 
-function isSongPlanKind(kind: PlannedItemKind): boolean {
-  return kind === "matched-song" || kind === "new-song" || kind === "missing-song";
+/** Removes auto-generated ChurchTools header section dividers when the option is turned off. */
+export function stripAutoSectionDividers(items: PlannedImportItem[]): PlannedImportItem[] {
+  return items.filter((it) => !it.autoSection);
 }
 
-/**
- * Inserts automatic colored section dividers before contiguous song blocks (unless the previous
- * item is already a section divider), and can strip them cleanly when toggled off.
- */
-export function syncAutoSongBlockDividers(
-  items: PlannedImportItem[],
-  enabled: boolean,
+/** Preserves user-chosen attachment inclusion & slideshow routing across plan refreshes (e.g. toggling Auto sections or Bible). */
+export function preserveAttachmentChoices(
+  nextItems: PlannedImportItem[],
+  prevItems: PlannedImportItem[],
 ): PlannedImportItem[] {
-  const withoutSongBlockDividers = items.filter((it) => !(it.autoSection && it.kind === "placeholder" && !it.subtitle?.includes("ChurchTools header")));
-  if (!enabled) {
-    return withoutSongBlockDividers.filter((it) => !it.autoSection);
-  }
-  const out: PlannedImportItem[] = [];
-  let blockIndex = 0;
-  for (let i = 0; i < withoutSongBlockDividers.length; i++) {
-    const item = withoutSongBlockDividers[i]!;
-    const prev = out[out.length - 1];
-    const startsSongBlock =
-      isSongPlanKind(item.kind) &&
-      (!prev || !isSongPlanKind(prev.kind));
-    if (startsSongBlock) {
-      const prevIsHeader = prev?.kind === "placeholder" && Boolean(prev.autoSection);
-      if (!prevIsHeader) {
-        blockIndex += 1;
-        // Count songs in this contiguous block for a helpful subtitle.
-        let count = 0;
-        for (let j = i; j < withoutSongBlockDividers.length; j++) {
-          const cur = withoutSongBlockDividers[j]!;
-          if (!isSongPlanKind(cur.kind)) break;
-          count += 1;
-        }
-        out.push({
-          id: `ct-auto-songs-${blockIndex}-${item.id}`,
-          kind: "placeholder",
-          title: "Songs",
-          subtitle: count === 1 ? "Auto section divider · 1 song" : `Auto section divider · ${count} songs`,
-          included: item.included,
-          isBeforeEvent: item.isBeforeEvent,
-          sectionColor: "#3b82f6",
-          autoSection: true,
-        });
-      }
+  const byFile = new Map<string, PlannedImportItem>();
+  for (const prev of prevItems) {
+    if (prev.kind === "presentation" && prev.sourceFile) {
+      byFile.set(prev.sourceFile.fileUrl || String(prev.sourceFile.id), prev);
     }
-    out.push(item);
   }
-  return out;
+  if (byFile.size === 0) return nextItems;
+  return nextItems.map((item) => {
+    if (item.kind !== "presentation" || !item.sourceFile) return item;
+    const prev = byFile.get(item.sourceFile.fileUrl || String(item.sourceFile.id));
+    if (!prev) return item;
+    return {
+      ...item,
+      included: prev.included,
+      ...(item.isImageAttachment
+        ? {
+            imageMode: prev.imageMode ?? item.imageMode,
+            imageModeUserSet: prev.imageModeUserSet,
+            targetSlideshowId: prev.targetSlideshowId ?? item.targetSlideshowId,
+          }
+        : {}),
+    };
+  });
 }
 
-/** Applies default image attachment routing when a template with slideshows is chosen (or cleared). */
+/** Applies default image attachment routing when a template with slideshows is chosen (or cleared) without overriding explicit user choices like "both". */
 export function applyTemplateImageDefaults(
   items: PlannedImportItem[],
   slideshowItemIds: string[],
@@ -887,19 +872,29 @@ export function applyTemplateImageDefaults(
   const defaultSlideshowId = slideshowItemIds[0];
   return items.map((item) => {
     if (!item.isImageAttachment) return item;
+    const userLocked = Boolean(item.imageModeUserSet) || item.imageMode === "both";
     if (defaultSlideshowId) {
       const hasValidTemplateTarget =
         Boolean(item.targetSlideshowId) &&
         (item.targetSlideshowId === NEW_SLIDESHOW_TARGET || slideshowItemIds.includes(item.targetSlideshowId!));
       const nextTarget = hasValidTemplateTarget ? item.targetSlideshowId! : defaultSlideshowId;
-      const nextMode: ImageAttachmentMode =
-        preferSlideshow && !hasValidTemplateTarget
+      const nextMode: ImageAttachmentMode = userLocked
+        ? (item.imageMode ?? "slideshow")
+        : preferSlideshow && !hasValidTemplateTarget
           ? "slideshow"
           : (item.imageMode ?? "slideshow");
       return {
         ...item,
         imageMode: nextMode,
         targetSlideshowId: nextTarget,
+      };
+    }
+    // No template slideshow selected: keep user's "both" / "slideshow" choice routed to New slideshow rather than dropping it.
+    if (userLocked && (item.imageMode === "both" || item.imageMode === "slideshow")) {
+      return {
+        ...item,
+        imageMode: item.imageMode,
+        targetSlideshowId: NEW_SLIDESHOW_TARGET,
       };
     }
     const keepNew = item.targetSlideshowId === NEW_SLIDESHOW_TARGET;
@@ -1132,12 +1127,10 @@ export function buildChurchToolsImportPlan(input: BuildPlanInput): ChurchToolsIm
 
   items.push(...appendedPresentations);
 
-  const finalItems = input.autoSectionDividers ? syncAutoSongBlockDividers(items, true) : items;
-
   return {
     event,
     scheduleName: formatEventScheduleName(event, input.dateFormat ?? "DMY"),
-    items: finalItems,
+    items,
     unsupportedAttachments,
     hasPreEventItems,
     warnings,

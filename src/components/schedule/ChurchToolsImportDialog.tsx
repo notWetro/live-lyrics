@@ -35,8 +35,9 @@ import {
   ctFileExtension,
   ctFileName,
   NEW_SLIDESHOW_TARGET,
+  preserveAttachmentChoices,
   resolveSongArrangementId,
-  syncAutoSongBlockDividers,
+  stripAutoSectionDividers,
   type ChurchToolsImportPlan,
   type CtEvent,
   type ImageAttachmentMode,
@@ -259,7 +260,7 @@ export function ChurchToolsImportDialog({
     setAutoSectionDividers(enabled);
     void saveChurchToolsConfig({ autoSectionDividers: enabled });
     if (!enabled) {
-      setItems((prev) => syncAutoSongBlockDividers(prev, false));
+      setItems((prev) => stripAutoSectionDividers(prev));
       return;
     }
     if (plan) {
@@ -273,15 +274,18 @@ export function ChurchToolsImportDialog({
         );
         setPlan(refreshed);
         const slideshowIds = templateSlideshows.map((it) => it.id);
-        setItems(
+        setItems((prev) =>
           applyTemplateImageDefaults(
-            refreshed.items.map((it) => ({ ...it, included: it.isBeforeEvent ? includePreEvent : it.included })),
+            preserveAttachmentChoices(
+              refreshed.items.map((it) => ({ ...it, included: it.isBeforeEvent ? includePreEvent : it.included })),
+              prev,
+            ),
             slideshowIds,
             true,
           ),
         );
       } catch {
-        setItems((prev) => syncAutoSongBlockDividers(prev, true));
+        // Keep current preview items if refresh fails.
       } finally {
         setAnalyzingId(null);
       }
@@ -296,6 +300,7 @@ export function ChurchToolsImportDialog({
         return {
           ...it,
           imageMode: mode,
+          imageModeUserSet: true,
           targetSlideshowId: mode === "separate" ? it.targetSlideshowId : (it.targetSlideshowId || fallbackTarget),
         };
       }),
@@ -304,7 +309,11 @@ export function ChurchToolsImportDialog({
 
   const setImageTarget = (itemId: string, targetId: string) => {
     setItems((prev) =>
-      prev.map((it) => (it.id === itemId && it.isImageAttachment ? { ...it, targetSlideshowId: targetId } : it)),
+      prev.map((it) =>
+        it.id === itemId && it.isImageAttachment
+          ? { ...it, targetSlideshowId: targetId, imageModeUserSet: true }
+          : it,
+      ),
     );
   };
 
@@ -316,6 +325,7 @@ export function ChurchToolsImportDialog({
           ? {
               ...it,
               imageMode: mode,
+              imageModeUserSet: true,
               targetSlideshowId: mode === "separate" ? it.targetSlideshowId : (it.targetSlideshowId || fallbackTarget),
             }
           : it,
@@ -375,9 +385,12 @@ export function ChurchToolsImportDialog({
         );
         setPlan(refreshed);
         const slideshowIds = templateSlideshows.map((it) => it.id);
-        setItems(
+        setItems((prev) =>
           applyTemplateImageDefaults(
-            refreshed.items.map((it) => ({ ...it, included: it.isBeforeEvent ? includePreEvent : it.included })),
+            preserveAttachmentChoices(
+              refreshed.items.map((it) => ({ ...it, included: it.isBeforeEvent ? includePreEvent : it.included })),
+              prev,
+            ),
             slideshowIds,
             true,
           ),
@@ -952,7 +965,7 @@ export function ChurchToolsImportDialog({
                             )}
                             {routedToBoth && (
                               <span className="rounded border border-indigo-500/40 bg-indigo-500/10 px-1.5 py-0 text-[10px] text-indigo-700 dark:text-indigo-300">
-                                + {slideshowLabel(item.targetSlideshowId)}
+                                Separate item + {slideshowLabel(item.targetSlideshowId)}
                               </span>
                             )}
                             {item.isBeforeEvent && (

@@ -199,7 +199,7 @@ export function ChurchToolsSettings() {
         <div className="grid grid-cols-[160px_minmax(0,1fr)] items-center gap-3">
           <Label htmlFor="ct-auto-sections" className="text-xs text-muted-foreground">Auto section dividers</Label>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-muted-foreground">Insert colored dividers for song blocks &amp; headers</span>
+            <span className="text-[11px] text-muted-foreground">Import ChurchTools agenda headers as colored section dividers</span>
             <Switch
               id="ct-auto-sections"
               checked={autoSectionDividers}

@@ -648,7 +648,7 @@ export async function executeChurchToolsImport(
           addSlideshowPages(targetId, pages);
 
           if (mode === "both") {
-            const title = fileName.replace(/\.[^.]+$/, "") || "Image";
+            const title = item.title || fileName.replace(/\.[^.]+$/, "") || "Image";
             const meta = await savePresentation(title, pages);
             const sepEntry: PresentationEntry = {
               id: uid("ent"),
