@@ -10,6 +10,7 @@ import { PanelHeader } from "@/components/app/AppShell";
 import { formatDateTime } from "@/domain/date";
 import { matchesSearch } from "@/domain/songs";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 import { useLibrary } from "@/state/library";
 import { addSongFolder, checkSongFile, connectSongFolder, refreshSongFolder, removeSongFolder } from "@/state/songFiles";
 
@@ -19,6 +20,7 @@ function folderDisplayName(label: string): string {
 }
 
 export function LibraryView() {
+  const { t } = useT();
   const songs = useLibrary((s) => s.songs);
   const revisions = useLibrary((s) => s.revisions);
   const sources = useLibrary((s) => s.songSources);
@@ -84,22 +86,22 @@ export function LibraryView() {
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title={`Song library — ${rows.length} songs`}>
-        <Button size="icon" variant="ghost" className="h-6 w-6" title="Refresh songs from folders" aria-label="Refresh songs" disabled={folders.length === 0 || busy} onClick={() => void refreshSongFolder().catch(() => {})}>
+      <PanelHeader title={t("library.title", { count: rows.length })}>
+        <Button size="icon" variant="ghost" className="h-6 w-6" title={t("library.refresh")} aria-label={t("library.refresh")} disabled={folders.length === 0 || busy} onClick={() => void refreshSongFolder().catch(() => {})}>
           <RefreshCw className={cn("h-3.5 w-3.5", busy && "animate-spin")} />
         </Button>
         <Button asChild size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs">
-          <Link to="/import"><FileInput className="h-3.5 w-3.5" /> Import</Link>
+          <Link to="/import"><FileInput className="h-3.5 w-3.5" /> {t("library.import")}</Link>
         </Button>
         <Button asChild size="sm" className="h-6 gap-1 px-2 text-xs">
-          <Link to="/library/$songId" params={{ songId: "new" }}><Plus className="h-3.5 w-3.5" /> New song</Link>
+          <Link to="/library/$songId" params={{ songId: "new" }}><Plus className="h-3.5 w-3.5" /> {t("library.newSong")}</Link>
         </Button>
       </PanelHeader>
       <div className="border-b border-border bg-panel px-3 py-1.5 text-[11px] text-muted-foreground">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             {folders.length === 0 ? (
-              <span>No song folder connected</span>
+              <span>{t("library.noFolder")}</span>
             ) : (
               <>
                 {folders.map((f) => {
@@ -151,7 +153,7 @@ export function LibraryView() {
                 disabled={busy}
                 onClick={() => void addSongFolder().catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)))}
               >
-                <FolderPlus className="h-3 w-3" /> Add folder…
+                <FolderPlus className="h-3 w-3" /> {t("library.addFolder")}
               </Button>
             )}
             <Button
@@ -161,7 +163,7 @@ export function LibraryView() {
               disabled={busy}
               onClick={() => void connectSongFolder().catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)))}
             >
-              <FolderOpen className="h-3 w-3" /> {folders.length > 0 ? "Change…" : "Connect folder…"}
+              <FolderOpen className="h-3 w-3" /> {folders.length > 0 ? t("library.changeFolder") : t("library.connectFolder")}
             </Button>
           </div>
         </div>
@@ -170,16 +172,16 @@ export function LibraryView() {
       <div className="flex flex-wrap items-center gap-2 border-b border-border bg-panel p-2">
         <div className="relative w-72">
           <Search className="absolute left-2 top-2 h-4 w-4 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search title, artist, tag…" className="h-8 pl-8" aria-label="Search songs" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("library.searchPlaceholder")} className="h-8 pl-8" aria-label="Search songs" />
         </div>
         <div className="flex flex-wrap gap-1">
-          {tags.map((t) => (
+          {tags.map((tagName) => (
             <button
-              key={t}
-              onClick={() => setTag(tag === t ? null : t)}
-              className={cn("rounded-sm border px-1.5 py-0.5 text-[11px]", tag === t ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted-foreground hover:text-foreground")}
+              key={tagName}
+              onClick={() => setTag(tag === tagName ? null : tagName)}
+              className={cn("rounded-sm border px-1.5 py-0.5 text-[11px]", tag === tagName ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted-foreground hover:text-foreground")}
             >
-              {t}
+              {tagName}
             </button>
           ))}
         </div>
@@ -188,18 +190,18 @@ export function LibraryView() {
         <table className="w-full text-sm">
           <thead className="sticky top-0 bg-panel-header text-left text-[11px] uppercase tracking-wide text-muted-foreground">
             <tr>
-              <th className="px-3 py-1.5 font-medium">Title</th>
-              <th className="px-3 py-1.5 font-medium">Artist / Author</th>
-              <th className="px-3 py-1.5 font-medium">Key</th>
-              <th className="px-3 py-1.5 font-medium">BPM</th>
-              <th className="px-3 py-1.5 font-medium">Versions</th>
-              <th className="px-3 py-1.5 font-medium">Language</th>
-              <th className="px-3 py-1.5 font-medium">Tags</th>
-              {folders.length > 1 && <th className="px-3 py-1.5 font-medium">Folder</th>}
-              <th className="px-3 py-1.5 font-medium">Slides</th>
-              <th className="px-3 py-1.5 font-medium">Rev</th>
-              <th className="px-3 py-1.5 font-medium">Modified</th>
-              <th className="w-10 px-3 py-1.5 font-medium"><span className="sr-only">Print</span></th>
+              <th className="px-3 py-1.5 font-medium">{t("library.colTitle")}</th>
+              <th className="px-3 py-1.5 font-medium">{t("library.colArtist")}</th>
+              <th className="px-3 py-1.5 font-medium">{t("library.colKey")}</th>
+              <th className="px-3 py-1.5 font-medium">{t("library.colBpm")}</th>
+              <th className="px-3 py-1.5 font-medium">{t("library.colVersions")}</th>
+              <th className="px-3 py-1.5 font-medium">{t("library.colLanguage")}</th>
+              <th className="px-3 py-1.5 font-medium">{t("library.colTags")}</th>
+              {folders.length > 1 && <th className="px-3 py-1.5 font-medium">{t("library.colFolder")}</th>}
+              <th className="px-3 py-1.5 font-medium">{t("library.colSlides")}</th>
+              <th className="px-3 py-1.5 font-medium">{t("library.colRev")}</th>
+              <th className="px-3 py-1.5 font-medium">{t("library.colModified")}</th>
+              <th className="w-10 px-3 py-1.5 font-medium"><span className="sr-only">{t("editor.print")}</span></th>
             </tr>
           </thead>
           <tbody>
@@ -235,7 +237,7 @@ export function LibraryView() {
             ))}
           </tbody>
         </table>
-        {filtered.length === 0 && <p className="p-4 text-sm text-muted-foreground">{folders.length === 0 ? "Connect a local song folder." : rows.length === 0 ? "No .ll songs in connected folders." : "No songs match."}</p>}
+        {filtered.length === 0 && <p className="p-4 text-sm text-muted-foreground">{folders.length === 0 ? t("library.emptyNoFolder") : rows.length === 0 ? t("library.emptyNoSongs") : t("library.emptyNoMatch")}</p>}
         {printing && <PrintDialog content={printing} open onOpenChange={(o) => !o && setPrinting(null)} />}
       </div>
     </div>

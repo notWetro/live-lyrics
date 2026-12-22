@@ -19,6 +19,6 @@ Tracking planned and implemented enhancements for upcoming versions of Live Lyri
 
 ## 3. Technical Quality & Team Ergonomics
 
-- [ ] **German / English UI Language Switch (i18n)** — Selectable DE / EN interface language in *Settings → General*.
-- [ ] **Single-Source App Version** — Read version string in *About Live Lyrics* automatically from `package.json` / `tauri.conf.json` instead of hardcoding it.
-- [ ] **Settings & Templates Backup Export/Import** — Export/import display settings, templates, and preferences as a portable JSON file (excluding local credentials such as the ChurchTools login token).
+- [x] **German / English UI Language Switch (i18n)** — Selectable DE / EN interface language in *Settings → General*.
+- [x] **Single-Source App Version** — Read version string in *About Live Lyrics* automatically from `src-tauri/tauri.conf.json` instead of hardcoding it.
+- [x] **Settings & Templates Backup Export/Import** — Export/import display settings, templates (including template slideshows), and preferences as a portable JSON file (excluding local credentials such as the ChurchTools login token).

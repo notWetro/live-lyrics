@@ -9,6 +9,7 @@ import { uid } from "@/domain/id";
 import { entryTitle } from "@/domain/slides";
 import type { PresentationEntry, ScheduleEntry, ScheduleTemplate, ScheduleTemplateItem } from "@/domain/types";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 import { services } from "@/services";
 import { useActiveSchedule, useLibrary } from "@/state/library";
 import { removePresentationIfUnused, renderImageFiles, savePresentation } from "@/state/presentations";
@@ -39,6 +40,7 @@ export function TemplateDialog({
   seedFromActive?: boolean;
   onSaved?: (templateId: string) => void;
 }) {
+  const { t } = useT();
   const templatesMap = useLibrary((s) => s.templates);
   const revisions = useLibrary((s) => s.revisions);
   const activeSchedule = useActiveSchedule();
@@ -191,7 +193,7 @@ export function TemplateDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[85vh] max-w-2xl flex-col gap-3 p-4">
         <DialogHeader>
-          <DialogTitle className="text-sm">Import templates</DialogTitle>
+          <DialogTitle className="text-sm">{t("dialog.templates")}</DialogTitle>
         </DialogHeader>
 
         <div className="grid min-h-0 flex-1 grid-cols-[180px_minmax(0,1fr)] gap-3 overflow-hidden">
@@ -336,7 +338,7 @@ export function TemplateDialog({
 
         <DialogFooter>
           <Button type="button" size="sm" variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button type="button" size="sm" disabled={!name.trim() || busy} onClick={save}>
             Save template

@@ -8,6 +8,7 @@ import { ScaledCanvas } from "@/components/output/ScaledCanvas";
 import { clampSlideSize, resolveAudienceStyle, SLIDE_SIZE_RANGE } from "@/domain/settings";
 import { entryTitle, firstLine, normalizeSectionColor } from "@/domain/slides";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 import { useActiveSchedule, useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
 import { useEntrySlides } from "@/state/presentation";
@@ -17,6 +18,7 @@ import { PlaceholderDialog } from "@/components/schedule/PlaceholderDialog";
 import { SlideshowDialog } from "@/components/schedule/SlideshowDialog";
 
 export function SlidePanel() {
+  const { t } = useT();
   const schedule = useActiveSchedule();
   const revisions = useLibrary((s) => s.revisions);
   const settings = useLibrary((s) => s.settings);
@@ -72,8 +74,8 @@ export function SlidePanel() {
   if (!entry) {
     return (
       <section className="flex h-full flex-col bg-well">
-        <PanelHeader title="Slides">{sizeControls}</PanelHeader>
-        <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Select an item in the schedule.</div>
+        <PanelHeader title={t("slides.title")}>{sizeControls}</PanelHeader>
+        <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">{t("slides.selectItem")}</div>
       </section>
     );
   }
@@ -82,9 +84,9 @@ export function SlidePanel() {
     const sectionColor = normalizeSectionColor(entry.color);
     return (
       <section className="flex h-full flex-col bg-well">
-        <PanelHeader title={`Section — ${entry.title}`}>
+        <PanelHeader title={`${t("schedule.section")} — ${entry.title}`}>
           <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => setEditingSection(true)}>
-            <Pencil className="h-3 w-3" /> Edit section
+            <Pencil className="h-3 w-3" /> {t("schedule.editSection")}
           </Button>
         </PanelHeader>
         <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
@@ -102,7 +104,7 @@ export function SlidePanel() {
             {sectionColor && <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: sectionColor }} />}
             <span>{entry.title}</span>
           </div>
-          <p className="text-xs text-muted-foreground">Section divider — skipped during live projection.</p>
+          <p className="text-xs text-muted-foreground">{t("slides.sectionDividerHint")}</p>
         </div>
         <PlaceholderDialog open={editingSection} entry={entry} onOpenChange={setEditingSection} />
       </section>
@@ -111,18 +113,18 @@ export function SlidePanel() {
 
   return (
     <section className="flex h-full min-h-0 flex-col bg-well">
-      <PanelHeader title={`Slides — ${entryTitle(entry, revisions)}`}>
+      <PanelHeader title={`${t("slides.title")} — ${entryTitle(entry, revisions)}`}>
         {sizeControls}
         {entry.type === "song" && (
           <Button asChild size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs">
             <Link to="/library/$songId" params={{ songId: entry.songId }}>
-              <Pencil className="h-3 w-3" /> Edit song
+              <Pencil className="h-3 w-3" /> {t("schedule.editSong")}
             </Link>
           </Button>
         )}
         {entry.type === "presentation" && entry.kind === "slideshow" && (
           <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => setEditingSlideshow(true)}>
-            <Pencil className="h-3 w-3" /> Edit slideshow
+            <Pencil className="h-3 w-3" /> {t("schedule.editSlideshow")}
           </Button>
         )}
       </PanelHeader>
@@ -163,10 +165,10 @@ export function SlidePanel() {
             );
           })}
         </div>
-        {slides.length === 0 && <p className="text-sm text-muted-foreground">This item has no slides.</p>}
+        {slides.length === 0 && <p className="text-sm text-muted-foreground">{t("slides.empty")}</p>}
       </div>
       <div className="shrink-0 border-t border-border bg-panel/70 px-3 py-1 text-[10px] text-muted-foreground">
-        Click to select · Double-click or Enter to send live · ←/→ step live · B black · Esc clear
+        {t("slides.hotkeysHint")}
       </div>
       {entry.type === "presentation" && entry.kind === "slideshow" && (
         <SlideshowDialog open={editingSlideshow} entry={entry} onOpenChange={setEditingSlideshow} />

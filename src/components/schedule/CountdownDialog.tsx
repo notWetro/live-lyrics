@@ -9,6 +9,7 @@ import { formatTarget, parseTargetTime } from "@/domain/countdown";
 import { uid } from "@/domain/id";
 import type { CountdownEntry, TimerPosition } from "@/domain/types";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 import { services } from "@/services";
 import { useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
@@ -16,6 +17,7 @@ import { useLive } from "@/state/live";
 const POSITIONS: TimerPosition[] = ["top-left", "top-center", "top-right", "middle-left", "middle-center", "middle-right", "bottom-left", "bottom-center", "bottom-right"];
 
 export function CountdownDialog({ open, entry, onOpenChange }: { open: boolean; entry?: CountdownEntry | undefined; onOpenChange: (o: boolean) => void }) {
+  const { t } = useT();
   const timeFormat = useLibrary((s) => s.settings.general.timeFormat ?? "24h");
   const [title, setTitle] = useState("");
   const [time, setTime] = useState("");
@@ -58,10 +60,10 @@ export function CountdownDialog({ open, entry, onOpenChange }: { open: boolean; 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md gap-3 p-4">
         <DialogHeader>
-          <DialogTitle className="text-sm">{entry ? "Edit countdown" : "Add countdown"}</DialogTitle>
+          <DialogTitle className="text-sm">{entry ? t("dialog.editCountdown") : t("dialog.addCountdown")}</DialogTitle>
         </DialogHeader>
         <div className="space-y-1">
-          <Label htmlFor="cd-title" className="text-xs">Title</Label>
+          <Label htmlFor="cd-title" className="text-xs">{t("editor.title")}</Label>
           <Input id="cd-title" value={title} onChange={(e) => setTitle(e.target.value)} className="h-8" />
         </div>
         <div className="space-y-1">
@@ -88,12 +90,12 @@ export function CountdownDialog({ open, entry, onOpenChange }: { open: boolean; 
           <div className="flex items-center gap-2">
             {background && <img src={background} alt="Countdown background" className="h-12 w-20 border border-border object-cover" />}
             <Button size="sm" variant="secondary" className="h-7 gap-1 text-xs" onClick={() => void pickImage()}><ImagePlus className="h-3.5 w-3.5" /> {background ? "Change picture" : "Choose picture"}</Button>
-            {background && <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={() => setBackground(undefined)}><X className="h-3.5 w-3.5" /> Remove</Button>}
+            {background && <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={() => setBackground(undefined)}><X className="h-3.5 w-3.5" /> {t("common.remove")}</Button>}
           </div>
         </div>
         <DialogFooter>
-          <Button size="sm" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button size="sm" onClick={save} disabled={!target}>{entry ? "Save" : "Add"}</Button>
+          <Button size="sm" variant="ghost" onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>
+          <Button size="sm" onClick={save} disabled={!target}>{entry ? t("common.save") : t("common.add")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

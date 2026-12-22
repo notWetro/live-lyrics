@@ -19,6 +19,7 @@ import {
   type VerseNumberStyle,
 } from "@/domain/bible";
 import { uid } from "@/domain/id";
+import { useT } from "@/lib/i18n";
 import { getBible, importBibleFile, loadBibleIndex, removeBible, useBibles } from "@/state/bibles";
 import { useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
@@ -42,6 +43,7 @@ interface SavedBiblePrefs {
 }
 
 export function BibleDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { t } = useT();
   const metas = useBibles((s) => s.metas);
   const [bibleId, setBibleId] = useState("");
   const [bible, setBible] = useState<Bible | null>(null);
@@ -191,7 +193,7 @@ export function BibleDialog({ open, onOpenChange }: { open: boolean; onOpenChang
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[85vh] max-w-2xl flex-col gap-3 p-4">
         <DialogHeader>
-          <DialogTitle className="text-sm">Add Bible passage</DialogTitle>
+          <DialogTitle className="text-sm">{t("dialog.addBible")}</DialogTitle>
         </DialogHeader>
         <div className="flex items-end gap-2">
           <div className="min-w-0 flex-1 space-y-1">
@@ -210,7 +212,7 @@ export function BibleDialog({ open, onOpenChange }: { open: boolean; onOpenChang
             {busy ? "Importing…" : "Import Bible (XML)…"}
           </Button>
           {bibleId && (
-            <Button size="sm" variant="ghost" className="h-8 text-xs text-muted-foreground hover:text-destructive" onClick={() => void removeBible(bibleId)}>Remove</Button>
+            <Button size="sm" variant="ghost" className="h-8 text-xs text-muted-foreground hover:text-destructive" onClick={() => void removeBible(bibleId)}>{t("common.remove")}</Button>
           )}
         </div>
         {metas.length === 0 && (
@@ -462,7 +464,7 @@ export function BibleDialog({ open, onOpenChange }: { open: boolean; onOpenChang
           )}
         </div>
         <DialogFooter>
-          <Button size="sm" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button size="sm" variant="ghost" onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>
           <Button size="sm" onClick={add} disabled={!result || "error" in result}>
             Add to schedule{result && "slides" in result && result.slides ? ` (${result.slides.length} slides)` : ""}
           </Button>

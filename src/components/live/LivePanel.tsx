@@ -12,6 +12,7 @@ import { clampPreviewWidth, PREVIEW_WIDTH_RANGE } from "@/domain/settings";
 import { firstLine } from "@/domain/slides";
 import type { OutputKind } from "@/domain/types";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 import { useActiveSchedule, useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
 import { sendSelectedLive, setOutputEnabled, stepLive, useFrames } from "@/state/presentation";
@@ -19,6 +20,7 @@ import { preloadPresentation } from "@/state/presentations";
 import { stageWifiQrPayload, useStageWifi } from "@/state/stageWifi";
 
 export function LivePanel() {
+  const { t } = useT();
   const frames = useFrames();
   const schedule = useActiveSchedule();
   const updateEntry = useLibrary((s) => s.updateEntry);
@@ -74,7 +76,7 @@ export function LivePanel() {
         onDoubleClick={() => setPreviewWidth(PREVIEW_WIDTH_RANGE.default)}
         className="absolute inset-y-0 -left-1 z-20 w-2 cursor-col-resize hover:bg-primary/30"
       />
-      <PanelHeader title="Live">
+      <PanelHeader title={t("live.title")}>
         <div className="flex items-center gap-1" title={`Preview width: ${previewWidth}px`}>
           <Button
             type="button"
@@ -113,7 +115,7 @@ export function LivePanel() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="space-y-1 p-2">
           <div className="flex items-center justify-between text-[11px] uppercase tracking-wide text-muted-foreground">
-            <span>Audience{!a.enabled && <span className="ml-1 opacity-70">(off)</span>}</span>
+            <span>{t("toolbar.audience")}{!a.enabled && <span className="ml-1 opacity-70">{t("live.off")}</span>}</span>
             <span className="tabular-nums" data-testid="slide-counter">
               {a.slide ? `Slide ${a.slideNumber} / ${a.slideCount}` : "—"}
             </span>
@@ -122,7 +124,7 @@ export function LivePanel() {
             <AudienceSlide slide={a.black ? null : a.slide} title={a.title} next={a.next} style={a.audience} black={a.black} music={a} qrOverlay={a.qrOverlay} animate />
           </ScaledCanvas>
           <div className="flex items-baseline gap-2">
-            <div className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{a.title || "Nothing on air"}</div>
+            <div className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{a.title || t("status.nothingOnAir")}</div>
             {(a.key || a.bpm) && (
               <div className="shrink-0 font-mono text-sm font-semibold text-primary" data-testid="live-music-info">
                 {a.key || "–"} · {a.bpm ?? "–"} BPM
@@ -152,22 +154,22 @@ export function LivePanel() {
 
         <div className="grid grid-cols-2 gap-1.5 border-y border-border bg-background/30 p-2">
           <Button variant="secondary" className="h-11 gap-1.5 text-xs font-medium" onClick={() => stepLive(-1)} aria-label="Previous slide">
-            <ChevronLeft className="h-4 w-4" /> Prev
+            <ChevronLeft className="h-4 w-4" /> {t("live.prev")}
           </Button>
           <Button className="h-11 gap-1.5 bg-live text-xs font-semibold text-live-foreground hover:bg-live/85" onClick={() => stepLive(1)} aria-label="Next slide">
-            Next <ChevronRight className="h-4 w-4" />
+            {t("live.next")} <ChevronRight className="h-4 w-4" />
           </Button>
           <Button variant="secondary" className="h-8 gap-1.5 text-xs" onClick={sendSelectedLive}>
-            <Send className="h-3.5 w-3.5" /> Go live
+            <Send className="h-3.5 w-3.5" /> {t("toolbar.goLive")}
           </Button>
           <Button variant="secondary" className={cn("h-8 gap-1.5 text-xs", cleared && "text-muted-foreground")} onClick={clear}>
-            <Eraser className="h-3.5 w-3.5" /> Clear
+            <Eraser className="h-3.5 w-3.5" /> {t("toolbar.clear")}
           </Button>
         </div>
 
         <div className="mx-2 my-2 border border-border bg-background/40">
           <div className="border-b border-border bg-panel-header/60 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Outputs
+            {t("live.outputs")}
           </div>
           <div className="divide-y divide-border/70">
             <OutputRow kind="audience" />
@@ -178,7 +180,7 @@ export function LivePanel() {
         <StageWifiQuickControl />
         <div className="space-y-1 p-2">
           <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
-            Stage preview{!frames.stage.enabled && <span className="ml-1 opacity-70">(off)</span>}
+            {t("live.stagePreview")}{!frames.stage.enabled && <span className="ml-1 opacity-70">{t("live.off")}</span>}
           </div>
           <ScaledCanvas className="aspect-video w-full border border-border">
             <StageView frame={{ ...frames.stage, enabled: true }} />
@@ -186,7 +188,7 @@ export function LivePanel() {
         </div>
 
         <div className="space-y-1 p-2 pt-1">
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Livestream preview{!frames.livestream.enabled && " (off)"}</div>
+          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">{t("live.livestreamPreview")}{!frames.livestream.enabled && ` ${t("live.off")}`}</div>
           <ScaledCanvas className="aspect-video w-full border border-border bg-muted">
             <LivestreamSlide
               slide={frames.livestream.slide}
@@ -205,9 +207,10 @@ export function LivePanel() {
 }
 
 function OutputRow({ kind }: { kind: OutputKind }) {
+  const { t } = useT();
   const out = useLive((s) => s.outputs[kind]);
   const { toggleBlack } = useLive.getState();
-  const label = kind === "audience" ? "Audience" : kind === "stage" ? "Stage" : "Livestream";
+  const label = kind === "audience" ? t("toolbar.audience") : kind === "stage" ? t("toolbar.stage") : t("toolbar.livestream");
   return (
     <div className="flex items-center gap-1.5 px-2 py-1.5 text-xs">
       <span
@@ -229,7 +232,7 @@ function OutputRow({ kind }: { kind: OutputKind }) {
         onClick={() => toggleBlack(kind)}
         aria-pressed={out.black}
       >
-        <Moon className="h-3 w-3" /> {kind === "livestream" ? "Hide" : "Black"}
+        <Moon className="h-3 w-3" /> {kind === "livestream" ? t("live.hide") : t("toolbar.black")}
       </Button>
       <Button
         size="icon"
@@ -251,6 +254,7 @@ function OutputRow({ kind }: { kind: OutputKind }) {
 }
 
 function StageWifiQuickControl() {
+  const { t } = useT();
   const status = useStageWifi((s) => s.status);
   const token = useStageWifi((s) => s.token);
   const selectedAddress = useStageWifi((s) => s.selectedAddress);
@@ -271,7 +275,7 @@ function StageWifiQuickControl() {
       </div>
       <div className="space-y-1.5 p-2">
         <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-          <span>Remote clicker</span>
+          <span>{t("live.remoteClicker")}</span>
           <Switch
             checked={status.remoteControl}
             onCheckedChange={(v) => { void setRemoteControl(v); }}

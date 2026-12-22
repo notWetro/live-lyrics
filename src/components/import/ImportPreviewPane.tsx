@@ -8,6 +8,7 @@ import { matchLocalSong } from "@/domain/churchtools";
 import { hasChords, stripChords } from "@/domain/music/chordpro";
 import { resolveAudienceStyle } from "@/domain/settings";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 import { useLibrary } from "@/state/library";
 import { songHasAnyChords, type ImportPreviewState, type ImportSource } from "./types";
 
@@ -33,6 +34,7 @@ export function ImportPreviewPane({
   preview: ImportPreviewState;
   activeSource: ImportSource;
 }) {
+  const { t } = useT();
   const settings = useLibrary((s) => s.settings);
   const songsMap = useLibrary((s) => s.songs);
   const revisions = useLibrary((s) => s.revisions);
@@ -81,7 +83,7 @@ export function ImportPreviewPane({
       <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border bg-panel-header px-3">
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Preview
+            {t("import.preview")}
           </span>
           {preview.formatLabel && content && (
             <span className="rounded-sm border border-primary/35 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">

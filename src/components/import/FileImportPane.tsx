@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { uid } from "@/domain/id";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 import { services } from "@/services";
 import { useLibrary } from "@/state/library";
 import { connectSongFolder, saveSongFile } from "@/state/songFiles";
@@ -46,6 +47,7 @@ export function FileImportPane({
   targetFolderId?: string | undefined;
   onPreviewChange: (state: ImportPreviewState) => void;
 }) {
+  const { t } = useT();
   const [files, setFiles] = useState<QueuedImportFile[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [maxLines, setMaxLines] = useState(4);
@@ -261,7 +263,7 @@ export function FileImportPane({
         )}
         <div className="space-y-0.5">
           <div className="text-xs font-medium text-foreground">
-            {dragging ? "Drop files to import" : "Drop song files or chord PDFs here"}
+            {dragging ? t("import.dropFiles") : t("import.dropFiles")}
           </div>
           <p className="text-[11px] text-muted-foreground">
             Chord PDF (<code className="font-mono">.pdf</code>), SongBeamer (<code className="font-mono">.sng</code>), Live Lyrics (<code className="font-mono">.ll</code>), Plain text (<code className="font-mono">.txt</code>)
@@ -275,7 +277,7 @@ export function FileImportPane({
           disabled={reading}
           onClick={() => void browseFiles()}
         >
-          <FileUp className="h-3.5 w-3.5" /> Browse files…
+          <FileUp className="h-3.5 w-3.5" /> {t("import.browseFiles")}
         </Button>
       </div>
 
@@ -284,7 +286,7 @@ export function FileImportPane({
         <>
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Loaded files ({files.length})
+              {t("import.loadedFiles", { count: files.length })}
             </span>
             <div className="flex items-center gap-1.5">
               {readyUnsaved.length > 1 && (
@@ -300,7 +302,7 @@ export function FileImportPane({
                   ) : (
                     <FolderDown className="h-3 w-3" />
                   )}
-                  Save all ({readyUnsaved.length})
+                  {t("import.saveAll", { count: readyUnsaved.length })}
                 </Button>
               )}
               <Button
@@ -313,7 +315,7 @@ export function FileImportPane({
                   setSelectedId(null);
                 }}
               >
-                <Trash2 className="h-3 w-3" /> Clear
+                <Trash2 className="h-3 w-3" /> {t("import.clear")}
               </Button>
             </div>
           </div>
@@ -393,7 +395,7 @@ export function FileImportPane({
             <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_130px] gap-2 border-t border-border pt-2.5">
               <div className="space-y-1">
                 <Label htmlFor="imp-file-title" className="text-xs text-muted-foreground">
-                  Title override
+                  {t("import.titleOverride")}
                 </Label>
                 <Input
                   id="imp-file-title"
@@ -412,7 +414,7 @@ export function FileImportPane({
               </div>
               <div className="space-y-1">
                 <Label htmlFor="imp-file-lines" className="text-xs text-muted-foreground">
-                  Max lines / slide
+                  {t("import.maxLinesSlide")}
                 </Label>
                 <Input
                   id="imp-file-lines"

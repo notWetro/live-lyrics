@@ -16,6 +16,7 @@ import { uid } from "@/domain/id";
 import { resolveAudienceStyle } from "@/domain/settings";
 import { SECTION_TYPES, type Section, type SectionType, type Slide, type SongContent } from "@/domain/types";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 import { PrintDialog } from "@/components/print/PrintDialog";
 import { hasChords, stripChords } from "@/domain/music/chordpro";
 import { KEY_OPTIONS } from "@/domain/music/transpose";
@@ -59,6 +60,7 @@ export function SongEditor({
   onCancel?: () => void;
   cancelLabel?: string;
 }) {
+  const { t } = useT();
   const navigate = useNavigate();
   const settings = useLibrary((s) => s.settings);
   const [draft, setDraft] = useState<SongContent>(initial);
@@ -103,32 +105,32 @@ export function SongEditor({
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title={`Song editor — ${draft.title || "New song"} · ${revLabel}${dirty ? " · unsaved" : ""}`}>
+      <PanelHeader title={`Song editor — ${draft.title || t("library.newSong")} · ${revLabel}${dirty ? " · unsaved" : ""}`}>
         {songId && (
           <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs text-destructive" onClick={() => setConfirmDelete(true)}>
-            <Trash2 className="h-3.5 w-3.5" /> Delete song
+            <Trash2 className="h-3.5 w-3.5" /> {t("editor.deleteSong")}
           </Button>
         )}
         <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => setPrintOpen(true)}>
-          <Printer className="h-3.5 w-3.5" /> Print
+          <Printer className="h-3.5 w-3.5" /> {t("editor.print")}
         </Button>
         <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => (onCancel ? onCancel() : void navigate({ to: "/library" }))}>
-          <X className="h-3.5 w-3.5" /> {cancelLabel ?? "Close"}
+          <X className="h-3.5 w-3.5" /> {cancelLabel ?? t("editor.close")}
         </Button>
         <Button size="sm" className="h-6 gap-1 px-2 text-xs" onClick={() => void save()} disabled={saving || (!dirty && !!songId)}>
-          <Save className="h-3.5 w-3.5" /> Save
+          <Save className="h-3.5 w-3.5" /> {t("editor.save")}
         </Button>
       </PanelHeader>
       <div className="grid min-h-0 flex-1 grid-cols-[280px_minmax(0,1fr)_380px] xl:grid-cols-[280px_minmax(0,1fr)_420px]">
         <div className="space-y-3 overflow-y-auto border-r border-border bg-panel p-3">
           <div className="border-b border-border pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Song details
+            {t("editor.songDetails")}
           </div>
-          <Field label="Title" id="f-title" value={draft.title} onChange={(v) => update((d) => ({ ...d, title: v }))} />
-          <Field label="Artist / Author" id="f-artist" value={draft.artist} onChange={(v) => update((d) => ({ ...d, artist: v }))} />
+          <Field label={t("editor.title")} id="f-title" value={draft.title} onChange={(v) => update((d) => ({ ...d, title: v }))} />
+          <Field label={t("editor.artist")} id="f-artist" value={draft.artist} onChange={(v) => update((d) => ({ ...d, artist: v }))} />
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1">
-              <Label htmlFor="f-key" className="text-xs text-muted-foreground">Original key</Label>
+              <Label htmlFor="f-key" className="text-xs text-muted-foreground">{t("editor.originalKey")}</Label>
               <Select value={draft.key || "__none"} onValueChange={(v) => update((d) => ({ ...d, key: v === "__none" ? "" : v }))}>
                 <SelectTrigger id="f-key" className="h-8 font-mono"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -157,10 +159,10 @@ export function SongEditor({
               />
             </div>
           </div>
-          <Field label="Language" id="f-lang" value={draft.language} onChange={(v) => update((d) => ({ ...d, language: v }))} />
-          <Field label="Tags (comma separated)" id="f-tags" value={tagsText} onChange={(v) => { setTagsText(v); setDirty(true); }} />
+          <Field label={t("editor.language")} id="f-lang" value={draft.language} onChange={(v) => update((d) => ({ ...d, language: v }))} />
+          <Field label={t("editor.tags")} id="f-tags" value={tagsText} onChange={(v) => { setTagsText(v); setDirty(true); }} />
           <div className="space-y-1">
-            <Label htmlFor="f-notes" className="text-xs text-muted-foreground">Notes (stage only)</Label>
+            <Label htmlFor="f-notes" className="text-xs text-muted-foreground">{t("editor.notes")}</Label>
             <Textarea id="f-notes" rows={4} value={draft.notes} onChange={(e) => update((d) => ({ ...d, notes: e.target.value }))} className="text-xs" />
           </div>
           <ArrangementsEditor content={draft} onChange={(arrangements) => update((d) => ({ ...d, arrangements }))} />
@@ -210,17 +212,17 @@ export function SongEditor({
                 </div>
               ))}
               <button className="flex w-full items-center gap-1 px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground" onClick={() => updateSection(si, (s) => ({ ...s, slides: [...s.slides, { id: uid("sl"), text: "" }] }))}>
-                <Plus className="h-3 w-3" /> Add slide
+                <Plus className="h-3 w-3" /> {t("editor.addSlide")}
               </button>
             </div>
           ))}
           <Button size="sm" variant="secondary" className="h-7 gap-1 text-xs" onClick={() => update((d) => ({ ...d, sections: [...d.sections, { id: uid("sec"), type: "verse", label: `Verse ${d.sections.filter((s) => s.type === "verse").length + 1}`, slides: [{ id: uid("sl"), text: "" }] }] }))}>
-            <Plus className="h-3.5 w-3.5" /> Add section
+            <Plus className="h-3.5 w-3.5" /> {t("editor.addSection")}
           </Button>
         </div>
 
         <div className="space-y-2 overflow-y-auto border-l border-border bg-panel p-3">
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Preview — {draft.sections[sel.s]?.label ?? ""}</div>
+          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">{t("import.preview")} — {draft.sections[sel.s]?.label ?? ""}</div>
           <ScaledCanvas className="aspect-video w-full border border-border">
             <AudienceSlide
               slide={selected ? { text: stripChords(selected.text), index: draft.sections.slice(0, sel.s).reduce((count, section) => count + section.slides.length, 0) + sel.i, sectionType: draft.sections[sel.s]?.type ?? "custom", sectionLabel: draft.sections[sel.s]?.label ?? "", ...(hasChords(selected.text) ? { chordText: selected.text } : {}) } : null}
@@ -229,8 +231,8 @@ export function SongEditor({
             />
           </ScaledCanvas>
           <label className="flex cursor-pointer items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span>Show chords in preview</span>
-            <Switch checked={previewChords} onCheckedChange={setPreviewChords} aria-label="Show chords in preview" />
+            <span>{t("editor.showChordsPreview")}</span>
+            <Switch checked={previewChords} onCheckedChange={setPreviewChords} aria-label={t("editor.showChordsPreview")} />
           </label>
           <p className="text-[11px] text-muted-foreground">
             Uses the audience output settings. Write chords in ChordPro form right before the syllable: <code className="font-mono">[G]Amazing [C]grace</code>. Whether chords appear on the audience or stage display is set per display in Settings.
@@ -241,7 +243,7 @@ export function SongEditor({
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
           <AlertDialogHeader><AlertDialogTitle>Delete song file?</AlertDialogTitle><AlertDialogDescription>The .ll file will be deleted from the connected folder. Scheduled versions will be kept.</AlertDialogDescription></AlertDialogHeader>
-          <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => void remove()}>Delete file</AlertDialogAction></AlertDialogFooter>
+          <AlertDialogFooter><AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel><AlertDialogAction onClick={() => void remove()}>{t("common.delete")}</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </div>

@@ -30,6 +30,7 @@ import {
   type CtSongFileInfo,
 } from "@/domain/churchtools";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 import { services } from "@/services";
 import {
   downloadChurchToolsFile,
@@ -71,6 +72,7 @@ export function ChurchToolsSongPane({
   active: boolean;
   onPreviewChange: (state: ImportPreviewState) => void;
 }) {
+  const { t } = useT();
   const navigate = useNavigate();
   const cfg = useChurchTools();
   const songsMap = useLibrary((s) => s.songs);
@@ -511,7 +513,7 @@ export function ChurchToolsSongPane({
               aria-label="Search ChurchTools songs"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search title, author, CCLI, category…"
+              placeholder={t("import.ctSearchPlaceholder")}
               className="h-7 pl-7 pr-7 text-xs"
             />
             {query && (
@@ -558,9 +560,9 @@ export function ChurchToolsSongPane({
           <div className="flex items-center gap-1">
             {(
               [
-                { id: "all", label: "All songs" },
-                { id: "missing", label: "Not in library" },
-                { id: "in-library", label: "In library" },
+                { id: "all", label: t("import.ctAllSongs") },
+                { id: "missing", label: t("import.ctMissing") },
+                { id: "in-library", label: t("import.ctInLibrary") },
               ] as const
             ).map((opt) => (
               <button
@@ -732,7 +734,7 @@ export function ChurchToolsSongPane({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                 <span className="flex items-center gap-1">
-                  <Paperclip className="h-3 w-3" /> Attached files (Chord PDFs & lyrics)
+                  <Paperclip className="h-3 w-3" /> {t("import.ctAttachedFiles")}
                 </span>
                 {classifiedFiles.importable.length > 0 && (
                   <span className="font-normal tabular-nums">
@@ -822,7 +824,7 @@ export function ChurchToolsSongPane({
             <div className="grid grid-cols-[minmax(0,1fr)_120px] gap-2 border-t border-border pt-2">
               <div className="space-y-1">
                 <Label htmlFor="imp-ct-title" className="text-[11px] text-muted-foreground">
-                  Title override
+                  {t("import.titleOverride")}
                 </Label>
                 <Input
                   id="imp-ct-title"
@@ -834,7 +836,7 @@ export function ChurchToolsSongPane({
               </div>
               <div className="space-y-1">
                 <Label htmlFor="imp-ct-lines" className="text-[11px] text-muted-foreground">
-                  Max lines / slide
+                  {t("import.maxLinesSlide")}
                 </Label>
                 <Input
                   id="imp-ct-lines"

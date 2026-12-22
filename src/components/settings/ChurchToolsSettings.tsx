@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { TemplateDialog } from "@/components/schedule/TemplateDialog";
 import { collectLocalArrangementNames } from "@/domain/churchtools";
+import { useT } from "@/lib/i18n";
 import { services } from "@/services";
 import { loadBibleIndex, useBibles } from "@/state/bibles";
 import {
@@ -21,6 +22,7 @@ import { useLibrary } from "@/state/library";
 import { useUi } from "@/state/ui";
 
 export function ChurchToolsSettings() {
+  const { t } = useT();
   const navigate = useNavigate();
   const saved = useChurchTools();
   const bibles = useBibles((s) => s.metas);
@@ -116,7 +118,7 @@ export function ChurchToolsSettings() {
       <div className="space-y-4">
         <div className="space-y-2.5">
           <div className="border-b border-border pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Connection
+            {t("settings.ctConnection")}
           </div>
           <div className="grid grid-cols-[180px_minmax(0,1fr)] items-center gap-3">
             <Label htmlFor="ct-url" className="text-xs text-muted-foreground">ChurchTools URL</Label>
@@ -156,7 +158,7 @@ export function ChurchToolsSettings() {
 
         <div className="space-y-2.5">
           <div className="border-b border-border pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Schedule import defaults
+            {t("settings.ctDefaults")}
           </div>
           <div className="grid grid-cols-[180px_minmax(0,1fr)] items-center gap-3">
             <Label className="text-xs text-muted-foreground">Default offline Bible</Label>
@@ -261,11 +263,11 @@ export function ChurchToolsSettings() {
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <Button type="button" size="sm" variant="outline" disabled={!configured || testing} onClick={() => void testConnection()} className="gap-1.5">
           {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlugZap className="h-3.5 w-3.5" />}
-          Test connection
+          {t("settings.ctTest")}
         </Button>
         {dirty && (
           <Button type="button" size="sm" onClick={() => void save()}>
-            Save
+            {t("common.save")}
           </Button>
         )}
         <Button
@@ -279,7 +281,7 @@ export function ChurchToolsSettings() {
           className="gap-1.5"
         >
           <CalendarSync className="h-3.5 w-3.5" />
-          Import event…
+          {t("settings.ctImportEvent")}
         </Button>
         <Button
           type="button"
@@ -293,7 +295,7 @@ export function ChurchToolsSettings() {
           className="gap-1.5"
         >
           <CloudDownload className="h-3.5 w-3.5" />
-          Import songs…
+          {t("settings.ctImportSongs")}
         </Button>
         {(saved.baseUrl || saved.token) && (
           <Button

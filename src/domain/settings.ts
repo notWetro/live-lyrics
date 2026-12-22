@@ -6,9 +6,12 @@ export type TextPosition = "top" | "middle" | "bottom";
 export type TimeFormat = "24h" | "12h";
 export type DateFormat = "DMY" | "YMD" | "MDY";
 export type PptxImportMode = "auto" | "builtin";
+export type UiLanguage = "en" | "de";
 
 export interface Settings {
   general: {
+    /** Application UI language: English ("en") or German ("de"). */
+    language: UiLanguage;
     theme: "dark" | "light";
     fontFamily: string;
     fontSize: number;
@@ -193,6 +196,7 @@ export const FONT_OPTIONS = [
 
 export const DEFAULT_SETTINGS: Settings = {
   general: {
+    language: "en",
     theme: "dark",
     fontFamily: "Montserrat Variable",
     fontSize: 84,
@@ -279,8 +283,9 @@ export type AudienceStyle = ReturnType<typeof resolveAudienceStyle>;
 
 export function mergeSettings(partial: unknown): Settings {
   const p = (partial ?? {}) as Partial<Settings>;
+  const lang: UiLanguage = p.general?.language === "de" ? "de" : "en";
   return {
-    general: { ...DEFAULT_SETTINGS.general, ...p.general },
+    general: { ...DEFAULT_SETTINGS.general, ...p.general, language: lang },
     audience: {
       ...DEFAULT_SETTINGS.audience,
       ...p.audience,

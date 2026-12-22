@@ -11,11 +11,13 @@ import { newArrangement } from "@/domain/music/arrangements";
 import { KEY_OPTIONS } from "@/domain/music/transpose";
 import type { Arrangement, SongContent } from "@/domain/types";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 
 const SONG_KEY = "__song";
 
 /** Versions of a song (e.g. "Edu", "Manu"): own section order, optional own key, BPM and description. */
 export function ArrangementsEditor({ content, onChange }: { content: SongContent; onChange: (arrangements: Arrangement[]) => void }) {
+  const { t } = useT();
   const list = content.arrangements ?? [];
   const [selId, setSelId] = useState<string | null>(list[0]?.id ?? null);
   const sel = list.find((a) => a.id === selId) ?? null;
@@ -62,7 +64,7 @@ export function ArrangementsEditor({ content, onChange }: { content: SongContent
   return (
     <div className="space-y-2 border border-border p-2" data-testid="arrangements-editor">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] uppercase tracking-wide text-muted-foreground">Versions</span>
+        <span className="text-[11px] uppercase tracking-wide text-muted-foreground">{t("editor.versions")}</span>
         <div className="flex gap-0.5">
           <Button size="icon" variant="ghost" className="h-6 w-6" aria-label="New version" title="New version" onClick={add}><Plus className="h-3.5 w-3.5" /></Button>
           <Button size="icon" variant="ghost" className="h-6 w-6" aria-label="Duplicate version" title="Duplicate version" onClick={duplicate} disabled={!sel}><Copy className="h-3.5 w-3.5" /></Button>
@@ -70,7 +72,7 @@ export function ArrangementsEditor({ content, onChange }: { content: SongContent
         </div>
       </div>
       {list.length === 0 ? (
-        <p className="text-[11px] text-muted-foreground">No versions yet. The song plays its sections in order (“Standard”).</p>
+        <p className="text-[11px] text-muted-foreground">{t("editor.noVersions")}</p>
       ) : (
         <div className="flex flex-wrap gap-1">
           {list.map((a) => (
@@ -115,7 +117,7 @@ export function ArrangementsEditor({ content, onChange }: { content: SongContent
               className="h-7 text-xs"
             />
           </div>
-          <div className="text-[11px] text-muted-foreground">Play order (drag to reorder · sections may repeat)</div>
+          <div className="text-[11px] text-muted-foreground">{t("editor.playOrder")}</div>
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
             <SortableContext items={sortableItems} strategy={verticalListSortingStrategy}>
               <ol className="border border-border/60" aria-label="Version play order">

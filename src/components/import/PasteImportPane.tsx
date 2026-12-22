@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { plainTextImporter } from "@/domain/import/plainText";
 import { looksLikeSongBeamer, songBeamerImporter } from "@/domain/import/songbeamer";
 import { LL_METADATA, parseLl } from "@/domain/ll";
+import { useT } from "@/lib/i18n";
 import type { ImportPreviewState } from "./types";
 
 const SAMPLE_LYRICS = `It Is Well With My Soul
@@ -27,6 +28,7 @@ export function PasteImportPane({
   active: boolean;
   onPreviewChange: (state: ImportPreviewState) => void;
 }) {
+  const { t } = useT();
   const [text, setText] = useState("");
   const [title, setTitle] = useState("");
   const [maxLines, setMaxLines] = useState(4);
@@ -77,7 +79,7 @@ export function PasteImportPane({
         </div>
         <div className="space-y-1">
           <Label htmlFor="imp-paste-lines" className="text-xs text-muted-foreground">
-            Max lines / slide
+            {t("import.maxLinesSlide")}
           </Label>
           <Input
             id="imp-paste-lines"
@@ -123,7 +125,7 @@ export function PasteImportPane({
               className="h-7 gap-1.5 text-xs"
               onClick={() => setText(SAMPLE_LYRICS)}
             >
-              <Sparkles className="h-3.5 w-3.5" /> Insert example
+              <Sparkles className="h-3.5 w-3.5" /> {t("import.insertExample")}
             </Button>
           ) : (
             <Button
@@ -136,7 +138,7 @@ export function PasteImportPane({
                 setTitle("");
               }}
             >
-              <Eraser className="h-3.5 w-3.5" /> Clear
+              <Eraser className="h-3.5 w-3.5" /> {t("import.clear")}
             </Button>
           )}
         </div>

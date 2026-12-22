@@ -60,6 +60,7 @@ import {
 } from "@/state/churchtools";
 import { formatDateTime } from "@/domain/date";
 import type { DateFormat, TimeFormat } from "@/domain/settings";
+import { useT } from "@/lib/i18n";
 import { useLibrary } from "@/state/library";
 
 type Step = "events" | "preview" | "done";
@@ -105,6 +106,7 @@ export function ChurchToolsImportDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useT();
   const navigate = useNavigate();
   const cfg = useChurchTools();
   const bibles = useBibles((s) => s.metas);
@@ -505,14 +507,14 @@ export function ChurchToolsImportDialog({
           <div className="flex items-center justify-between gap-2 pr-6">
             <DialogTitle className="flex items-center gap-2 text-sm">
               <CalendarSync className="h-4 w-4 text-primary" />
-              {step === "events" && "Import schedule from ChurchTools"}
-              {step === "preview" && `Import preview — ${plan?.event.name ?? ""}`}
-              {step === "done" && "ChurchTools import complete"}
+              {step === "events" && t("dialog.ctImportSchedule")}
+              {step === "preview" && t("dialog.ctImportPreview", { name: plan?.event.name ?? "" })}
+              {step === "done" && t("dialog.ctImportDone")}
             </DialogTitle>
             {step === "events" && configured && (
               <div className="flex items-center gap-1">
                 <Button type="button" size="sm" variant="ghost" className="h-6 gap-1 px-2 text-[11px]" onClick={() => void loadEvents()} disabled={loadingEvents}>
-                  <RefreshCw className={`h-3 w-3 ${loadingEvents ? "animate-spin" : ""}`} /> Refresh
+                  <RefreshCw className={`h-3 w-3 ${loadingEvents ? "animate-spin" : ""}`} /> {t("settings.refresh")}
                 </Button>
                 <Button
                   type="button"
@@ -524,7 +526,7 @@ export function ChurchToolsImportDialog({
                     void navigate({ to: "/settings", search: { tab: "integrations" } });
                   }}
                 >
-                  <Settings2 className="h-3 w-3" /> Settings
+                  <Settings2 className="h-3 w-3" /> {t("toolbar.settings")}
                 </Button>
               </div>
             )}
@@ -568,7 +570,7 @@ export function ChurchToolsImportDialog({
               </div>
             </div>
             <DialogFooter>
-              <Button type="button" size="sm" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>
               <Button
                 type="button"
                 size="sm"
@@ -625,7 +627,7 @@ export function ChurchToolsImportDialog({
               )}
             </div>
             <DialogFooter>
-              <Button type="button" size="sm" variant="ghost" onClick={() => onOpenChange(false)}>Close</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => onOpenChange(false)}>{t("common.close")}</Button>
             </DialogFooter>
           </>
         )}
@@ -1177,7 +1179,7 @@ export function ChurchToolsImportDialog({
                 disabled={importing}
                 className="gap-1"
               >
-                <ArrowLeft className="h-3.5 w-3.5" /> Back
+                <ArrowLeft className="h-3.5 w-3.5" /> {t("common.back")}
               </Button>
               <div className="flex items-center gap-2">
                 <span className="text-[11px] tabular-nums text-muted-foreground">
@@ -1191,7 +1193,7 @@ export function ChurchToolsImportDialog({
                   onClick={() => onOpenChange(false)}
                   disabled={importing}
                 >
-                  Cancel
+                  {t("common.cancel")}
                 </Button>
                 <Button
                   type="button"
@@ -1308,7 +1310,7 @@ export function ChurchToolsImportDialog({
             </div>
 
             <DialogFooter>
-              <Button type="button" size="sm" onClick={() => onOpenChange(false)}>Done</Button>
+              <Button type="button" size="sm" onClick={() => onOpenChange(false)}>{t("common.done")}</Button>
             </DialogFooter>
           </>
         )}

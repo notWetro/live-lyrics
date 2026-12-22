@@ -24,6 +24,8 @@ import {
 } from "@/components/ui/select";
 import type { SongContent } from "@/domain/types";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
+import type { I18nKey } from "@/domain/i18n";
 import { useLibrary } from "@/state/library";
 import { connectSongFolder, saveSongFile } from "@/state/songFiles";
 import { useUi } from "@/state/ui";
@@ -35,26 +37,26 @@ import type { ImportPreviewState, ImportSource } from "./types";
 
 const SOURCES: {
   id: ImportSource;
-  label: string;
-  description: string;
+  labelKey: I18nKey;
+  descKey: I18nKey;
   icon: LucideIcon;
 }[] = [
   {
     id: "files",
-    label: "Files & PDFs",
-    description: "Chord PDF, .sng, .ll, .txt",
+    labelKey: "import.filesLabel",
+    descKey: "import.filesDesc",
     icon: FileUp,
   },
   {
     id: "paste",
-    label: "Paste lyrics",
-    description: "Plain text & SongBeamer",
+    labelKey: "import.pasteLabel",
+    descKey: "import.pasteDesc",
     icon: ClipboardPaste,
   },
   {
     id: "churchtools",
-    label: "ChurchTools",
-    description: "Songs & chord PDFs",
+    labelKey: "import.ctLabel",
+    descKey: "import.ctDesc",
     icon: CloudDownload,
   },
 ];
@@ -67,6 +69,7 @@ function folderShortName(label: string): string {
 const EMPTY_PREVIEW: ImportPreviewState = { content: null, formatLabel: "" };
 
 export function ImportView({ initialSource }: { initialSource?: string | undefined }) {
+  const { t } = useT();
   const navigate = useNavigate();
   const songFolder = useLibrary((s) => s.songFolder);
   const songFolders = useLibrary((s) => s.songFolders);
@@ -161,7 +164,7 @@ export function ImportView({ initialSource }: { initialSource?: string | undefin
           initial={review.content}
           revLabel="import review — not saved yet"
           targetFolderId={targetFolderId || undefined}
-          cancelLabel="Back to import"
+          cancelLabel={t("editor.backToImport")}
           onCancel={() => setReview(null)}
           onSaved={(id) => {
             review.onDirectSaved?.(id);
@@ -171,10 +174,10 @@ export function ImportView({ initialSource }: { initialSource?: string | undefin
         />
       )}
       <div hidden={Boolean(review)} className={cn("flex h-full flex-col", review && "hidden")}>
-      <PanelHeader title="Import songs">
+      <PanelHeader title={t("import.title")}>
         {folders.length > 1 ? (
           <div className="flex items-center gap-1 pr-1">
-            <span className="text-[11px] text-muted-foreground">Folder:</span>
+            <span className="text-[11px] text-muted-foreground">{t("import.folder")}</span>
             <Select value={targetFolderId || folders[0]?.id || ""} onValueChange={setTargetFolderId}>
               <SelectTrigger className="h-6 w-36 text-[11px]" aria-label="Target song folder">
                 <SelectValue />
@@ -208,7 +211,7 @@ export function ImportView({ initialSource }: { initialSource?: string | undefin
               )
             }
           >
-            <FolderOpen className="h-3.5 w-3.5" /> Connect folder…
+            <FolderOpen className="h-3.5 w-3.5" /> {t("library.connectFolder")}
           </Button>
         )}
 
@@ -227,7 +230,7 @@ export function ImportView({ initialSource }: { initialSource?: string | undefin
             })
           }
         >
-          <Pencil className="h-3.5 w-3.5" /> Review & edit
+          <Pencil className="h-3.5 w-3.5" /> {t("import.reviewEdit")}
         </Button>
 
         <Button
@@ -238,7 +241,7 @@ export function ImportView({ initialSource }: { initialSource?: string | undefin
           onClick={() => void handleSaveDirect()}
         >
           {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-          Save to library
+          {t("import.saveLibrary")}
         </Button>
       </PanelHeader>
 
@@ -249,7 +252,7 @@ export function ImportView({ initialSource }: { initialSource?: string | undefin
           className="flex min-h-0 flex-col border-r border-border bg-panel p-1.5"
         >
           <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Source
+            {t("import.source")}
           </div>
           <div className="space-y-0.5">
             {SOURCES.map((item) => {
@@ -275,9 +278,9 @@ export function ImportView({ initialSource }: { initialSource?: string | undefin
                     )}
                   />
                   <div className="min-w-0">
-                    <div className="text-xs font-medium leading-tight">{item.label}</div>
+                    <div className="text-xs font-medium leading-tight">{t(item.labelKey)}</div>
                     <div className="mt-0.5 truncate text-[10px] text-muted-foreground">
-                      {item.description}
+                      {t(item.descKey)}
                     </div>
                   </div>
                 </button>
@@ -292,7 +295,7 @@ export function ImportView({ initialSource }: { initialSource?: string | undefin
               className="flex w-full items-center gap-2 rounded-sm border border-transparent px-2 py-1.5 text-left text-[11px] text-muted-foreground transition-colors hover:border-border hover:bg-accent/60 hover:text-foreground"
             >
               <CalendarSync className="h-3.5 w-3.5 shrink-0 text-primary" />
-              <span className="truncate">Import event schedule…</span>
+              <span className="truncate">{t("import.importEventSchedule")}</span>
             </button>
           </div>
         </nav>

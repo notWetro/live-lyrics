@@ -44,6 +44,7 @@ import { Switch } from "@/components/ui/switch";
 import { QrSvg } from "@/components/output/QrOverlayView";
 import { contrastTextColor } from "@/domain/settings";
 import { OUTPUT_KINDS } from "@/domain/types";
+import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { isTauri, services } from "@/services";
 import { useActiveSchedule, useLibrary } from "@/state/library";
@@ -96,6 +97,7 @@ export function useDesktopShortcuts() {
 }
 
 export function MenuBar() {
+  const { t } = useT();
   const navigate = useNavigate();
   const schedule = useActiveSchedule();
   const theme = useLibrary((s) => s.settings.general.theme);
@@ -116,30 +118,30 @@ export function MenuBar() {
         <MonitorPlay className="h-3.5 w-3.5 text-live" /> Live Lyrics
       </div>
       <MenubarMenu>
-        <MenubarTrigger className="menu-trigger">File</MenubarTrigger>
+        <MenubarTrigger className="menu-trigger">{t("menu.file")}</MenubarTrigger>
         <MenubarContent className="menu-content">
           <MenubarItem onClick={() => ui().set({ schedulePrompt: { mode: "new", value: "" } })}>
-            New schedule<MenubarShortcut>{M}⇧N</MenubarShortcut>
+            {t("menu.newSchedule")}<MenubarShortcut>{M}⇧N</MenubarShortcut>
           </MenubarItem>
-          <MenubarItem onClick={() => void navigate({ to: "/library/$songId", params: { songId: "new" } })}>New song</MenubarItem>
+          <MenubarItem onClick={() => void navigate({ to: "/library/$songId", params: { songId: "new" } })}>{t("menu.newSong")}</MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={() => void importScheduleFile()}>
-            Open schedule file…<MenubarShortcut>{M}O</MenubarShortcut>
+            {t("menu.openScheduleFile")}<MenubarShortcut>{M}O</MenubarShortcut>
           </MenubarItem>
           <MenubarItem disabled={!schedule} onClick={() => void exportActiveSchedule()}>
-            Save schedule to file…<MenubarShortcut>{M}S</MenubarShortcut>
+            {t("menu.saveScheduleFile")}<MenubarShortcut>{M}S</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
-          <MenubarItem onClick={() => void navigate({ to: "/import" })}>Import songs…</MenubarItem>
+          <MenubarItem onClick={() => void navigate({ to: "/import" })}>{t("menu.importSongs")}</MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={() => void navigate({ to: "/settings" })}>
-            Settings…<MenubarShortcut>{M},</MenubarShortcut>
+            {t("menu.settings")}<MenubarShortcut>{M},</MenubarShortcut>
           </MenubarItem>
           {isTauri() && (
             <>
               <MenubarSeparator />
               <MenubarItem onClick={() => void services.windows.quit()}>
-                {isMac() ? "Quit Live Lyrics" : "Exit"}
+                {isMac() ? t("menu.quitMac") : t("menu.quitOther")}
                 <MenubarShortcut>{isMac() ? "⌘Q" : "Alt+F4"}</MenubarShortcut>
               </MenubarItem>
             </>
@@ -148,100 +150,100 @@ export function MenuBar() {
       </MenubarMenu>
 
       <MenubarMenu>
-        <MenubarTrigger className="menu-trigger">Schedule</MenubarTrigger>
+        <MenubarTrigger className="menu-trigger">{t("menu.schedule")}</MenubarTrigger>
         <MenubarContent className="menu-content">
           <MenubarItem onClick={() => ui().set({ churchToolsOpen: true })}>
-            Import from ChurchTools…
+            {t("menu.importFromChurchTools")}
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem disabled={!schedule} onClick={() => schedule && ui().set({ schedulePrompt: { mode: "rename", value: schedule.name } })}>
-            Rename…
+            {t("menu.rename")}
           </MenubarItem>
           <MenubarItem disabled={!schedule} onClick={() => schedule && useLibrary.getState().duplicateSchedule(schedule.id)}>
-            Duplicate
+            {t("menu.duplicate")}
           </MenubarItem>
           <MenubarItem disabled={!schedule} className="text-destructive" onClick={() => ui().set({ confirmDeleteSchedule: true })}>
-            Delete…
+            {t("menu.delete")}
           </MenubarItem>
         </MenubarContent>
       </MenubarMenu>
 
       <MenubarMenu>
-        <MenubarTrigger className="menu-trigger">View</MenubarTrigger>
+        <MenubarTrigger className="menu-trigger">{t("menu.view")}</MenubarTrigger>
         <MenubarContent className="menu-content">
-          <MenubarItem onClick={() => void navigate({ to: "/" })}>Workspace</MenubarItem>
-          <MenubarItem onClick={() => void navigate({ to: "/library" })}>Song library</MenubarItem>
+          <MenubarItem onClick={() => void navigate({ to: "/" })}>{t("menu.workspace")}</MenubarItem>
+          <MenubarItem onClick={() => void navigate({ to: "/library" })}>{t("menu.songLibrary")}</MenubarItem>
           <MenubarSeparator />
           <MenubarCheckboxItem checked={livePanelOpen} onCheckedChange={() => ui().toggleLivePanel()}>
-            Live panel<MenubarShortcut>Ctrl+L</MenubarShortcut>
+            {t("menu.livePanel")}<MenubarShortcut>Ctrl+L</MenubarShortcut>
           </MenubarCheckboxItem>
           <MenubarSeparator />
-          <MenubarCheckboxItem checked={theme === "dark"} onCheckedChange={() => setTheme("dark")}>Dark theme</MenubarCheckboxItem>
-          <MenubarCheckboxItem checked={theme === "light"} onCheckedChange={() => setTheme("light")}>Light theme</MenubarCheckboxItem>
+          <MenubarCheckboxItem checked={theme === "dark"} onCheckedChange={() => setTheme("dark")}>{t("menu.darkTheme")}</MenubarCheckboxItem>
+          <MenubarCheckboxItem checked={theme === "light"} onCheckedChange={() => setTheme("light")}>{t("menu.lightTheme")}</MenubarCheckboxItem>
           <MenubarSeparator />
           <MenubarItem onClick={() => void services.windows.toggleFullscreen()}>
-            Full screen<MenubarShortcut>F11</MenubarShortcut>
+            {t("menu.fullScreen")}<MenubarShortcut>F11</MenubarShortcut>
           </MenubarItem>
         </MenubarContent>
       </MenubarMenu>
 
       <MenubarMenu>
-        <MenubarTrigger className="menu-trigger">Presentation</MenubarTrigger>
+        <MenubarTrigger className="menu-trigger">{t("menu.presentation")}</MenubarTrigger>
         <MenubarContent className="menu-content">
-          <MenubarItem onClick={sendSelectedLive}>Go live<MenubarShortcut>Enter</MenubarShortcut></MenubarItem>
-          <MenubarItem onClick={() => stepLive(1)}>Next slide<MenubarShortcut>→</MenubarShortcut></MenubarItem>
-          <MenubarItem onClick={() => stepLive(-1)}>Previous slide<MenubarShortcut>←</MenubarShortcut></MenubarItem>
+          <MenubarItem onClick={sendSelectedLive}>{t("menu.goLive")}<MenubarShortcut>Enter</MenubarShortcut></MenubarItem>
+          <MenubarItem onClick={() => stepLive(1)}>{t("menu.nextSlide")}<MenubarShortcut>→</MenubarShortcut></MenubarItem>
+          <MenubarItem onClick={() => stepLive(-1)}>{t("menu.prevSlide")}<MenubarShortcut>←</MenubarShortcut></MenubarItem>
           <MenubarSeparator />
-          <MenubarItem onClick={() => live().clear()}>Clear text<MenubarShortcut>Esc</MenubarShortcut></MenubarItem>
+          <MenubarItem onClick={() => live().clear()}>{t("menu.clearText")}<MenubarShortcut>Esc</MenubarShortcut></MenubarItem>
           <MenubarCheckboxItem checked={outputs.audience.black} onCheckedChange={() => live().toggleBlack("audience")}>
-            Black audience<MenubarShortcut>B</MenubarShortcut>
+            {t("menu.blackAudience")}<MenubarShortcut>B</MenubarShortcut>
           </MenubarCheckboxItem>
           <MenubarCheckboxItem checked={outputs.stage.black} onCheckedChange={() => live().toggleBlack("stage")}>
-            Black stage
+            {t("menu.blackStage")}
           </MenubarCheckboxItem>
-          <MenubarCheckboxItem checked={outputs.livestream.black} onCheckedChange={() => live().toggleBlack("livestream")}>Hide livestream text</MenubarCheckboxItem>
+          <MenubarCheckboxItem checked={outputs.livestream.black} onCheckedChange={() => live().toggleBlack("livestream")}>{t("menu.hideLivestream")}</MenubarCheckboxItem>
           <MenubarSeparator />
           <MenubarItem onClick={() => ui().set({ stageAlertOpen: true })}>
-            Stage alert message…<MenubarShortcut>{M}⇧A</MenubarShortcut>
+            {t("menu.stageAlert")}<MenubarShortcut>{M}⇧A</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <MenubarCheckboxItem disabled={!hasWifiQr} checked={projectQr.stage} onCheckedChange={() => useStageWifi.getState().toggleProjectQr("stage")}>
-            Show Stage Wi-Fi QR on Stage<MenubarShortcut>Q</MenubarShortcut>
+            {t("menu.qrStage")}<MenubarShortcut>Q</MenubarShortcut>
           </MenubarCheckboxItem>
           <MenubarCheckboxItem disabled={!hasWifiQr} checked={projectQr.audience} onCheckedChange={() => useStageWifi.getState().toggleProjectQr("audience")}>
-            Show Stage Wi-Fi QR on Audience<MenubarShortcut>⇧Q</MenubarShortcut>
+            {t("menu.qrAudience")}<MenubarShortcut>⇧Q</MenubarShortcut>
           </MenubarCheckboxItem>
           <MenubarCheckboxItem disabled={!wifiStatus.running} checked={wifiStatus.remoteControl} onCheckedChange={(v) => { void useStageWifi.getState().setRemoteControl(v); }}>
-            Allow Stage Wi-Fi remote clicker
+            {t("menu.remoteClicker")}
           </MenubarCheckboxItem>
         </MenubarContent>
       </MenubarMenu>
 
       <MenubarMenu>
-        <MenubarTrigger className="menu-trigger">Displays</MenubarTrigger>
+        <MenubarTrigger className="menu-trigger">{t("menu.displays")}</MenubarTrigger>
         <MenubarContent className="menu-content">
           {OUTPUT_KINDS.map((k) => (
             <MenubarSub key={k}>
-              <MenubarSubTrigger>{k === "audience" ? "Audience output" : k === "stage" ? "Stage output" : "Livestream output"}</MenubarSubTrigger>
+              <MenubarSubTrigger>{k === "audience" ? t("menu.audienceOutput") : k === "stage" ? t("menu.stageOutput") : t("menu.livestreamOutput")}</MenubarSubTrigger>
               <MenubarSubContent className="menu-content">
-                <MenubarItem onClick={() => void setOutputEnabled(k, true)}>Turn on</MenubarItem>
-                <MenubarItem onClick={() => void setOutputEnabled(k, false)}>Turn off</MenubarItem>
+                <MenubarItem onClick={() => void setOutputEnabled(k, true)}>{t("menu.turnOn")}</MenubarItem>
+                <MenubarItem onClick={() => void setOutputEnabled(k, false)}>{t("menu.turnOff")}</MenubarItem>
                 <MenubarSeparator />
-                <MenubarCheckboxItem checked={outputs[k].enabled} onCheckedChange={(v) => void setOutputEnabled(k, v)}>Output on</MenubarCheckboxItem>
+                <MenubarCheckboxItem checked={outputs[k].enabled} onCheckedChange={(v) => void setOutputEnabled(k, v)}>{t("menu.outputOn")}</MenubarCheckboxItem>
               </MenubarSubContent>
             </MenubarSub>
           ))}
           <MenubarSeparator />
-          <MenubarItem onClick={() => void navigate({ to: "/settings", search: { tab: "displays" } })}>Display settings…</MenubarItem>
+          <MenubarItem onClick={() => void navigate({ to: "/settings", search: { tab: "displays" } })}>{t("menu.displaySettings")}</MenubarItem>
         </MenubarContent>
       </MenubarMenu>
 
       <MenubarMenu>
-        <MenubarTrigger className="menu-trigger">Help</MenubarTrigger>
+        <MenubarTrigger className="menu-trigger">{t("menu.help")}</MenubarTrigger>
         <MenubarContent className="menu-content">
-          <MenubarItem onClick={() => ui().set({ shortcutsOpen: true })}>Keyboard shortcuts</MenubarItem>
+          <MenubarItem onClick={() => ui().set({ shortcutsOpen: true })}>{t("menu.keyboardShortcuts")}</MenubarItem>
           <MenubarSeparator />
-          <MenubarItem onClick={() => ui().set({ aboutOpen: true })}>About Live Lyrics</MenubarItem>
+          <MenubarItem onClick={() => ui().set({ aboutOpen: true })}>{t("menu.about")}</MenubarItem>
         </MenubarContent>
       </MenubarMenu>
     </Menubar>
@@ -307,6 +309,7 @@ function NavTool({ to, icon: Icon, label }: { to: "/" | "/library" | "/import" |
 const Sep = () => <div className="mx-1.5 h-6 w-px bg-border" />;
 
 export function Toolbar() {
+  const { t } = useT();
   const outputs = useLive((s) => s.outputs);
   const livePanelOpen = useUi((s) => s.livePanelOpen);
   const live = useLive.getState;
@@ -315,35 +318,35 @@ export function Toolbar() {
   return (
     <div className="flex h-11 shrink-0 items-center gap-0.5 border-b border-border bg-panel px-1.5">
       <div className="flex h-full items-stretch gap-0.5">
-        <NavTool to="/" icon={LayoutGrid} label="Workspace" />
-        <NavTool to="/library" icon={Music2} label="Library" />
-        <NavTool to="/import" icon={FileInput} label="Import" />
-        <NavTool to="/settings" icon={Settings2} label="Settings" />
+        <NavTool to="/" icon={LayoutGrid} label={t("toolbar.workspace")} />
+        <NavTool to="/library" icon={Music2} label={t("toolbar.library")} />
+        <NavTool to="/import" icon={FileInput} label={t("toolbar.import")} />
+        <NavTool to="/settings" icon={Settings2} label={t("toolbar.settings")} />
       </div>
       <Sep />
-      <ToolButton icon={ChevronLeft} label="Previous" onClick={() => stepLive(-1)} />
+      <ToolButton icon={ChevronLeft} label={t("toolbar.previous")} onClick={() => stepLive(-1)} />
       <ToolButton
         icon={Send}
-        label="Go live"
+        label={t("toolbar.goLive")}
         onClick={sendSelectedLive}
         className="border-live/30 bg-live/10 font-medium text-live hover:border-live/60 hover:bg-live/20 hover:text-live"
       />
-      <ToolButton icon={ChevronRight} label="Next" onClick={() => stepLive(1)} />
+      <ToolButton icon={ChevronRight} label={t("toolbar.next")} onClick={() => stepLive(1)} />
       <Sep />
-      <ToolButton icon={Eraser} label="Clear" onClick={() => live().clear()} />
+      <ToolButton icon={Eraser} label={t("toolbar.clear")} onClick={() => live().clear()} />
       <ToolButton
         icon={Moon}
-        label="Black"
+        label={t("toolbar.black")}
         active={outputs.audience.black}
         className={outputs.audience.black ? "border-preview/50! bg-preview/15! text-preview!" : undefined}
         onClick={() => live().toggleBlack("audience")}
       />
       <Sep />
-      <ToolButton icon={MonitorPlay} label="Audience" active={outputs.audience.enabled} led={outputLed("audience")} onClick={() => void toggleOutput("audience")} />
-      <ToolButton icon={MonitorSpeaker} label="Stage" active={outputs.stage.enabled} led={outputLed("stage")} onClick={() => void toggleOutput("stage")} />
-      <ToolButton icon={Tv} label="Livestream" active={outputs.livestream.enabled} led={outputLed("livestream")} onClick={() => void toggleOutput("livestream")} />
+      <ToolButton icon={MonitorPlay} label={t("toolbar.audience")} active={outputs.audience.enabled} led={outputLed("audience")} onClick={() => void toggleOutput("audience")} />
+      <ToolButton icon={MonitorSpeaker} label={t("toolbar.stage")} active={outputs.stage.enabled} led={outputLed("stage")} onClick={() => void toggleOutput("stage")} />
+      <ToolButton icon={Tv} label={t("toolbar.livestream")} active={outputs.livestream.enabled} led={outputLed("livestream")} onClick={() => void toggleOutput("livestream")} />
       <div className="ml-auto" />
-      <ToolButton icon={PanelRight} label="Live panel" active={livePanelOpen} onClick={() => useUi.getState().toggleLivePanel()} />
+      <ToolButton icon={PanelRight} label={t("toolbar.livePanel")} active={livePanelOpen} onClick={() => useUi.getState().toggleLivePanel()} />
     </div>
   );
 }
@@ -473,6 +476,7 @@ function StageWifiStatusCell() {
 }
 
 function StageAlertStatusCell() {
+  const { t } = useT();
   const stageAlert = useLive((s) => s.stageAlert);
   const alertColor = useLibrary((s) => s.settings.stage.alertColor || "#f59e0b");
   const open = useUi((s) => s.stageAlertOpen);
@@ -504,7 +508,7 @@ function StageAlertStatusCell() {
             <button
               type="button"
               aria-label="Stage alert"
-              title={`Send alert to Stage display (${M}⇧A)`}
+              title={`${t("status.stageAlert")} (${M}⇧A)`}
               style={stageAlert ? { backgroundColor: alertColor, color: fg } : undefined}
               className={cn(
                 "flex h-4.5 max-w-52 items-center gap-1 rounded-sm px-1.5 text-[11px] transition-colors",
@@ -514,14 +518,14 @@ function StageAlertStatusCell() {
               )}
             >
               <Megaphone className="h-3 w-3 shrink-0" />
-              <span className="truncate">{stageAlert ? `Alert: ${stageAlert}` : "Stage alert"}</span>
+              <span className="truncate">{stageAlert ? t("status.alertPrefix", { text: stageAlert }) : t("status.stageAlert")}</span>
             </button>
           </PopoverTrigger>
           {stageAlert && (
             <button
               type="button"
               aria-label="Clear stage alert"
-              title="Clear stage alert"
+              title={t("status.clearAlert")}
               onClick={() => useLive.getState().clearStageAlert()}
               className="flex h-4 w-4 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
             >
@@ -533,7 +537,7 @@ function StageAlertStatusCell() {
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 font-semibold">
               <Megaphone className="h-3.5 w-3.5" style={{ color: alertColor }} />
-              Stage alert
+              {t("status.stageAlert")}
             </span>
             <span className="font-mono text-[10px] text-muted-foreground">{M}⇧A</span>
           </div>
@@ -549,24 +553,24 @@ function StageAlertStatusCell() {
               aria-label="Stage alert message"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="e.g. Kind abholen · Mikro 2 aus…"
+              placeholder={t("status.stageAlertPlaceholder")}
               className="h-8 text-xs"
             />
             <div className="flex items-center justify-between gap-2">
               {stageAlert ? (
                 <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs text-destructive hover:text-destructive" onClick={clear}>
-                  Clear alert
+                  {t("status.clearAlert")}
                 </Button>
               ) : (
                 <span />
               )}
               <Button type="submit" size="sm" className="h-7 gap-1 px-2.5 text-xs" disabled={!draft.trim()}>
-                <Send className="h-3 w-3" /> Show on stage
+                <Send className="h-3 w-3" /> {t("status.showOnStage")}
               </Button>
             </div>
           </form>
           <p className="text-[10px] leading-snug text-muted-foreground">
-            Shown at the bottom of the Stage display &amp; Stage Wi-Fi tablets only — never on Audience or Livestream.
+            {t("status.stageAlertHint")}
           </p>
         </PopoverContent>
       </Popover>
@@ -575,18 +579,21 @@ function StageAlertStatusCell() {
 }
 
 export function StatusBar({ leds }: { leds: ReactNode }) {
+  const { t } = useT();
   const frames = useFrames();
   const schedule = useActiveSchedule();
   const a = frames.audience;
   return (
     <footer className="flex h-6 shrink-0 items-center border-t border-border bg-panel-header text-[11px] text-muted-foreground">
       <StageAlertStatusCell />
-      <Cell>{isTauri() ? "Desktop" : "Browser preview"} · saved locally</Cell>
+      <Cell>{isTauri() ? t("status.desktop") : t("status.browserPreview")} · {t("status.savedLocally")}</Cell>
       <Cell className="min-w-0 flex-1">
-        <span className="truncate">{schedule?.name ?? "No schedule"}</span>
+        <span className="truncate">{schedule?.name ?? t("status.noSchedule")}</span>
       </Cell>
       <Cell className="min-w-0">
-        <span className="truncate">{a.slide ? `On air: ${a.title} · ${a.slideNumber}/${a.slideCount}` : "Nothing on air"}</span>
+        <span className="truncate">
+          {a.slide ? t("status.onAir", { title: a.title, num: a.slideNumber, total: a.slideCount }) : t("status.nothingOnAir")}
+        </span>
       </Cell>
       <StageWifiStatusCell />
       <Cell className="gap-3">{leds}</Cell>

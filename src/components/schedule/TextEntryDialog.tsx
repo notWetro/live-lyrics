@@ -8,9 +8,11 @@ import { uid } from "@/domain/id";
 import { textToSlideTexts } from "@/domain/slides";
 import type { ScheduleEntry } from "@/domain/types";
 import { useLibrary } from "@/state/library";
+import { useT } from "@/lib/i18n";
 import { useLive } from "@/state/live";
 
 export function TextEntryDialog({ open, entry, onOpenChange }: { open: boolean; entry?: ScheduleEntry | undefined; onOpenChange: (o: boolean) => void }) {
+  const { t } = useT();
   const editing = entry?.type === "text" ? entry : undefined;
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
@@ -35,10 +37,10 @@ export function TextEntryDialog({ open, entry, onOpenChange }: { open: boolean; 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg gap-3 p-4">
         <DialogHeader>
-          <DialogTitle className="text-sm">{editing ? "Edit text slides" : "Add text slides"}</DialogTitle>
+          <DialogTitle className="text-sm">{editing ? t("dialog.editText") : t("dialog.addText")}</DialogTitle>
         </DialogHeader>
         <div className="space-y-1">
-          <Label htmlFor="text-title" className="text-xs">Title</Label>
+          <Label htmlFor="text-title" className="text-xs">{t("editor.title")}</Label>
           <Input id="text-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Announcements" className="h-8" />
         </div>
         <div className="space-y-1">
@@ -46,8 +48,8 @@ export function TextEntryDialog({ open, entry, onOpenChange }: { open: boolean; 
           <Textarea id="text-body" value={text} onChange={(e) => setText(e.target.value)} rows={10} placeholder="Leave empty to create a single blank slide" className="font-mono text-xs" />
         </div>
         <DialogFooter>
-          <Button size="sm" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button size="sm" onClick={save}>{editing ? "Save" : "Add"}</Button>
+          <Button size="sm" variant="ghost" onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>
+          <Button size="sm" onClick={save}>{editing ? t("common.save") : t("common.add")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

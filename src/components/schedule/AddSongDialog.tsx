@@ -5,11 +5,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { uid } from "@/domain/id";
 import { matchesSearch } from "@/domain/songs";
+import { useT } from "@/lib/i18n";
 import { useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
 import { checkSongFile, refreshSongFolder } from "@/state/songFiles";
 
 export function AddSongDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const { t } = useT();
   const songs = useLibrary((s) => s.songs);
   const revisions = useLibrary((s) => s.revisions);
   const sources = useLibrary((s) => s.songSources);
@@ -42,11 +44,11 @@ export function AddSongDialog({ open, onOpenChange }: { open: boolean; onOpenCha
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg gap-3 p-4">
         <DialogHeader>
-          <DialogTitle className="text-sm">Add song to schedule</DialogTitle>
+          <DialogTitle className="text-sm">{t("dialog.addSong")}</DialogTitle>
         </DialogHeader>
         <div className="relative">
           <Search className="absolute left-2 top-2 h-4 w-4 text-muted-foreground" />
-          <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search title, artist, tag…" className="h-8 pl-8" />
+          <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("library.searchPlaceholder")} className="h-8 pl-8" />
         </div>
         <ul className="max-h-80 overflow-y-auto border border-border">
           {list.map(({ song, rev }) => (

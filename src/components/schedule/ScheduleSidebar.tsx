@@ -13,6 +13,7 @@ import { entryMusic, entrySlides, entryTitle, normalizeSectionColor, SECTION_COL
 import { isOutdated } from "@/domain/songs";
 import type { CountdownEntry, PlaceholderEntry, PresentationEntry, ScheduleEntry } from "@/domain/types";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 import { services, type DroppedFile } from "@/services";
 import { useActiveSchedule, useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
@@ -35,6 +36,7 @@ function selectScheduleEntry(entry: ScheduleEntry) {
 }
 
 export function ScheduleSidebar() {
+  const { t } = useT();
   const navigate = useNavigate();
   const schedule = useActiveSchedule();
   const moveEntry = useLibrary((s) => s.moveEntry);
@@ -118,12 +120,12 @@ export function ScheduleSidebar() {
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <PanelHeader title="Schedule">
+      <PanelHeader title={t("schedule.title")}>
         <ScheduleMenu />
       </PanelHeader>
       <div className="flex items-center gap-1 border-b border-border p-1.5">
         <Button size="sm" className="h-7 flex-1 gap-1 text-xs" onClick={() => setAddSong(true)} disabled={!schedule}>
-          <Plus className="h-3.5 w-3.5" /> Song
+          <Plus className="h-3.5 w-3.5" /> {t("schedule.song")}
         </Button>
         <Button
           size="sm"
@@ -133,40 +135,40 @@ export function ScheduleSidebar() {
           disabled={!schedule}
           title="Add section divider to structure the schedule"
         >
-          <ListMinus className="h-3.5 w-3.5" /> Section
+          <ListMinus className="h-3.5 w-3.5" /> {t("schedule.section")}
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button size="sm" variant="secondary" className="h-7 gap-1 px-2 text-xs" disabled={!schedule} aria-label="Add other schedule item">
-              <Plus className="h-3.5 w-3.5" /> More <ChevronDown className="h-3 w-3 opacity-70" />
+              <Plus className="h-3.5 w-3.5" /> {t("schedule.more")} <ChevronDown className="h-3 w-3 opacity-70" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
             <DropdownMenuItem onClick={() => setBibleOpen(true)}>
-              <BookOpen className="h-3.5 w-3.5" /> Bible passage…
+              <BookOpen className="h-3.5 w-3.5" /> {t("schedule.biblePassage")}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setTextEdit({ open: true })}>
-              <Type className="h-3.5 w-3.5" /> Text slide…
+              <Type className="h-3.5 w-3.5" /> {t("schedule.textSlide")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => void importPresentationFile()}>
-              <ImageIcon className="h-3.5 w-3.5" /> Presentation / Image…
+              <ImageIcon className="h-3.5 w-3.5" /> {t("schedule.presentationImage")}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setSlideshow({ open: true })}>
-              <Images className="h-3.5 w-3.5" /> Image slideshow…
+              <Images className="h-3.5 w-3.5" /> {t("schedule.imageSlideshow")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => setCountdown({ open: true })}>
-              <Timer className="h-3.5 w-3.5" /> Countdown timer…
+              <Timer className="h-3.5 w-3.5" /> {t("schedule.countdownTimer")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {!schedule ? (
-          <p className="p-3 text-xs text-muted-foreground">No schedule. Create one from the menu above.</p>
+          <p className="p-3 text-xs text-muted-foreground">{t("schedule.none")}</p>
         ) : schedule.entries.length === 0 ? (
-          <p className="p-3 text-xs text-muted-foreground">Empty schedule. Add songs or drop files here.</p>
+          <p className="p-3 text-xs text-muted-foreground">{t("schedule.empty")}</p>
         ) : (
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
             <SortableContext items={schedule.entries.map((e) => e.id)} strategy={verticalListSortingStrategy}>
@@ -215,7 +217,7 @@ export function ScheduleSidebar() {
           className="pointer-events-none absolute inset-1.5 z-30 flex flex-col items-center justify-center gap-1.5 rounded-md border-2 border-dashed border-primary bg-panel/95 p-4 text-center"
         >
           <Upload className="h-6 w-6 text-primary" />
-          <div className="text-xs font-semibold">Drop files to add to schedule</div>
+          <div className="text-xs font-semibold">{t("schedule.dropTitle")}</div>
           <div className="text-[11px] text-muted-foreground">PDF · PPTX · PNG/JPG · .ll · .sng · .txt</div>
         </div>
       )}
@@ -258,28 +260,29 @@ function EntryMenuItems({
   onDuplicate: () => void;
   onRemove: () => void;
 }) {
+  const { t } = useT();
   const sectionColor = entry.type === "placeholder" ? normalizeSectionColor(entry.color) : undefined;
   return (
     <>
       {entry.type === "song" && (
         <Item onClick={onEditSong}>
-          <Pencil className="h-3.5 w-3.5" /> Edit song
+          <Pencil className="h-3.5 w-3.5" /> {t("schedule.editSong")}
         </Item>
       )}
       {entry.type === "presentation" && entry.kind === "slideshow" && (
         <Item onClick={onEditSlideshow}>
-          <Pencil className="h-3.5 w-3.5" /> Edit slideshow
+          <Pencil className="h-3.5 w-3.5" /> {t("schedule.editSlideshow")}
         </Item>
       )}
-      {entry.type === "text" && <Item onClick={onEditText}>Edit text</Item>}
-      {entry.type === "countdown" && <Item onClick={onEditCountdown}>Edit countdown</Item>}
+      {entry.type === "text" && <Item onClick={onEditText}>{t("schedule.editText")}</Item>}
+      {entry.type === "countdown" && <Item onClick={onEditCountdown}>{t("schedule.editCountdown")}</Item>}
       {entry.type === "placeholder" && (
         <>
           <Item onClick={onEditPlaceholder}>
-            <Pencil className="h-3.5 w-3.5" /> Edit section
+            <Pencil className="h-3.5 w-3.5" /> {t("schedule.editSection")}
           </Item>
           <div className="px-2 py-1.5" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Color</div>
+            <div className="mb-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{t("schedule.color")}</div>
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -312,13 +315,13 @@ function EntryMenuItems({
           <Separator />
         </>
       )}
-      {outdated && <Item onClick={onUpdate}>Update to latest version</Item>}
+      {outdated && <Item onClick={onUpdate}>{t("schedule.updateLatest")}</Item>}
       <Item onClick={onDuplicate}>
-        <Copy className="h-3.5 w-3.5" /> Duplicate
+        <Copy className="h-3.5 w-3.5" /> {t("menu.duplicate")}
       </Item>
       <Separator />
       <Item className="text-destructive focus:text-destructive" onClick={onRemove}>
-        <Trash2 className="h-3.5 w-3.5" /> Remove
+        <Trash2 className="h-3.5 w-3.5" /> {t("schedule.remove")}
       </Item>
     </>
   );

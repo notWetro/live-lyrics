@@ -16,6 +16,7 @@ import {
 import type { PresentationEntry, PresentationPage } from "@/domain/types";
 import { isImageFileName } from "@/lib/imagePresentation";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 import { services } from "@/services";
 import {
   createImageSlideshowEntry,
@@ -35,6 +36,7 @@ export function SlideshowDialog({
   entry?: PresentationEntry | undefined;
   onOpenChange: (o: boolean) => void;
 }) {
+  const { t } = useT();
   const [title, setTitle] = useState("Slideshow");
   const [pages, setPages] = useState<PresentationPage[]>([]);
   const [autoEnabled, setAutoEnabled] = useState(true);
@@ -164,11 +166,11 @@ export function SlideshowDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[85vh] max-w-2xl flex-col gap-3 p-4">
         <DialogHeader>
-          <DialogTitle className="text-sm">{entry ? "Edit image slideshow" : "Add image slideshow"}</DialogTitle>
+          <DialogTitle className="text-sm">{entry ? t("dialog.editSlideshow") : t("dialog.addSlideshow")}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-1">
-          <Label htmlFor="slideshow-title" className="text-xs">Title</Label>
+          <Label htmlFor="slideshow-title" className="text-xs">{t("editor.title")}</Label>
           <Input
             id="slideshow-title"
             value={title}
@@ -338,10 +340,10 @@ export function SlideshowDialog({
 
         <DialogFooter>
           <Button type="button" size="sm" variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button type="button" size="sm" onClick={() => void save()} disabled={pages.length === 0 || busy || loading}>
-            {busy ? "Working…" : entry ? "Save" : "Add slideshow"}
+            {busy ? "Working…" : entry ? t("common.save") : "Add slideshow"}
           </Button>
         </DialogFooter>
       </DialogContent>

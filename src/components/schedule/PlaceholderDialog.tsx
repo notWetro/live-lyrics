@@ -8,6 +8,7 @@ import { uid } from "@/domain/id";
 import { normalizeSectionColor, SECTION_COLORS } from "@/domain/slides";
 import type { PlaceholderEntry } from "@/domain/types";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 import { useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
 
@@ -20,6 +21,7 @@ export function PlaceholderDialog({
   entry?: PlaceholderEntry | undefined;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useT();
   const [title, setTitle] = useState("");
   const [color, setColor] = useState<string>("");
 
@@ -50,7 +52,7 @@ export function PlaceholderDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm gap-3 p-4">
         <DialogHeader>
-          <DialogTitle className="text-sm">{entry ? "Edit section" : "Add section"}</DialogTitle>
+          <DialogTitle className="text-sm">{entry ? t("dialog.editSection") : t("dialog.addSection")}</DialogTitle>
         </DialogHeader>
         <form
           className="space-y-3"
@@ -151,10 +153,10 @@ export function PlaceholderDialog({
 
           <DialogFooter>
             <Button type="button" size="sm" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" size="sm" disabled={!title.trim()}>
-              {entry ? "Save" : "Add"}
+              {entry ? t("common.save") : t("common.add")}
             </Button>
           </DialogFooter>
         </form>

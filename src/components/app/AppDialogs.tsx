@@ -2,6 +2,8 @@ import { Button } from "@/components/ui/button";
 import { ChurchToolsImportDialog } from "@/components/schedule/ChurchToolsImportDialog";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { APP_VERSION } from "@/domain/appVersion";
+import { useT } from "@/lib/i18n";
 import { services } from "@/services";
 import { useActiveSchedule, useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
@@ -25,7 +27,25 @@ export const SHORTCUTS: [string, string][] = [
   ["Full screen", "F11"],
 ];
 
+const SHORTCUTS_DE: [string, string][] = [
+  ["Nächste Folie", "→  /  Bild ↓  /  Leertaste"],
+  ["Vorherige Folie", "←  /  Bild ↑"],
+  ["Ausgewählte Folie live schalten", "Enter"],
+  ["Text leeren / QR ausblenden", "Esc"],
+  ["Publikum schwarz", "B"],
+  ["Stage-Nachricht (Alert)", "Ctrl+Shift+A"],
+  ["Quick-Jump Song-Teile (wenn aktiv)", "V · C · P · G / ⇧B · I · O · T"],
+  ["Stage-WLAN-QR auf Stage zeigen", "Q"],
+  ["Stage-WLAN-QR auf Publikum zeigen", "Shift+Q"],
+  ["Neuer Ablauf", "Ctrl+Shift+N"],
+  ["Ablaufdatei öffnen", "Ctrl+O"],
+  ["Ablauf in Datei speichern", "Ctrl+S"],
+  ["Einstellungen", "Ctrl+,"],
+  ["Vollbild", "F11"],
+];
+
 export function AppDialogs() {
+  const { t, lang } = useT();
   const ui = useUi();
   const schedule = useActiveSchedule();
   const lib = useLibrary.getState;
@@ -33,7 +53,7 @@ export function AppDialogs() {
 
   const submit = () => {
     if (!prompt) return;
-    const name = prompt.value.trim() || "Untitled schedule";
+    const name = prompt.value.trim() || (lang === "de" ? "Unbenannter Ablauf" : "Untitled schedule");
     if (prompt.mode === "new") {
       lib().createSchedule(name);
       useLive.getState().selectEntry(null);
@@ -46,20 +66,22 @@ export function AppDialogs() {
       <Dialog open={!!prompt} onOpenChange={(o) => !o && ui.set({ schedulePrompt: null })}>
         <DialogContent className="max-w-sm gap-3 p-4">
           <DialogHeader>
-            <DialogTitle className="text-sm">{prompt?.mode === "new" ? "New schedule" : "Rename schedule"}</DialogTitle>
+            <DialogTitle className="text-sm">
+              {prompt?.mode === "new" ? t("dialog.newSchedule") : t("dialog.renameSchedule")}
+            </DialogTitle>
           </DialogHeader>
           <Input
             autoFocus
             aria-label="Schedule name"
             value={prompt?.value ?? ""}
-            placeholder="e.g. Sunday Service – 14 Dec"
+            placeholder={lang === "de" ? "z. B. Gottesdienst – 14. Dez" : "e.g. Sunday Service – 14 Dec"}
             onChange={(e) => prompt && ui.set({ schedulePrompt: { ...prompt, value: e.target.value } })}
             onKeyDown={(e) => e.key === "Enter" && submit()}
             className="h-8"
           />
           <DialogFooter>
-            <Button size="sm" variant="ghost" onClick={() => ui.set({ schedulePrompt: null })}>Cancel</Button>
-            <Button size="sm" onClick={submit}>{prompt?.mode === "new" ? "Create" : "Rename"}</Button>
+            <Button size="sm" variant="ghost" onClick={() => ui.set({ schedulePrompt: null })}>{t("common.cancel")}</Button>
+            <Button size="sm" onClick={submit}>{prompt?.mode === "new" ? t("common.create") : t("common.rename")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -67,11 +89,11 @@ export function AppDialogs() {
       <Dialog open={ui.confirmDeleteSchedule} onOpenChange={(o) => ui.set({ confirmDeleteSchedule: o })}>
         <DialogContent className="max-w-sm gap-3 p-4">
           <DialogHeader>
-            <DialogTitle className="text-sm">Delete “{schedule?.name}”?</DialogTitle>
+            <DialogTitle className="text-sm">{t("dialog.deleteSchedule", { name: schedule?.name ?? "" })}</DialogTitle>
           </DialogHeader>
-          <p className="text-xs text-muted-foreground">Songs stay in the library. This cannot be undone.</p>
+          <p className="text-xs text-muted-foreground">{t("dialog.deleteScheduleHint")}</p>
           <DialogFooter>
-            <Button size="sm" variant="ghost" onClick={() => ui.set({ confirmDeleteSchedule: false })}>Cancel</Button>
+            <Button size="sm" variant="ghost" onClick={() => ui.set({ confirmDeleteSchedule: false })}>{t("common.cancel")}</Button>
             <Button
               size="sm"
               variant="destructive"
@@ -85,7 +107,7 @@ export function AppDialogs() {
                 ui.set({ confirmDeleteSchedule: false });
               }}
             >
-              Delete
+              {t("common.delete")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -99,11 +121,11 @@ export function AppDialogs() {
       <Dialog open={ui.shortcutsOpen} onOpenChange={(o) => ui.set({ shortcutsOpen: o })}>
         <DialogContent className="max-w-md gap-3 p-4">
           <DialogHeader>
-            <DialogTitle className="text-sm">Keyboard shortcuts</DialogTitle>
+            <DialogTitle className="text-sm">{t("dialog.shortcuts")}</DialogTitle>
           </DialogHeader>
           <table className="w-full text-xs">
             <tbody>
-              {SHORTCUTS.map(([what, keys]) => (
+              {(lang === "de" ? SHORTCUTS_DE : SHORTCUTS).map(([what, keys]) => (
                 <tr key={what} className="border-b border-border last:border-0">
                   <td className="py-1.5">{what}</td>
                   <td className="py-1.5 text-right font-mono text-muted-foreground">{keys}</td>
@@ -111,7 +133,7 @@ export function AppDialogs() {
               ))}
             </tbody>
           </table>
-          <p className="text-[11px] text-muted-foreground">On macOS use ⌘ instead of Ctrl.</p>
+          <p className="text-[11px] text-muted-foreground">{t("dialog.shortcutsMac")}</p>
         </DialogContent>
       </Dialog>
 
@@ -120,8 +142,8 @@ export function AppDialogs() {
           <DialogHeader>
             <DialogTitle className="text-sm">Live Lyrics</DialogTitle>
           </DialogHeader>
-          <p className="text-xs text-muted-foreground">Version 0.4.0 · Offline lyrics presentation for churches and live music.</p>
-          <p className="text-xs text-muted-foreground">Library storage: {services.storage.backend}</p>
+          <p className="text-xs text-muted-foreground">{t("dialog.aboutTagline", { version: APP_VERSION })}</p>
+          <p className="text-xs text-muted-foreground">{t("dialog.aboutStorage", { backend: services.storage.backend })}</p>
         </DialogContent>
       </Dialog>
     </>

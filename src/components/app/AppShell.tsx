@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react";
+import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { usePresentationAutoAdvance } from "@/state/autoAdvance";
 import { useLibrary, hydrateLibrary } from "@/state/library";
@@ -31,6 +32,7 @@ export function OutputLed({ kind }: { kind: OutputKind }) {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const { t } = useT();
   const hydrated = useLibrary((s) => s.hydrated);
   const theme = useLibrary((s) => s.settings.general.theme);
   const wifiRunning = useStageWifi((s) => s.status.running);
@@ -55,7 +57,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <MenuBar />
       <Toolbar />
       <main className="min-h-0 flex-1">
-        {hydrated ? children : <div className="p-6 text-muted-foreground">Loading local library…</div>}
+        {hydrated ? children : <div className="p-6 text-muted-foreground">{t("status.loadingLibrary")}</div>}
       </main>
       <StatusBar leds={OUTPUT_KINDS.map((k) => <OutputLed key={k} kind={k} />)} />
       <AppDialogs />
