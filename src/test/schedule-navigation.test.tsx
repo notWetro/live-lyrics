@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
+const navigateMock = vi.fn(async () => {});
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigateMock }));
 vi.mock("@/services", () => ({ services: { storage: { get: async () => null, set: async () => {}, remove: async () => {} } } }));
 vi.mock("@/state/songFiles", () => ({ checkSongFile: vi.fn(async () => false) }));
 vi.mock("@/components/app/AppShell", () => ({ PanelHeader: () => null }));
@@ -8,8 +10,12 @@ vi.mock("@/components/schedule/ScheduleMenu", () => ({ ScheduleMenu: () => null 
 vi.mock("@/components/schedule/AddSongDialog", () => ({ AddSongDialog: () => null }));
 vi.mock("@/components/schedule/TextEntryDialog", () => ({ TextEntryDialog: () => null }));
 vi.mock("@/components/schedule/PlaceholderDialog", () => ({ PlaceholderDialog: () => null }));
+vi.mock("@/components/schedule/BibleDialog", () => ({ BibleDialog: () => null }));
+vi.mock("@/components/schedule/CountdownDialog", () => ({ CountdownDialog: () => null }));
 
 import { ScheduleSidebar } from "@/components/schedule/ScheduleSidebar";
+import { normalizeSectionColor } from "@/domain/slides";
+import type { PlaceholderEntry } from "@/domain/types";
 import { useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
 import { checkSongFile } from "@/state/songFiles";
@@ -75,5 +81,62 @@ describe("schedule arrow navigation", () => {
     fireEvent.keyDown(screen.getAllByRole("button", { name: "Entry actions" })[0] ?? screen.getByLabelText("Schedule entries"), { key: "ArrowDown" });
     fireEvent.keyDown(screen.getByLabelText("Schedule entries"), { key: "ArrowDown", ctrlKey: true });
     expect(useLive.getState().selectedEntryId).toBe("first");
+  });
+
+  it("opens the song editor from a song's right-click context menu", async () => {
+    render(<ScheduleSidebar />);
+    const rows = screen.getAllByTestId("schedule-entry");
+    const songRow = rows[2];
+    if (!songRow) throw new Error("Missing song entry");
+    fireEvent.contextMenu(songRow);
+    const editItem = await screen.findByRole("menuitem", { name: /Edit song/i });
+    fireEvent.click(editItem);
+    await waitFor(() => {
+      expect(checkSongFile).toHaveBeenCalledWith("song-file");
+      expect(navigateMock).toHaveBeenCalledWith({ to: "/library/$songId", params: { songId: "song-file" } });
+    });
+  });
+
+  it("opens the song editor from a song's three-dots menu and omits it on non-songs", async () => {
+    render(<ScheduleSidebar />);
+    const triggers = screen.getAllByRole("button", { name: "Entry actions" });
+    const textTrigger = triggers[0];
+    const songTrigger = triggers[2];
+    if (!textTrigger || !songTrigger) throw new Error("Missing entry action triggers");
+
+    fireEvent.pointerDown(textTrigger, { button: 0, ctrlKey: false });
+    expect(await screen.findByRole("menuitem", { name: /Edit text/i })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /Edit song/i })).not.toBeInTheDocument();
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    fireEvent.pointerDown(songTrigger, { button: 0, ctrlKey: false });
+    const editItem = await screen.findByRole("menuitem", { name: /Edit song/i });
+    fireEvent.click(editItem);
+    await waitFor(() => {
+      expect(checkSongFile).toHaveBeenCalledWith("song-file");
+      expect(navigateMock).toHaveBeenCalledWith({ to: "/library/$songId", params: { songId: "song-file" } });
+    });
+  });
+
+  it("highlights section dividers with a chosen color via the context menu and clears it cleanly", async () => {
+    expect(normalizeSectionColor("#3B82F6")).toBe("#3b82f6");
+    expect(normalizeSectionColor("not-a-color")).toBeUndefined();
+
+    render(<ScheduleSidebar />);
+    const sectionRow = screen.getAllByTestId("schedule-entry")[1];
+    if (!sectionRow) throw new Error("Missing section entry");
+
+    fireEvent.contextMenu(sectionRow);
+    const blueSwatch = await screen.findByRole("button", { name: "Set section color Blue" });
+    fireEvent.click(blueSwatch);
+
+    const updated = useLibrary.getState().schedules["service"]?.entries[1] as PlaceholderEntry;
+    expect(updated.color).toBe("#3b82f6");
+    expect(sectionRow.style.backgroundColor).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear section color" }));
+    const cleared = useLibrary.getState().schedules["service"]?.entries[1] as PlaceholderEntry;
+    expect(cleared.color).toBeUndefined();
   });
 });

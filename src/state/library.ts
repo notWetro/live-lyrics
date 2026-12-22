@@ -6,10 +6,25 @@ import { createSong, reviseSong, updateEntryToLatest } from "@/domain/songs";
 import type { Schedule, ScheduleEntry, Song, SongContent, SongRevision } from "@/domain/types";
 import { services } from "@/services";
 
+export interface SongFolderRef {
+  id: string;
+  label: string;
+}
+
+export interface SongSourceRef {
+  name: string;
+  text: string;
+  modifiedAt: number;
+  folderId?: string;
+}
+
 interface LibraryState {
   hydrated: boolean;
-  songFolder: { id: string; label: string } | null;
-  songSources: Record<string, { name: string; text: string; modifiedAt: number }>;
+  /** Primary connected song folder (first entry of `songFolders`), kept for backwards compatibility. */
+  songFolder: SongFolderRef | null;
+  /** All connected song folders scanned into the library. */
+  songFolders: SongFolderRef[];
+  songSources: Record<string, SongSourceRef>;
   folderError: string | null;
   folderBusy: boolean;
   songs: Record<string, Song>;
@@ -57,6 +72,7 @@ export const useLibrary = create<LibraryState>()(
     (set, get) => ({
       hydrated: false,
       songFolder: null,
+      songFolders: [],
       songSources: {},
       folderError: null,
       folderBusy: false,
@@ -196,11 +212,19 @@ export const useLibrary = create<LibraryState>()(
         activeScheduleId: s.activeScheduleId,
         settings: s.settings,
         songFolder: s.songFolder,
+        songFolders: s.songFolders,
         songSources: s.songSources,
       }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<LibraryState>;
-        return { ...current, ...p, settings: mergeSettings(p.settings) };
+        const folders = p.songFolders?.length ? p.songFolders : p.songFolder ? [p.songFolder] : [];
+        return {
+          ...current,
+          ...p,
+          songFolders: folders,
+          songFolder: folders[0] ?? null,
+          settings: mergeSettings(p.settings),
+        };
       },
     },
   ),
@@ -211,7 +235,8 @@ let hydrating: Promise<void> | null = null;
 export function hydrateLibrary(): Promise<void> {
   hydrating ??= (async () => {
     await useLibrary.persist.rehydrate();
-    if (useLibrary.getState().songFolder) {
+    const state = useLibrary.getState();
+    if (state.songFolders.length > 0 || state.songFolder) {
       const { refreshSongFolder } = await import("./songFiles");
       await refreshSongFolder().catch(() => {});
     }

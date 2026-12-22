@@ -1,15 +1,17 @@
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowUpCircle, ChevronDown, Copy, FileText, GripVertical, Image as ImageIcon, MoreHorizontal, Music, Plus, Presentation, Trash2, Type, ListMinus, BookOpen, Timer, Upload } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { ArrowUpCircle, Ban, ChevronDown, Copy, FileText, GripVertical, Image as ImageIcon, Images, MoreHorizontal, Music, Pencil, Plus, Presentation, Trash2, Type, ListMinus, BookOpen, Timer, Upload } from "lucide-react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PanelHeader } from "@/components/app/AppShell";
-import { entryMusic, entrySlides, entryTitle } from "@/domain/slides";
+import { entryMusic, entrySlides, entryTitle, normalizeSectionColor, SECTION_COLORS } from "@/domain/slides";
 import { isOutdated } from "@/domain/songs";
-import type { CountdownEntry, PlaceholderEntry, ScheduleEntry } from "@/domain/types";
+import type { CountdownEntry, PlaceholderEntry, PresentationEntry, ScheduleEntry } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { services, type DroppedFile } from "@/services";
 import { useActiveSchedule, useLibrary } from "@/state/library";
@@ -23,6 +25,7 @@ import { ScheduleMenu } from "./ScheduleMenu";
 import { PlaceholderDialog } from "./PlaceholderDialog";
 import { BibleDialog } from "./BibleDialog";
 import { CountdownDialog } from "./CountdownDialog";
+import { SlideshowDialog } from "./SlideshowDialog";
 
 function selectScheduleEntry(entry: ScheduleEntry) {
   useLive.getState().selectEntry(entry.id);
@@ -32,6 +35,7 @@ function selectScheduleEntry(entry: ScheduleEntry) {
 }
 
 export function ScheduleSidebar() {
+  const navigate = useNavigate();
   const schedule = useActiveSchedule();
   const moveEntry = useLibrary((s) => s.moveEntry);
   const [addSong, setAddSong] = useState(false);
@@ -39,9 +43,19 @@ export function ScheduleSidebar() {
   const [bibleOpen, setBibleOpen] = useState(false);
   const [placeholder, setPlaceholder] = useState<{ open: boolean; entry?: PlaceholderEntry }>({ open: false });
   const [countdown, setCountdown] = useState<{ open: boolean; entry?: CountdownEntry }>({ open: false });
+  const [slideshow, setSlideshow] = useState<{ open: boolean; entry?: PresentationEntry }>({ open: false });
   const [draggingFiles, setDraggingFiles] = useState(false);
   const dragDepth = useRef(0);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+
+  const openSong = async (songId: string) => {
+    try {
+      await checkSongFile(songId);
+      await navigate({ to: "/library/$songId", params: { songId } });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e));
+    }
+  };
 
   useEffect(() => {
     return services.files?.onFileDrop?.({
@@ -111,9 +125,19 @@ export function ScheduleSidebar() {
         <Button size="sm" variant="secondary" className="h-7 flex-1 gap-1 text-xs" onClick={() => setAddSong(true)} disabled={!schedule}>
           <Plus className="h-3.5 w-3.5" /> Song
         </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          className="h-7 gap-1 px-2 text-xs"
+          onClick={() => setPlaceholder({ open: true })}
+          disabled={!schedule}
+          title="Add section divider to structure the schedule"
+        >
+          <ListMinus className="h-3.5 w-3.5" /> Section
+        </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="secondary" className="h-7 gap-1 px-2.5 text-xs" disabled={!schedule} aria-label="Add other schedule item">
+            <Button size="sm" variant="secondary" className="h-7 gap-1 px-2 text-xs" disabled={!schedule} aria-label="Add other schedule item">
               <Plus className="h-3.5 w-3.5" /> More <ChevronDown className="h-3 w-3 opacity-70" />
             </Button>
           </DropdownMenuTrigger>
@@ -127,12 +151,15 @@ export function ScheduleSidebar() {
             <DropdownMenuItem onClick={() => void importPresentationFile()}>
               <ImageIcon className="h-3.5 w-3.5" /> Presentation / Image…
             </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setSlideshow({ open: true })}>
+              <Images className="h-3.5 w-3.5" /> Image slideshow…
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => setCountdown({ open: true })}>
               <Timer className="h-3.5 w-3.5" /> Countdown timer…
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setPlaceholder({ open: true })}>
-              <ListMinus className="h-3.5 w-3.5" /> Section placeholder…
+              <ListMinus className="h-3.5 w-3.5" /> Section divider…
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -168,7 +195,16 @@ export function ScheduleSidebar() {
                 }}
               >
                 {schedule.entries.map((entry, i) => (
-                  <EntryRow key={entry.id} entry={entry} index={i} onEditText={() => setTextEdit({ open: true, entry })} onEditPlaceholder={() => { if (entry.type === "placeholder") setPlaceholder({ open: true, entry }); }} onEditCountdown={() => { if (entry.type === "countdown") setCountdown({ open: true, entry }); }} />
+                  <EntryRow
+                    key={entry.id}
+                    entry={entry}
+                    index={i}
+                    onEditSong={() => { if (entry.type === "song") void openSong(entry.songId); }}
+                    onEditText={() => setTextEdit({ open: true, entry })}
+                    onEditPlaceholder={() => { if (entry.type === "placeholder") setPlaceholder({ open: true, entry }); }}
+                    onEditCountdown={() => { if (entry.type === "countdown") setCountdown({ open: true, entry }); }}
+                    onEditSlideshow={() => { if (entry.type === "presentation" && entry.kind === "slideshow") setSlideshow({ open: true, entry }); }}
+                  />
                 ))}
               </ul>
             </SortableContext>
@@ -190,14 +226,126 @@ export function ScheduleSidebar() {
       <BibleDialog open={bibleOpen} onOpenChange={setBibleOpen} />
       <PlaceholderDialog open={placeholder.open} entry={placeholder.entry} onOpenChange={(open) => setPlaceholder({ open })} />
       <CountdownDialog open={countdown.open} entry={countdown.entry} onOpenChange={(open) => setCountdown({ open })} />
+      <SlideshowDialog open={slideshow.open} entry={slideshow.entry} onOpenChange={(open) => setSlideshow({ open })} />
     </aside>
   );
 }
 
-function EntryRow({ entry, index, onEditText, onEditPlaceholder, onEditCountdown }: { entry: ScheduleEntry; index: number; onEditText: () => void; onEditPlaceholder: () => void; onEditCountdown: () => void }) {
+function EntryMenuItems({
+  Item,
+  Separator,
+  entry,
+  outdated,
+  onEditSong,
+  onEditText,
+  onEditCountdown,
+  onEditPlaceholder,
+  onEditSlideshow,
+  onSetPlaceholderColor,
+  onUpdate,
+  onDuplicate,
+  onRemove,
+}: {
+  Item: ComponentType<{ className?: string; onClick?: () => void; children?: ReactNode }>;
+  Separator: ComponentType;
+  entry: ScheduleEntry;
+  outdated: boolean;
+  onEditSong: () => void;
+  onEditText: () => void;
+  onEditCountdown: () => void;
+  onEditPlaceholder: () => void;
+  onEditSlideshow: () => void;
+  onSetPlaceholderColor: (color?: string) => void;
+  onUpdate: () => void;
+  onDuplicate: () => void;
+  onRemove: () => void;
+}) {
+  const sectionColor = entry.type === "placeholder" ? normalizeSectionColor(entry.color) : undefined;
+  return (
+    <>
+      {entry.type === "song" && (
+        <Item onClick={onEditSong}>
+          <Pencil className="h-3.5 w-3.5" /> Edit song
+        </Item>
+      )}
+      {entry.type === "presentation" && entry.kind === "slideshow" && (
+        <Item onClick={onEditSlideshow}>
+          <Pencil className="h-3.5 w-3.5" /> Edit slideshow
+        </Item>
+      )}
+      {entry.type === "text" && <Item onClick={onEditText}>Edit text</Item>}
+      {entry.type === "countdown" && <Item onClick={onEditCountdown}>Edit countdown</Item>}
+      {entry.type === "placeholder" && (
+        <>
+          <Item onClick={onEditPlaceholder}>
+            <Pencil className="h-3.5 w-3.5" /> Edit section
+          </Item>
+          <div className="px-2 py-1.5" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Color</div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label="Clear section color"
+                title="No color"
+                onClick={() => onSetPlaceholderColor(undefined)}
+                className={cn(
+                  "flex h-4 w-4 items-center justify-center rounded-full border border-border bg-panel-header text-muted-foreground hover:scale-110",
+                  !sectionColor && "ring-1 ring-primary ring-offset-1 ring-offset-popover",
+                )}
+              >
+                <Ban className="h-2.5 w-2.5" />
+              </button>
+              {SECTION_COLORS.map((swatch) => (
+                <button
+                  key={swatch.value}
+                  type="button"
+                  aria-label={`Set section color ${swatch.label}`}
+                  title={swatch.label}
+                  onClick={() => onSetPlaceholderColor(swatch.value)}
+                  style={{ backgroundColor: swatch.value }}
+                  className={cn(
+                    "h-4 w-4 rounded-full transition-transform hover:scale-110",
+                    sectionColor === swatch.value && "ring-1 ring-foreground ring-offset-1 ring-offset-popover",
+                  )}
+                />
+              ))}
+            </div>
+          </div>
+          <Separator />
+        </>
+      )}
+      {outdated && <Item onClick={onUpdate}>Update to latest version</Item>}
+      <Item onClick={onDuplicate}>
+        <Copy className="h-3.5 w-3.5" /> Duplicate
+      </Item>
+      <Separator />
+      <Item className="text-destructive focus:text-destructive" onClick={onRemove}>
+        <Trash2 className="h-3.5 w-3.5" /> Remove
+      </Item>
+    </>
+  );
+}
+
+function EntryRow({
+  entry,
+  index,
+  onEditSong,
+  onEditText,
+  onEditPlaceholder,
+  onEditCountdown,
+  onEditSlideshow,
+}: {
+  entry: ScheduleEntry;
+  index: number;
+  onEditSong: () => void;
+  onEditText: () => void;
+  onEditPlaceholder: () => void;
+  onEditCountdown: () => void;
+  onEditSlideshow: () => void;
+}) {
   const revisions = useLibrary((s) => s.revisions);
   const songs = useLibrary((s) => s.songs);
-  const { removeEntry, duplicateEntry, updateEntryToLatest } = useLibrary.getState();
+  const { removeEntry, duplicateEntry, updateEntry, updateEntryToLatest } = useLibrary.getState();
   const selected = useLive((s) => s.selectedEntryId === entry.id);
   const isLive = useLive((s) => !s.cleared && s.liveEntryId === entry.id);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: entry.id });
@@ -206,89 +354,134 @@ function EntryRow({ entry, index, onEditText, onEditPlaceholder, onEditCountdown
   const count = entrySlides(entry, revisions).length;
   const music = entryMusic(entry, revisions);
   const musicLabel = music ? [music.arrangement?.name, music.key, music.bpm ? `${music.bpm} BPM` : ""].filter(Boolean).join(" · ") : "";
+  const sectionColor = entry.type === "placeholder" ? normalizeSectionColor(entry.color) : undefined;
   const remove = () => {
     removeEntry(entry.id);
     if (entry.type === "presentation") void removePresentationIfUnused(entry.presentationId);
   };
+  const setPlaceholderColor = (color?: string) => {
+    if (entry.type !== "placeholder") return;
+    const normalized = normalizeSectionColor(color);
+    const next = { id: entry.id, type: "placeholder" as const, title: entry.title, ...(normalized ? { color: normalized } : {}) };
+    updateEntry(next);
+  };
+  const menuProps = {
+    entry,
+    outdated,
+    onEditSong,
+    onEditText,
+    onEditCountdown,
+    onEditPlaceholder,
+    onEditSlideshow,
+    onSetPlaceholderColor: setPlaceholderColor,
+    onUpdate: () => updateEntryToLatest(entry.id),
+    onDuplicate: () => duplicateEntry(entry.id),
+    onRemove: remove,
+  };
 
   return (
-    <li
-      ref={setNodeRef}
-      tabIndex={selected ? 0 : -1}
-      aria-current={selected ? "true" : undefined}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn(
-        "group flex h-11 cursor-default items-center gap-1.5 border-b border-border/60 pr-1 text-sm",
-        selected ? "bg-accent" : "hover:bg-accent/50",
-        isDragging && "relative z-10 opacity-80 shadow-lg",
-        entry.type === "placeholder" && "border-y border-border bg-panel-header",
-      )}
-      onClick={(e) => {
-        selectScheduleEntry(entry);
-        if (e.target instanceof HTMLElement && !e.target.closest("button")) e.currentTarget.focus({ preventScroll: true });
-      }}
-      data-testid="schedule-entry"
-    >
-      <span className={cn("h-full w-0.5 shrink-0", isLive ? "bg-live" : selected ? "bg-primary" : "bg-transparent")} />
-      <button {...attributes} {...listeners} className="cursor-grab text-muted-foreground/50 hover:text-foreground" aria-label="Drag to reorder">
-        <GripVertical className="h-3.5 w-3.5" />
-      </button>
-      <span className="w-4 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">{index + 1}</span>
-      {entry.type === "song" ? (
-        <Music className="h-3.5 w-3.5 shrink-0 text-primary" />
-      ) : entry.type === "presentation" ? (
-        <Presentation className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-      ) : entry.type === "countdown" ? (
-        <Timer className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-      ) : entry.type === "placeholder" ? (
-        <ListMinus className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-      ) : (
-        <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-      )}
-      <div className="min-w-0 flex-1">
-        <div className={cn("truncate leading-tight", entry.type === "placeholder" && "text-xs font-semibold uppercase")}>{entryTitle(entry, revisions)}</div>
-        <div className="truncate text-[11px] leading-tight text-muted-foreground">
-          {entry.type === "placeholder" ? (
-            "Placeholder"
-          ) : (
-            <>
-              {entry.type === "song" ? (musicLabel ? `${musicLabel} · rev ${rev?.rev ?? "?"}` : `Song · rev ${rev?.rev ?? "?"}`) : entry.type === "presentation" ? (count === 1 ? "Image / Slide" : "Presentation") : entry.type === "countdown" ? "Countdown" : "Text"} · {count} {count === 1 ? "slide" : "slides"}
-            </>
-          )}
-        </div>
-      </div>
-      {outdated && (
-        <button
-          title="A newer version of this song exists. Click to update."
-          className="flex items-center gap-0.5 rounded-sm bg-preview/15 px-1 text-[10px] font-medium text-preview"
-          onClick={(e) => {
-            e.stopPropagation();
-            updateEntryToLatest(entry.id);
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <li
+          ref={setNodeRef}
+          tabIndex={selected ? 0 : -1}
+          aria-current={selected ? "true" : undefined}
+          style={{
+            transform: CSS.Transform.toString(transform),
+            transition,
+            ...(sectionColor
+              ? {
+                  backgroundColor: selected ? `${sectionColor}38` : `${sectionColor}1f`,
+                  borderTopColor: `${sectionColor}55`,
+                  borderBottomColor: `${sectionColor}55`,
+                }
+              : {}),
           }}
+          className={cn(
+            "group flex cursor-default items-center gap-1.5 border-b border-border/60 pr-1 text-sm",
+            entry.type === "placeholder" ? "h-9 border-y border-border bg-panel-header" : "h-11",
+            selected && !sectionColor && "bg-accent",
+            !selected && !sectionColor && "hover:bg-accent/50",
+            isDragging && "relative z-10 opacity-80 shadow-lg",
+          )}
+          onClick={(e) => {
+            selectScheduleEntry(entry);
+            if (e.target instanceof HTMLElement && !e.target.closest("button")) e.currentTarget.focus({ preventScroll: true });
+          }}
+          data-testid="schedule-entry"
         >
-          <ArrowUpCircle className="h-3 w-3" /> Update
-        </button>
-      )}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-          <Button size="icon" variant="ghost" className="h-6 w-6 opacity-60 group-hover:opacity-100" aria-label="Entry actions">
-            <MoreHorizontal className="h-3.5 w-3.5" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-          {entry.type === "text" && <DropdownMenuItem onClick={onEditText}>Edit text</DropdownMenuItem>}
-          {entry.type === "countdown" && <DropdownMenuItem onClick={onEditCountdown}>Edit countdown</DropdownMenuItem>}
-          {entry.type === "placeholder" && <DropdownMenuItem onClick={onEditPlaceholder}>Rename placeholder</DropdownMenuItem>}
-          {outdated && <DropdownMenuItem onClick={() => updateEntryToLatest(entry.id)}>Update to latest version</DropdownMenuItem>}
-          <DropdownMenuItem onClick={() => duplicateEntry(entry.id)}>
-            <Copy className="h-3.5 w-3.5" /> Duplicate
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={remove}>
-            <Trash2 className="h-3.5 w-3.5" /> Remove
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </li>
+          <span
+            className={cn(
+              "h-full shrink-0",
+              sectionColor ? "w-1.5" : "w-0.5",
+              !sectionColor && (isLive ? "bg-live" : selected ? "bg-primary" : "bg-transparent"),
+            )}
+            style={sectionColor ? { backgroundColor: sectionColor } : undefined}
+          />
+          <button {...attributes} {...listeners} className="cursor-grab text-muted-foreground/50 hover:text-foreground" aria-label="Drag to reorder">
+            <GripVertical className="h-3.5 w-3.5" />
+          </button>
+          <span className="w-4 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">{index + 1}</span>
+          {entry.type === "song" ? (
+            <Music className="h-3.5 w-3.5 shrink-0 text-primary" />
+          ) : entry.type === "presentation" ? (
+            entry.kind === "slideshow" ? (
+              <Images className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            ) : (
+              <Presentation className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            )
+          ) : entry.type === "countdown" ? (
+            <Timer className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          ) : entry.type === "placeholder" ? (
+            <ListMinus
+              className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+              style={sectionColor ? { color: sectionColor } : undefined}
+            />
+          ) : (
+            <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          )}
+          <div className="min-w-0 flex-1">
+            <div className={cn("truncate leading-tight", entry.type === "placeholder" && "text-xs font-semibold uppercase tracking-wide")}>{entryTitle(entry, revisions)}</div>
+            {entry.type !== "placeholder" && (
+              <div className="truncate text-[11px] leading-tight text-muted-foreground">
+                {entry.type === "song"
+                  ? (musicLabel ? `${musicLabel} · rev ${rev?.rev ?? "?"}` : `Song · rev ${rev?.rev ?? "?"}`)
+                  : entry.type === "presentation"
+                    ? (entry.kind === "slideshow" ? "Slideshow" : count === 1 ? "Image / Slide" : "Presentation")
+                    : entry.type === "countdown"
+                      ? "Countdown"
+                      : "Text"} · {count} {count === 1 ? "slide" : "slides"}
+                {entry.type === "presentation" && entry.autoAdvance?.enabled && count > 1 && ` · Auto ${entry.autoAdvance.intervalSeconds}s`}
+              </div>
+            )}
+          </div>
+          {outdated && (
+            <button
+              title="A newer version of this song exists. Click to update."
+              className="flex items-center gap-0.5 rounded-sm bg-preview/15 px-1 text-[10px] font-medium text-preview"
+              onClick={(e) => {
+                e.stopPropagation();
+                updateEntryToLatest(entry.id);
+              }}
+            >
+              <ArrowUpCircle className="h-3 w-3" /> Update
+            </button>
+          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+              <Button size="icon" variant="ghost" className="h-6 w-6 opacity-60 group-hover:opacity-100" aria-label="Entry actions">
+                <MoreHorizontal className="h-3.5 w-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+              <EntryMenuItems Item={DropdownMenuItem} Separator={DropdownMenuSeparator} {...menuProps} />
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </li>
+      </ContextMenuTrigger>
+      <ContextMenuContent onClick={(e) => e.stopPropagation()}>
+        <EntryMenuItems Item={ContextMenuItem} Separator={ContextMenuSeparator} {...menuProps} />
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }

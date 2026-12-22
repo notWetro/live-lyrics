@@ -16,6 +16,8 @@ interface LiveState {
   selectEntry(id: string | null): void;
   selectSlide(index: number): void;
   goLive(entryId: string, slideIndex: number): void;
+  /** Advances the live slide within the same entry without stealing selection if another entry is previewed. */
+  advanceLiveSlide(entryId: string, slideIndex: number): void;
   clear(): void;
   toggleBlack(kind: OutputKind): void;
   setEnabled(kind: OutputKind, enabled: boolean): void;
@@ -33,6 +35,15 @@ export const useLive = create<LiveState>()((set) => ({
   selectSlide: (index) => set({ selectedSlideIndex: index }),
   goLive: (entryId, slideIndex) =>
     set({ liveEntryId: entryId, liveSlideIndex: slideIndex, selectedEntryId: entryId, selectedSlideIndex: slideIndex, cleared: false }),
+  advanceLiveSlide: (entryId, slideIndex) =>
+    set((s) => {
+      if (s.cleared || s.liveEntryId !== entryId) return s;
+      const syncSelection = s.selectedEntryId === entryId;
+      return {
+        liveSlideIndex: slideIndex,
+        ...(syncSelection ? { selectedSlideIndex: slideIndex } : {}),
+      };
+    }),
   clear: () => set({ cleared: true }),
   toggleBlack: (kind) =>
     set((s) => ({ outputs: { ...s.outputs, [kind]: { ...s.outputs[kind], black: !s.outputs[kind].black } } })),

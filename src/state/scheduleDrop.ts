@@ -7,9 +7,10 @@ import type { SongContent, SongEntry, SongRevision, TextEntry } from "@/domain/t
 import type { DroppedFile } from "@/services";
 import { useLibrary } from "./library";
 import { useLive } from "./live";
-import { importPresentationData } from "./presentations";
+import { importImageSlideshowData, importPresentationData } from "./presentations";
 import { importScheduleText } from "./scheduleFiles";
 
+const IMAGE_EXT = /\.(png|jpe?g|webp)$/i;
 const PRESENTATION_EXT = /\.(pdf|pptx|png|jpe?g|webp)$/i;
 const SONG_EXT = /\.(ll|sng)$/i;
 const TEXT_EXT = /\.(txt|md)$/i;
@@ -40,7 +41,25 @@ export async function handleDroppedScheduleFiles(files: DroppedFile[]): Promise<
   if (files.length === 0) return 0;
   let added = 0;
 
-  for (const file of files) {
+  // Dropping 2+ images together creates one image slideshow instead of separate 1-slide entries.
+  const imageFiles = files.filter((f) => IMAGE_EXT.test(f.name));
+  const otherFiles = imageFiles.length >= 2 ? files.filter((f) => !IMAGE_EXT.test(f.name)) : files;
+
+  if (imageFiles.length >= 2) {
+    if (!useLibrary.getState().activeScheduleId) {
+      toast.error("Create or select a schedule first.");
+      return 0;
+    }
+    try {
+      const loaded = await Promise.all(imageFiles.map(async (f) => ({ name: f.name, data: await f.readBinary() })));
+      const entry = await importImageSlideshowData(loaded);
+      if (entry) added += 1;
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not read slideshow images.");
+    }
+  }
+
+  for (const file of otherFiles) {
     const name = file.name;
     const lower = name.toLowerCase();
 

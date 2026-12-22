@@ -13,7 +13,16 @@ import { LivestreamSlide } from "@/components/output/LivestreamSlide";
 import { AudienceSlide } from "@/components/output/AudienceSlide";
 import { ScaledCanvas } from "@/components/output/ScaledCanvas";
 import { StageView } from "@/components/output/StageView";
-import { FONT_OPTIONS, resolveAudienceStyle, type PptxImportMode, type Settings } from "@/domain/settings";
+import {
+  clampStageCurrentShare,
+  FONT_OPTIONS,
+  resolveAudienceStyle,
+  STAGE_CURRENT_SHARE_RANGE,
+  type DateFormat,
+  type EndOfEntryAction,
+  type PptxImportMode,
+  type Settings,
+} from "@/domain/settings";
 import { services, type DisplayInfo, type OfficeConverterKind } from "@/services";
 import { useLibrary } from "@/state/library";
 import { syncOpenOutputDisplay, useFrames } from "@/state/presentation";
@@ -84,6 +93,28 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
             <Row label="Time format">
               <Choice value={g.timeFormat ?? "24h"} onChange={(v) => set("general", { timeFormat: v as "24h" | "12h" })} options={[{ value: "24h", label: "24-hour (14:30)" }, { value: "12h", label: "12-hour (2:30 PM)" }]} />
             </Row>
+            <Row label="Date format">
+              <Choice
+                value={g.dateFormat ?? "DMY"}
+                onChange={(v) => set("general", { dateFormat: v as DateFormat })}
+                options={[
+                  { value: "DMY", label: "DD.MM.YYYY (22.12.2026)" },
+                  { value: "YMD", label: "YYYY-MM-DD (2026-12-22)" },
+                  { value: "MDY", label: "MM/DD/YYYY (12/22/2026)" },
+                ]}
+              />
+            </Row>
+            <Row label="Next on last slide">
+              <Choice
+                value={g.endOfEntryAction ?? "next"}
+                onChange={(v) => set("general", { endOfEntryAction: v as EndOfEntryAction })}
+                options={[
+                  { value: "next", label: "Advance to next schedule item" },
+                  { value: "stay", label: "Stay on last slide (do nothing)" },
+                  { value: "clear", label: "Go black / clear output" },
+                ]}
+              />
+            </Row>
             <Row label="PowerPoint import">
               <Choice
                 value={g.pptxImportMode ?? "auto"}
@@ -136,6 +167,66 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
             <Row label="Layout">
               <Choice value={st.layout} onChange={(v) => set("stage", { layout: v as "split" | "stacked" })} options={[{ value: "split", label: "Current | Next (side by side)" }, { value: "stacked", label: "Current over next" }]} />
             </Row>
+            <Row label="Current / Next size">
+              <div className="flex items-center gap-2">
+                <input
+                  type="range"
+                  min={STAGE_CURRENT_SHARE_RANGE.min}
+                  max={STAGE_CURRENT_SHARE_RANGE.max}
+                  step={STAGE_CURRENT_SHARE_RANGE.step}
+                  aria-label="Stage current slide size"
+                  value={clampStageCurrentShare(st.currentShare)}
+                  onChange={(e) => set("stage", { currentShare: clampStageCurrentShare(Number(e.target.value)) })}
+                  className="h-1.5 w-36 cursor-pointer accent-primary"
+                />
+                <span className="w-20 text-right text-xs tabular-nums text-muted-foreground">
+                  {clampStageCurrentShare(st.currentShare)}% / {100 - clampStageCurrentShare(st.currentShare)}%
+                </span>
+              </div>
+            </Row>
+            <div className="space-y-3 rounded-sm border border-border bg-panel/60 p-3">
+              <Row label="Separate layout for PPT / PDF">
+                <Switch
+                  checked={st.presentationLayoutEnabled ?? false}
+                  onCheckedChange={(v) => set("stage", { presentationLayoutEnabled: v })}
+                  aria-label="Separate stage layout for PPT and PDF"
+                />
+              </Row>
+              {st.presentationLayoutEnabled && (
+                <>
+                  <Row label="PPT / PDF layout">
+                    <Choice
+                      value={st.presentationLayout ?? "split"}
+                      onChange={(v) => set("stage", { presentationLayout: v as "split" | "stacked" | "current-only" })}
+                      options={[
+                        { value: "split", label: "Current | Next (side by side)" },
+                        { value: "stacked", label: "Current over next" },
+                        { value: "current-only", label: "Current slide only (no next)" },
+                      ]}
+                    />
+                  </Row>
+                  {(st.presentationLayout ?? "split") !== "current-only" && (
+                    <Row label="PPT / PDF current / next size">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="range"
+                          min={STAGE_CURRENT_SHARE_RANGE.min}
+                          max={STAGE_CURRENT_SHARE_RANGE.max}
+                          step={STAGE_CURRENT_SHARE_RANGE.step}
+                          aria-label="Stage PPT/PDF current slide size"
+                          value={clampStageCurrentShare(st.presentationCurrentShare, STAGE_CURRENT_SHARE_RANGE.presentationDefault)}
+                          onChange={(e) => set("stage", { presentationCurrentShare: clampStageCurrentShare(Number(e.target.value), STAGE_CURRENT_SHARE_RANGE.presentationDefault) })}
+                          className="h-1.5 w-36 cursor-pointer accent-primary"
+                        />
+                        <span className="w-20 text-right text-xs tabular-nums text-muted-foreground">
+                          {clampStageCurrentShare(st.presentationCurrentShare, STAGE_CURRENT_SHARE_RANGE.presentationDefault)}% / {100 - clampStageCurrentShare(st.presentationCurrentShare, STAGE_CURRENT_SHARE_RANGE.presentationDefault)}%
+                        </span>
+                      </div>
+                    </Row>
+                  )}
+                </>
+              )}
+            </div>
             {([
               ["showCurrent", "Current slide"],
               ["showNext", "Next slide"],
@@ -183,13 +274,13 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
           <ScaledCanvas className="aspect-video w-full border border-border">
             <AudienceSlide slide={frames.audience.slide ?? { text: sampleText, index: 0, sectionType: "verse", sectionLabel: "Verse 1" }} title={frames.audience.slide ? frames.audience.title : "Amazing Grace"} next={frames.audience.next} style={resolveAudienceStyle(settings)} music={frames.audience.key ? frames.audience : { key: "G", bpm: 76 }} />
           </ScaledCanvas>
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Livestream preview</div>
-          <ScaledCanvas className="aspect-video w-full border border-border bg-muted">
-            <LivestreamSlide slide={frames.livestream.slide ?? { key: "sample", text: sampleText, index: 0, sectionType: "verse", sectionLabel: "Verse 1" }} title={frames.livestream.slide ? frames.livestream.title : "Amazing Grace"} style={ls} />
-          </ScaledCanvas>
           <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Stage preview</div>
           <ScaledCanvas className="aspect-video w-full border border-border">
             <StageView frame={{ ...frames.stage, enabled: true }} />
+          </ScaledCanvas>
+          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Livestream preview</div>
+          <ScaledCanvas className="aspect-video w-full border border-border bg-muted">
+            <LivestreamSlide slide={frames.livestream.slide ?? { key: "sample", text: sampleText, index: 0, sectionType: "verse", sectionLabel: "Verse 1" }} title={frames.livestream.slide ? frames.livestream.title : "Amazing Grace"} style={ls} />
           </ScaledCanvas>
         </div>
       </Tabs>

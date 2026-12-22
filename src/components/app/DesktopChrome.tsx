@@ -1,4 +1,5 @@
 import { formatClock } from "@/domain/countdown";
+import { formatDate } from "@/domain/date";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Check,
@@ -300,13 +301,18 @@ export function Toolbar() {
 }
 
 function Clock() {
-  const format = useLibrary((s) => s.settings.general.timeFormat ?? "24h");
+  const timeFormat = useLibrary((s) => s.settings.general.timeFormat ?? "24h");
+  const dateFormat = useLibrary((s) => s.settings.general.dateFormat ?? "DMY");
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(t);
   }, []);
-  return <span className="tabular-nums">{formatClock(now.getHours(), now.getMinutes(), format, now.getSeconds())}</span>;
+  return (
+    <span className="tabular-nums">
+      {formatDate(now, dateFormat)} · {formatClock(now.getHours(), now.getMinutes(), timeFormat, now.getSeconds())}
+    </span>
+  );
 }
 
 function Cell({ children, className }: { children: ReactNode; className?: string }) {

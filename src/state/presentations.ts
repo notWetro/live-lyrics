@@ -3,11 +3,14 @@ import { toast } from "sonner";
 import { create } from "zustand";
 import { uid } from "@/domain/id";
 import {
+  normalizeAutoAdvance,
   presentationDecodeWindow,
   presentationPreloadOrder,
+  sortNamedFiles,
   type PreloadDeckHint,
 } from "@/domain/presentations";
 import type {
+  PresentationAutoAdvance,
   PresentationBundle,
   PresentationEntry,
   PresentationMedia,
@@ -407,6 +410,94 @@ export async function importPresentationFile(): Promise<PresentationEntry | null
   const file = await services.files.pickBinaryFile([".pdf", ".pptx", ".png", ".jpg", ".jpeg", ".webp"]);
   if (!file) return null;
   return importPresentationData(file.name, file.data);
+}
+
+/** Renders a list of image files onto 1920x1080 pages in natural filename order. */
+export async function renderImageFiles(
+  files: { name: string; data: ArrayBuffer }[],
+  onProgress?: (done: number, total: number) => void,
+): Promise<PresentationPage[]> {
+  const { renderImagePresentation } = await import("@/lib/imagePresentation");
+  const sorted = sortNamedFiles(files);
+  const pages: PresentationPage[] = [];
+  for (const [index, file] of sorted.entries()) {
+    const rendered = await renderImagePresentation(file.data, file.name);
+    pages.push(...rendered);
+    onProgress?.(index + 1, sorted.length);
+  }
+  return pages;
+}
+
+/** Saves an image slideshow entry and inserts it into the active schedule. */
+export async function createImageSlideshowEntry(
+  title: string,
+  pages: PresentationPage[],
+  autoAdvance?: Partial<PresentationAutoAdvance>,
+): Promise<PresentationEntry> {
+  if (pages.length === 0) throw new Error("Add at least one image to create a slideshow.");
+  const cleanTitle = title.trim() || "Slideshow";
+  const meta = await savePresentation(cleanTitle, pages);
+  const entry: PresentationEntry = {
+    id: uid("ent"),
+    type: "presentation",
+    kind: "slideshow",
+    title: meta.name,
+    presentationId: meta.id,
+    pageCount: meta.pageCount,
+    autoAdvance: normalizeAutoAdvance(autoAdvance),
+  };
+  useLibrary.getState().addEntry(entry, useLive.getState().selectedEntryId ?? undefined);
+  useLive.getState().selectEntry(entry.id);
+  return entry;
+}
+
+/** Updates an existing slideshow entry's title, images, and auto-advance settings. */
+export async function updateImageSlideshowEntry(
+  existing: PresentationEntry,
+  title: string,
+  pages: PresentationPage[],
+  autoAdvance?: Partial<PresentationAutoAdvance>,
+): Promise<PresentationEntry> {
+  if (pages.length === 0) throw new Error("A slideshow needs at least one image.");
+  const cleanTitle = title.trim() || "Slideshow";
+  const meta = await savePresentation(cleanTitle, pages);
+  const next: PresentationEntry = {
+    ...existing,
+    kind: "slideshow",
+    title: meta.name,
+    presentationId: meta.id,
+    pageCount: meta.pageCount,
+    autoAdvance: normalizeAutoAdvance(autoAdvance ?? existing.autoAdvance),
+  };
+  useLibrary.getState().updateEntry(next);
+  const live = useLive.getState();
+  if (live.liveEntryId === existing.id && live.liveSlideIndex >= next.pageCount) {
+    live.goLive(existing.id, Math.max(0, next.pageCount - 1));
+  } else if (live.selectedEntryId === existing.id && live.selectedSlideIndex >= next.pageCount) {
+    live.selectSlide(Math.max(0, next.pageCount - 1));
+  }
+  await removePresentationIfUnused(existing.presentationId);
+  return next;
+}
+
+/** Imports multiple dropped image files as a single image slideshow entry. */
+export async function importImageSlideshowData(
+  files: { name: string; data: ArrayBuffer }[],
+  title = "Slideshow",
+): Promise<PresentationEntry | null> {
+  if (files.length === 0) return null;
+  const toastId = toast.loading(`Adding slideshow (${files.length} images)…`);
+  try {
+    const pages = await renderImageFiles(files, (done, total) =>
+      toast.loading(`Rendering slideshow… ${done}/${total}`, { id: toastId }),
+    );
+    const entry = await createImageSlideshowEntry(title, pages);
+    toast.success(`Added “${entry.title}” · ${entry.pageCount} ${entry.pageCount === 1 ? "image" : "images"}`, { id: toastId });
+    return entry;
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : "Could not import slideshow images.", { id: toastId });
+    return null;
+  }
 }
 
 export async function exportPresentationBundles(ids: string[]): Promise<PresentationBundle[]> {

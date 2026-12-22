@@ -60,6 +60,7 @@ export interface DroppedFile {
 export interface FileService {
   pickTextFile(accept: string[]): Promise<PickedFile | null>;
   pickBinaryFile(accept: string[]): Promise<PickedBinaryFile | null>;
+  pickBinaryFiles(accept: string[]): Promise<PickedBinaryFile[]>;
   saveTextFile(suggestedName: string, text: string): Promise<void>;
   /** Native OS file drop subscription (Tauri); no-op in browser where DOM drag/drop is used. */
   onFileDrop?(handlers: { onHover(active: boolean): void; onDrop(files: DroppedFile[]): void }): () => void;

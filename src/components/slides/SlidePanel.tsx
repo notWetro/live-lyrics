@@ -1,43 +1,119 @@
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Pencil } from "lucide-react";
+import { Pencil, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PanelHeader } from "@/components/app/AppShell";
 import { AudienceSlide } from "@/components/output/AudienceSlide";
 import { ScaledCanvas } from "@/components/output/ScaledCanvas";
-import { resolveAudienceStyle } from "@/domain/settings";
-import { entryTitle, firstLine } from "@/domain/slides";
+import { clampSlideSize, resolveAudienceStyle, SLIDE_SIZE_RANGE } from "@/domain/settings";
+import { entryTitle, firstLine, normalizeSectionColor } from "@/domain/slides";
 import { cn } from "@/lib/utils";
 import { useActiveSchedule, useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
 import { useEntrySlides } from "@/state/presentation";
 import { EntryMusicBar } from "@/components/schedule/EntryMusicBar";
+import { EntryPresentationBar } from "@/components/schedule/EntryPresentationBar";
+import { PlaceholderDialog } from "@/components/schedule/PlaceholderDialog";
+import { SlideshowDialog } from "@/components/schedule/SlideshowDialog";
 
 export function SlidePanel() {
   const schedule = useActiveSchedule();
   const revisions = useLibrary((s) => s.revisions);
   const settings = useLibrary((s) => s.settings);
+  const updateSettings = useLibrary((s) => s.updateSettings);
   const { selectedEntryId, selectedSlideIndex, liveEntryId, liveSlideIndex, cleared, selectSlide, goLive } = useLive();
+  const [editingSlideshow, setEditingSlideshow] = useState(false);
+  const [editingSection, setEditingSection] = useState(false);
   const entry = schedule?.entries.find((e) => e.id === selectedEntryId);
   const slides = useEntrySlides(selectedEntryId);
   const style = resolveAudienceStyle(settings);
+  const slideSize = clampSlideSize(settings.workspace.slideSize);
+  const setSlideSize = (next: number) =>
+    updateSettings((s) => ({ ...s, workspace: { ...s.workspace, slideSize: clampSlideSize(next) } }));
   const isLiveEntry = !cleared && liveEntryId === selectedEntryId;
+
+  const sizeControls = (
+    <div className="flex items-center gap-1" title={`Slide thumbnail size: ${slideSize}px`}>
+      <Button
+        type="button"
+        size="icon"
+        variant="ghost"
+        className="h-5 w-5"
+        aria-label="Smaller slides"
+        disabled={slideSize <= SLIDE_SIZE_RANGE.min}
+        onClick={() => setSlideSize(slideSize - SLIDE_SIZE_RANGE.step)}
+      >
+        <ZoomOut className="h-3 w-3" />
+      </Button>
+      <input
+        type="range"
+        min={SLIDE_SIZE_RANGE.min}
+        max={SLIDE_SIZE_RANGE.max}
+        step={10}
+        value={slideSize}
+        aria-label="Slide size"
+        onChange={(e) => setSlideSize(Number(e.target.value))}
+        className="h-1.5 w-20 cursor-pointer accent-primary"
+      />
+      <Button
+        type="button"
+        size="icon"
+        variant="ghost"
+        className="h-5 w-5"
+        aria-label="Larger slides"
+        disabled={slideSize >= SLIDE_SIZE_RANGE.max}
+        onClick={() => setSlideSize(slideSize + SLIDE_SIZE_RANGE.step)}
+      >
+        <ZoomIn className="h-3 w-3" />
+      </Button>
+    </div>
+  );
 
   if (!entry) {
     return (
       <section className="flex h-full flex-col bg-well">
-        <PanelHeader title="Slides" />
+        <PanelHeader title="Slides">{sizeControls}</PanelHeader>
         <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Select an item in the schedule.</div>
       </section>
     );
   }
 
   if (entry.type === "placeholder") {
-    return <section className="flex h-full flex-col bg-well"><PanelHeader title={`Placeholder — ${entry.title}`} /><div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">{entry.title}</div></section>;
+    const sectionColor = normalizeSectionColor(entry.color);
+    return (
+      <section className="flex h-full flex-col bg-well">
+        <PanelHeader title={`Section — ${entry.title}`}>
+          {sizeControls}
+          <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => setEditingSection(true)}>
+            <Pencil className="h-3 w-3" /> Edit section
+          </Button>
+        </PanelHeader>
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
+          <div
+            className="flex items-center gap-2 rounded-md border border-border bg-panel px-4 py-2 text-sm font-semibold uppercase tracking-wide"
+            style={
+              sectionColor
+                ? {
+                    borderColor: `${sectionColor}80`,
+                    backgroundColor: `${sectionColor}22`,
+                  }
+                : undefined
+            }
+          >
+            {sectionColor && <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: sectionColor }} />}
+            <span>{entry.title}</span>
+          </div>
+          <p className="text-xs text-muted-foreground">Section divider — skipped during live projection.</p>
+        </div>
+        <PlaceholderDialog open={editingSection} entry={entry} onOpenChange={setEditingSection} />
+      </section>
+    );
   }
 
   return (
     <section className="flex h-full min-h-0 flex-col bg-well">
       <PanelHeader title={`Slides — ${entryTitle(entry, revisions)}`}>
+        {sizeControls}
         {entry.type === "song" && (
           <Button asChild size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs">
             <Link to="/library/$songId" params={{ songId: entry.songId }}>
@@ -45,10 +121,20 @@ export function SlidePanel() {
             </Link>
           </Button>
         )}
+        {entry.type === "presentation" && entry.kind === "slideshow" && (
+          <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => setEditingSlideshow(true)}>
+            <Pencil className="h-3 w-3" /> Edit slideshow
+          </Button>
+        )}
       </PanelHeader>
       {entry.type === "song" && <EntryMusicBar entry={entry} />}
+      {entry.type === "presentation" && <EntryPresentationBar entry={entry} />}
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
+        <div
+          className="grid gap-3"
+          data-testid="slide-grid"
+          style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${slideSize}px, 1fr))` }}
+        >
           {slides.map((slide, i) => {
             const live = isLiveEntry && liveSlideIndex === i;
             const selected = selectedSlideIndex === i;
@@ -81,6 +167,9 @@ export function SlidePanel() {
         {slides.length === 0 && <p className="text-sm text-muted-foreground">This item has no slides.</p>}
         <p className="mt-4 text-[11px] text-muted-foreground">Click to select · Double-click or Enter to send live · ←/→ step live · B black · Esc clear</p>
       </div>
+      {entry.type === "presentation" && entry.kind === "slideshow" && (
+        <SlideshowDialog open={editingSlideshow} entry={entry} onOpenChange={setEditingSlideshow} />
+      )}
     </section>
   );
 }

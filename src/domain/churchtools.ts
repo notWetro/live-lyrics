@@ -11,6 +11,8 @@ import {
   type Bible,
   type Passage,
 } from "./bible";
+import { formatDateParts } from "./date";
+import type { DateFormat } from "./settings";
 import type { Song, SongRevision } from "./types";
 
 export interface CtFile {
@@ -755,12 +757,12 @@ export interface ChurchToolsImportPlan {
   warnings: string[];
 }
 
-export function formatEventScheduleName(event: CtEvent): string {
+export function formatEventScheduleName(event: CtEvent, dateFormat: DateFormat = "DMY"): string {
   const datePart = event.startDate ? event.startDate.slice(0, 10) : "";
   if (!datePart) return event.name;
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(datePart);
   if (!m) return event.name;
-  const formatted = `${m[3]}.${m[2]}.${m[1]}`;
+  const formatted = formatDateParts(Number(m[1]), Number(m[2]), Number(m[3]), dateFormat);
   return event.name.includes(formatted) ? event.name : `${event.name} (${formatted})`;
 }
 
@@ -792,6 +794,7 @@ export interface BuildPlanInput {
   bible?: Bible | undefined;
   /** Optional preferred local song version/arrangement name (e.g. "Jugend"); falls back to default when absent on a song. */
   preferredVersion?: string | undefined;
+  dateFormat?: DateFormat | undefined;
   warnings?: string[] | undefined;
 }
 
@@ -1004,7 +1007,7 @@ export function buildChurchToolsImportPlan(input: BuildPlanInput): ChurchToolsIm
 
   return {
     event,
-    scheduleName: formatEventScheduleName(event),
+    scheduleName: formatEventScheduleName(event, input.dateFormat ?? "DMY"),
     items,
     unsupportedAttachments,
     hasPreEventItems,

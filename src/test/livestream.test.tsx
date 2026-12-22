@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
+import { LivePanel } from "@/components/live/LivePanel";
 import { LivestreamSlide } from "@/components/output/LivestreamSlide";
 import { audienceLabels, livestreamBackground, livestreamContent, visibleSlide } from "@/domain/output";
 import { DEFAULT_SETTINGS, mergeSettings } from "@/domain/settings";
@@ -83,6 +84,23 @@ describe("livestream overlay", () => {
       expect(useLive.getState().outputs.livestream.enabled).toBe(false);
     } finally {
       useLibrary.setState({ settings }); useLive.setState({ outputs });
+    }
+  });
+
+  it("renders the Stage preview above the Livestream preview in LivePanel", () => {
+    const prevRO = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    try {
+      render(<LivePanel />);
+      const stage = screen.getByText(/Stage preview/i);
+      const livestream = screen.getByText(/Livestream preview/i);
+      expect(stage.compareDocumentPosition(livestream) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } finally {
+      globalThis.ResizeObserver = prevRO;
     }
   });
 });

@@ -82,15 +82,20 @@ export const webPrint: PrintService = {
   },
 };
 
-function pickFile(accept: string[]): Promise<File | null> {
+function pickFiles(accept: string[], multiple: boolean): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
+    input.multiple = multiple;
     input.accept = accept.join(",");
-    input.onchange = () => resolve(input.files?.[0] ?? null);
-    input.oncancel = () => resolve(null);
+    input.onchange = () => resolve(Array.from(input.files ?? []));
+    input.oncancel = () => resolve([]);
     input.click();
   });
+}
+
+function pickFile(accept: string[]): Promise<File | null> {
+  return pickFiles(accept, false).then((files) => files[0] ?? null);
 }
 
 export const webFiles: FileService = {
@@ -101,6 +106,10 @@ export const webFiles: FileService = {
   async pickBinaryFile(accept) {
     const file = await pickFile(accept);
     return file ? { name: file.name, data: await file.arrayBuffer() } : null;
+  },
+  async pickBinaryFiles(accept) {
+    const files = await pickFiles(accept, true);
+    return Promise.all(files.map(async (file) => ({ name: file.name, data: await file.arrayBuffer() })));
   },
   async saveTextFile(name, text) {
     const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
@@ -144,11 +153,21 @@ export const webSongFolder: SongFolderService = {
     try {
       const handle = await picker.call(window, { mode: "readwrite" });
       const database = await db();
-      const previousId = await database.get("kv", "live-lyrics-last-folder") as string | undefined;
-      const previous = previousId ? await database.get("kv", previousId) as SongDirectoryHandle | undefined : undefined;
-      const id = previousId && previous && await handle.isSameEntry(previous) ? previousId : `live-lyrics-folder-${crypto.randomUUID()}`;
-      await (await db()).put("kv", handle, id);
+      const knownIds = ((await database.get("kv", "live-lyrics-folder-ids")) as string[] | undefined) ?? [];
+      const legacyId = (await database.get("kv", "live-lyrics-last-folder")) as string | undefined;
+      const candidateIds = [...new Set([...knownIds, ...(legacyId ? [legacyId] : [])])];
+      let id: string | null = null;
+      for (const candidateId of candidateIds) {
+        const existing = (await database.get("kv", candidateId)) as SongDirectoryHandle | undefined;
+        if (existing && (await handle.isSameEntry(existing))) {
+          id = candidateId;
+          break;
+        }
+      }
+      id ??= `live-lyrics-folder-${crypto.randomUUID()}`;
+      await database.put("kv", handle, id);
       await database.put("kv", id, "live-lyrics-last-folder");
+      await database.put("kv", [...new Set([...candidateIds, id])], "live-lyrics-folder-ids");
       return { id, label: handle.name };
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return null;

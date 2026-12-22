@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { ChevronLeft, ChevronRight, ExternalLink, Eraser, Moon, QrCode, Send, Wifi } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { ChevronLeft, ChevronRight, ExternalLink, Eraser, Moon, Pause, Play, QrCode, Send, Wifi, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { PanelHeader } from "@/components/app/AppShell";
@@ -7,9 +7,12 @@ import { LivestreamSlide } from "@/components/output/LivestreamSlide";
 import { AudienceSlide } from "@/components/output/AudienceSlide";
 import { ScaledCanvas } from "@/components/output/ScaledCanvas";
 import { StageView } from "@/components/output/StageView";
+import { normalizeAutoAdvance, withPresentationAutoAdvance } from "@/domain/presentations";
+import { clampPreviewWidth, PREVIEW_WIDTH_RANGE } from "@/domain/settings";
 import { firstLine } from "@/domain/slides";
 import type { OutputKind } from "@/domain/types";
 import { cn } from "@/lib/utils";
+import { useActiveSchedule, useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
 import { sendSelectedLive, setOutputEnabled, stepLive, useFrames } from "@/state/presentation";
 import { preloadPresentation } from "@/state/presentations";
@@ -17,10 +20,38 @@ import { stageWifiQrPayload, useStageWifi } from "@/state/stageWifi";
 
 export function LivePanel() {
   const frames = useFrames();
-  const { clear, cleared } = useLive();
+  const schedule = useActiveSchedule();
+  const updateEntry = useLibrary((s) => s.updateEntry);
+  const updateSettings = useLibrary((s) => s.updateSettings);
+  const previewWidth = useLibrary((s) => clampPreviewWidth(s.settings.workspace.previewWidth));
+  const { clear, cleared, liveEntryId, liveSlideIndex } = useLive();
+  const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
+  const liveEntry = !cleared && liveEntryId ? schedule?.entries.find((e) => e.id === liveEntryId) : undefined;
+  const livePresentation = liveEntry?.type === "presentation" && liveEntry.pageCount > 1 ? liveEntry : null;
+  const liveAuto = livePresentation ? normalizeAutoAdvance(livePresentation.autoAdvance) : null;
   const a = frames.audience;
   const slidePres = a.slide?.presentation ?? null;
   const nextPres = frames.stage.next?.presentation ?? null;
+
+  const setPreviewWidth = (next: number) =>
+    updateSettings((s) => ({ ...s, workspace: { ...s.workspace, previewWidth: clampPreviewWidth(next) } }));
+
+  const onResizeStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    dragRef.current = { startX: e.clientX, startWidth: previewWidth };
+    const onMove = (ev: PointerEvent) => {
+      if (!dragRef.current) return;
+      setPreviewWidth(dragRef.current.startWidth + (dragRef.current.startX - ev.clientX));
+    };
+    const onUp = () => {
+      dragRef.current = null;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
   useEffect(() => {
     if (slidePres) {
       void preloadPresentation(slidePres.id, slidePres.page, {
@@ -33,8 +64,52 @@ export function LivePanel() {
     }
   }, [slidePres?.id, slidePres?.page, nextPres?.id, nextPres?.page, a.slideCount]);
   return (
-    <aside className="flex h-full min-h-0 flex-col border-l border-border bg-panel">
-      <PanelHeader title="Live" />
+    <aside className="relative flex h-full min-h-0 flex-col border-l border-border bg-panel">
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize live preview panel"
+        title="Drag to resize previews (double-click to reset)"
+        onPointerDown={onResizeStart}
+        onDoubleClick={() => setPreviewWidth(PREVIEW_WIDTH_RANGE.default)}
+        className="absolute inset-y-0 -left-1 z-20 w-2 cursor-col-resize hover:bg-primary/30"
+      />
+      <PanelHeader title="Live">
+        <div className="flex items-center gap-1" title={`Preview width: ${previewWidth}px`}>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="h-5 w-5"
+            aria-label="Smaller previews"
+            disabled={previewWidth <= PREVIEW_WIDTH_RANGE.min}
+            onClick={() => setPreviewWidth(previewWidth - PREVIEW_WIDTH_RANGE.step)}
+          >
+            <ZoomOut className="h-3 w-3" />
+          </Button>
+          <input
+            type="range"
+            min={PREVIEW_WIDTH_RANGE.min}
+            max={PREVIEW_WIDTH_RANGE.max}
+            step={10}
+            value={previewWidth}
+            aria-label="Preview size"
+            onChange={(e) => setPreviewWidth(Number(e.target.value))}
+            className="h-1.5 w-16 cursor-pointer accent-primary"
+          />
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="h-5 w-5"
+            aria-label="Larger previews"
+            disabled={previewWidth >= PREVIEW_WIDTH_RANGE.max}
+            onClick={() => setPreviewWidth(previewWidth + PREVIEW_WIDTH_RANGE.step)}
+          >
+            <ZoomIn className="h-3 w-3" />
+          </Button>
+        </div>
+      </PanelHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="space-y-1 p-2">
           <div className="flex items-center justify-between text-[11px] uppercase tracking-wide text-muted-foreground">
@@ -55,6 +130,24 @@ export function LivePanel() {
             )}
           </div>
           {a.next && <div className="truncate text-[11px] text-muted-foreground">Next: {firstLine(a.next.text)}</div>}
+          {livePresentation && liveAuto && (
+            <div className="flex items-center justify-between gap-2 rounded-sm border border-border bg-background/40 px-2 py-1 text-[11px]" data-testid="live-auto-advance">
+              <span className="flex items-center gap-1.5 text-muted-foreground">
+                <span className={cn("h-1.5 w-1.5 rounded-full", liveAuto.enabled ? (liveAuto.loop || liveSlideIndex < livePresentation.pageCount - 1 ? "animate-pulse bg-live" : "bg-muted-foreground") : "bg-muted-foreground/40")} />
+                {liveAuto.enabled
+                  ? (!liveAuto.loop && liveSlideIndex >= livePresentation.pageCount - 1 ? "Auto-advance finished" : `Auto · every ${liveAuto.intervalSeconds}s`)
+                  : `Auto · paused (${liveAuto.intervalSeconds}s)`}
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-5 gap-1 px-1.5 text-[11px]"
+                onClick={() => updateEntry(withPresentationAutoAdvance(livePresentation, { enabled: !liveAuto.enabled }))}
+              >
+                {liveAuto.enabled ? <><Pause className="h-3 w-3" /> Pause</> : <><Play className="h-3 w-3" /> Resume</>}
+              </Button>
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-1.5 p-2">
@@ -77,18 +170,18 @@ export function LivePanel() {
         <OutputControl kind="livestream" />
         <StageWifiQuickControl />
         <div className="space-y-1 p-2">
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Livestream preview{!frames.livestream.enabled && " (off)"}</div>
-          <ScaledCanvas className="aspect-video w-full border border-border bg-muted">
-            <LivestreamSlide slide={frames.livestream.slide} title={frames.livestream.title} style={frames.livestream.livestream} hidden={frames.livestream.black} />
-          </ScaledCanvas>
-        </div>
-
-        <div className="space-y-1 p-2">
           <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
             Stage preview{!frames.stage.enabled && <span className="ml-1 opacity-70">(off)</span>}
           </div>
           <ScaledCanvas className="aspect-video w-full border border-border">
             <StageView frame={{ ...frames.stage, enabled: true }} />
+          </ScaledCanvas>
+        </div>
+
+        <div className="space-y-1 p-2">
+          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Livestream preview{!frames.livestream.enabled && " (off)"}</div>
+          <ScaledCanvas className="aspect-video w-full border border-border bg-muted">
+            <LivestreamSlide slide={frames.livestream.slide} title={frames.livestream.title} style={frames.livestream.livestream} hidden={frames.livestream.black} />
           </ScaledCanvas>
         </div>
       </div>

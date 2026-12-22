@@ -6,9 +6,19 @@ import type { SongContent } from "@/domain/types";
 
 const disk = vi.hoisted(() => ({
   files: new Map<string, { text: string; modifiedAt: number }>(),
+  folders: new Map<string, Map<string, { text: string; modifiedAt: number }>>(),
   folder: { id: "/songs", label: "Songs" },
   windowCalls: [] as string[],
 }));
+function folderMap(id: string) {
+  if (id === "/songs") return disk.files;
+  let map = disk.folders.get(id);
+  if (!map) {
+    map = new Map();
+    disk.folders.set(id, map);
+  }
+  return map;
+}
 vi.mock("@/services", () => ({ services: {
   storage: { get: async () => null, set: async () => {}, remove: async () => {} },
   windows: {
@@ -20,14 +30,14 @@ vi.mock("@/services", () => ({ services: {
   },
   songFolder: {
     connect: async () => disk.folder,
-    list: async () => [...disk.files.keys()].filter((n) => n.endsWith(".ll")),
-    read: async (_id: string, name: string) => { const f = disk.files.get(name); if (!f) throw new Error("File missing"); return { name, ...f }; },
-    write: async (_id: string, name: string, text: string) => { disk.files.set(name, { text, modifiedAt: 1234 }); },
-    remove: async (_id: string, name: string) => { disk.files.delete(name); },
+    list: async (id: string) => [...folderMap(id).keys()].filter((n) => n.endsWith(".ll")),
+    read: async (id: string, name: string) => { const f = folderMap(id).get(name); if (!f) throw new Error("File missing"); return { name, ...f }; },
+    write: async (id: string, name: string, text: string) => { folderMap(id).set(name, { text, modifiedAt: 1234 }); },
+    remove: async (id: string, name: string) => { folderMap(id).delete(name); },
   },
 } }));
 import { hydrateLibrary, useLibrary } from "@/state/library";
-import { checkSongFile, connectSongFolder, deleteSongFile, refreshSongFolder, saveSongFile } from "@/state/songFiles";
+import { addSongFolder, checkSongFile, connectSongFolder, deleteSongFile, refreshSongFolder, removeSongFolder, saveSongFile } from "@/state/songFiles";
 import { buildFrames, sendSelectedLive, setOutputEnabled, stepLive, syncOpenOutputDisplay } from "@/state/presentation";
 import { useLive } from "@/state/live";
 import { DEFAULT_SETTINGS } from "@/domain/settings";
@@ -38,7 +48,9 @@ const song: SongContent = { title: "Test Song", artist: "Author", key: "G", bpm:
 
 beforeEach(() => {
   disk.files.clear();
-  useLibrary.setState({ songs: {}, revisions: {}, schedules: {}, activeScheduleId: null, songFolder: null, songSources: {}, folderError: null });
+  disk.folders.clear();
+  disk.folder = { id: "/songs", label: "Songs" };
+  useLibrary.setState({ songs: {}, revisions: {}, schedules: {}, activeScheduleId: null, songFolder: null, songFolders: [], songSources: {}, folderError: null });
   useLive.setState({ selectedEntryId: null, selectedSlideIndex: 0, liveEntryId: null, liveSlideIndex: 0, cleared: true });
 });
 
@@ -126,6 +138,33 @@ describe("folder library", () => {
     await expect(refreshSongFolder()).rejects.toThrow("broken.ll");
     expect(useLibrary.getState().songs[saved.id]).toBeDefined();
   });
+  it("adds multiple song folders, edits/checks songs in their own folder, and removes folders independently", async () => {
+    disk.files.set("song-a.ll", { text: serializeLl({ ...song, title: "Song A" }, "song_a"), modifiedAt: 100 });
+    await connectSongFolder();
+
+    const extraFiles = folderMap("/youth");
+    extraFiles.set("song-b.ll", { text: serializeLl({ ...song, title: "Song B" }, "song_b"), modifiedAt: 200 });
+    disk.folder = { id: "/youth", label: "Youth" };
+    await addSongFolder();
+
+    const state = useLibrary.getState();
+    expect(state.songFolders.map((f) => f.id)).toEqual(["/songs", "/youth"]);
+    expect(Object.keys(state.songs).sort()).toEqual(["song_a", "song_b"]);
+    expect(state.songSources["song_a"]?.folderId).toBe("/songs");
+    expect(state.songSources["song_b"]?.folderId).toBe("/youth");
+
+    // Editing a song from the second folder saves back into the second folder.
+    await saveSongFile("song_b", { ...song, title: "Song B Edited" });
+    expect(parseLl(extraFiles.get("song-b.ll")?.text ?? "").content.title).toBe("Song B Edited");
+    expect(disk.files.has("song-b.ll")).toBe(false);
+
+    // Removing the first folder keeps the second folder and its songs intact.
+    await removeSongFolder("/songs");
+    const afterRemove = useLibrary.getState();
+    expect(afterRemove.songFolders.map((f) => f.id)).toEqual(["/youth"]);
+    expect(afterRemove.songFolder?.id).toBe("/youth");
+    expect(Object.keys(afterRemove.songs)).toEqual(["song_b"]);
+  });
 });
 
 describe("audience next line and placeholders", () => {
@@ -192,5 +231,41 @@ describe("audience next line and placeholders", () => {
     await setOutputEnabled("audience", false);
     expect(useLive.getState().outputs.audience.enabled).toBe(false);
     expect(disk.windowCalls).toEqual(["open:audience:mon-2:true", "open:audience:mon-4:true", "close:audience"]);
+  });
+
+  it("respects endOfEntryAction (next, stay, clear) when stepping forward on the last slide of a song or PDF", () => {
+    const lib = useLibrary.getState();
+    lib.createSchedule("Service");
+    lib.addEntry({ id: "pdf", type: "presentation", title: "Deck", presentationId: "p1", pageCount: 2 });
+    lib.addEntry({ id: "next", type: "text", title: "Next", slides: [{ id: "n1", text: "Hello" }] });
+
+    // Mode: stay
+    useLibrary.getState().updateSettings((s) => ({ ...s, general: { ...s.general, endOfEntryAction: "stay" } }));
+    useLive.getState().goLive("pdf", 1);
+    stepLive(1);
+    expect(useLive.getState()).toMatchObject({ liveEntryId: "pdf", liveSlideIndex: 1, cleared: false });
+
+    // Mode: clear (go black / blank)
+    useLibrary.getState().updateSettings((s) => ({ ...s, general: { ...s.general, endOfEntryAction: "clear" } }));
+    stepLive(1);
+    expect(useLive.getState()).toMatchObject({ liveEntryId: "pdf", liveSlideIndex: 1, cleared: true });
+    // A second accidental Next click stays cleared rather than flashing the last slide back on air.
+    stepLive(1);
+    expect(useLive.getState().cleared).toBe(true);
+    // Prev restores the last slide cleanly.
+    stepLive(-1);
+    expect(useLive.getState()).toMatchObject({ liveEntryId: "pdf", liveSlideIndex: 1, cleared: false });
+    // Selecting the next entry while cleared and pressing Next puts it live.
+    stepLive(1);
+    expect(useLive.getState().cleared).toBe(true);
+    useLive.getState().selectEntry("next");
+    stepLive(1);
+    expect(useLive.getState()).toMatchObject({ liveEntryId: "next", liveSlideIndex: 0, cleared: false });
+
+    // Mode: next (default)
+    useLibrary.getState().updateSettings((s) => ({ ...s, general: { ...s.general, endOfEntryAction: "next" } }));
+    useLive.getState().goLive("pdf", 1);
+    stepLive(1);
+    expect(useLive.getState()).toMatchObject({ liveEntryId: "next", liveSlideIndex: 0, cleared: false });
   });
 });

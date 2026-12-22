@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { usePresentationAutoAdvance } from "@/state/autoAdvance";
 import { useLibrary, hydrateLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
 import { useOutputPublisher } from "@/state/publisher";
@@ -34,6 +35,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const theme = useLibrary((s) => s.settings.general.theme);
   const wifiRunning = useStageWifi((s) => s.status.running);
   useOutputPublisher();
+  usePresentationAutoAdvance();
   useEffect(() => {
     void hydrateLibrary();
   }, []);

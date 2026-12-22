@@ -114,9 +114,19 @@ export interface TextEntry {
   slides: Slide[];
 }
 
+export interface PresentationAutoAdvance {
+  /** Whether slides advance automatically while this entry is live. */
+  enabled: boolean;
+  /** Seconds per slide (clamped to 1..3600). */
+  intervalSeconds: number;
+  /** Whether to wrap back to slide 1 after the last slide. */
+  loop: boolean;
+}
+
 /**
- * A PDF deck imported into the schedule. The pages are rendered once at import and stored
- * locally as 1920x1080 images, so presenting them never needs PowerPoint or the internet.
+ * A PDF, PPTX, image, or image slideshow deck imported into the schedule. The pages are rendered
+ * once at import and stored locally as 1920x1080 images, so presenting them never needs PowerPoint
+ * or the internet.
  */
 export interface PresentationEntry {
   id: string;
@@ -124,6 +134,10 @@ export interface PresentationEntry {
   title: string;
   presentationId: string;
   pageCount: number;
+  /** Optional kind hint for image slideshows vs imported PDF/PPTX decks. */
+  kind?: "slideshow";
+  /** Optional auto-advance settings (works for slideshows, PDFs, and PPTX decks). */
+  autoAdvance?: PresentationAutoAdvance;
 }
 
 /** Metadata for a stored presentation; page images live under their own storage keys. */
@@ -147,8 +161,14 @@ export interface PresentationBundle {
   pages: PresentationPage[];
 }
 
-/** Extend this union for media, scripture, countdowns, … */
-export interface PlaceholderEntry { id: string; type: "placeholder"; title: string }
+/** Organizational divider / section marker with zero slides (skipped during live projection). */
+export interface PlaceholderEntry {
+  id: string;
+  type: "placeholder";
+  title: string;
+  /** Optional highlight hex color (e.g. "#3b82f6") to visually structure the schedule. */
+  color?: string;
+}
 /** Where the countdown sits on the audience screen. */
 export type TimerPosition = "top-left" | "top-center" | "top-right" | "middle-left" | "middle-center" | "middle-right" | "bottom-left" | "bottom-center" | "bottom-right";
 /** Counts down to a time of day (e.g. "10:00"), optionally over a background picture. */

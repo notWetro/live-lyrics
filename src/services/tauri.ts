@@ -158,6 +158,23 @@ export const tauriFiles: FileService = {
       data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
     };
   },
+  async pickBinaryFiles(accept) {
+    const picked = await open({
+      multiple: true,
+      directory: false,
+      filters: [{ name: "Supported files", extensions: accept.map((a) => a.replace(/^\./, "")) }],
+    });
+    const paths = Array.isArray(picked) ? picked : typeof picked === "string" ? [picked] : [];
+    const out = [];
+    for (const path of paths) {
+      const bytes = await readFile(path);
+      out.push({
+        name: path.split(/[\\/]/).pop() ?? path,
+        data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
+      });
+    }
+    return out;
+  },
   async saveTextFile(suggestedName, text) {
     const path = await save({ defaultPath: suggestedName, filters: [{ name: "Live Lyrics", extensions: [suggestedName.endsWith(".ll") ? "ll" : "json"] }] });
     if (path) await writeTextFile(path, text);

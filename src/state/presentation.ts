@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { toast } from "sonner";
-import { stepPosition } from "@/domain/live";
+import { resolveLiveStep, stepPosition } from "@/domain/live";
 import type { OutputFrame, QrOverlay } from "@/domain/output";
 import { resolveAudienceStyle } from "@/domain/settings";
 import { entryMusic, entrySlides, entryTitle } from "@/domain/slides";
@@ -63,11 +63,12 @@ function currentSchedule(): Schedule | null {
   return s.activeScheduleId ? (s.schedules[s.activeScheduleId] ?? null) : null;
 }
 
-/** Next/previous slide on air, continuing into neighbouring schedule entries. */
+/** Next/previous slide on air, respecting the end-of-entry setting ("next", "stay", or "clear"). */
 export function stepLive(dir: 1 | -1) {
   const schedule = currentSchedule();
   if (!schedule) return;
-  const { revisions } = useLibrary.getState();
+  const { revisions, settings } = useLibrary.getState();
+  const endOfEntryAction = settings.general.endOfEntryAction ?? "next";
   const live = useLive.getState();
   const counts = schedule.entries.map((e) => entrySlides(e, revisions).length);
   const startEntryId = live.cleared || !live.liveEntryId ? live.selectedEntryId : live.liveEntryId;
@@ -77,9 +78,17 @@ export function stepLive(dir: 1 | -1) {
     if (first) live.goLive(first.id, 0);
     return;
   }
-  // From a cleared state, "next" puts the selected slide on air.
+  // From a cleared state, "next" puts the selected slide on air (unless already cleared at the end in "clear" mode).
   if (live.cleared) {
-    if ((counts[entryIndex] ?? 0) > 0) live.goLive(schedule.entries[entryIndex]?.id ?? "", live.selectedSlideIndex);
+    const entryCount = counts[entryIndex] ?? 0;
+    const clearedAtEnd =
+      dir === 1 &&
+      endOfEntryAction === "clear" &&
+      live.liveEntryId === schedule.entries[entryIndex]?.id &&
+      entryCount > 0 &&
+      live.selectedSlideIndex >= entryCount - 1;
+    if (clearedAtEnd) return;
+    if (entryCount > 0) live.goLive(schedule.entries[entryIndex]?.id ?? "", live.selectedSlideIndex);
     else {
       const next = stepPosition(counts, { entryIndex, slideIndex: dir === 1 ? -1 : 0 }, dir);
       const nextEntry = next ? schedule.entries[next.entryIndex] : undefined;
@@ -87,9 +96,15 @@ export function stepLive(dir: 1 | -1) {
     }
     return;
   }
-  const pos = stepPosition(counts, { entryIndex, slideIndex: live.liveSlideIndex }, dir);
-  const entry = pos ? schedule.entries[pos.entryIndex] : undefined;
-  if (pos && entry) live.goLive(entry.id, pos.slideIndex);
+  const result = resolveLiveStep(counts, { entryIndex, slideIndex: live.liveSlideIndex }, dir, endOfEntryAction);
+  if (result.type === "clear") {
+    live.clear();
+    return;
+  }
+  if (result.type === "move") {
+    const entry = schedule.entries[result.pos.entryIndex];
+    if (entry) live.goLive(entry.id, result.pos.slideIndex);
+  }
 }
 
 export function sendSelectedLive() {

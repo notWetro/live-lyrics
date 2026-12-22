@@ -49,26 +49,24 @@ import {
   useChurchTools,
   type ChurchToolsImportSummary,
 } from "@/state/churchtools";
+import { formatDateTime } from "@/domain/date";
+import type { DateFormat, TimeFormat } from "@/domain/settings";
 import { useLibrary } from "@/state/library";
 
 type Step = "events" | "preview" | "done";
 
-function formatEventDate(iso: string): string {
+function formatEventDate(iso: string, dateFormat: DateFormat, timeFormat: TimeFormat): string {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso.slice(0, 16);
+  let weekday = "";
   try {
-    return new Intl.DateTimeFormat(undefined, {
-      weekday: "short",
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(d);
+    weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(d);
   } catch {
-    return iso.slice(0, 16).replace("T", " ");
+    weekday = "";
   }
+  const formatted = formatDateTime(d, dateFormat, timeFormat);
+  return weekday ? `${weekday}, ${formatted}` : formatted;
 }
 
 const KIND_META: Record<PlannedItemKind, { label: string; cls: string }> = {
@@ -104,6 +102,8 @@ export function ChurchToolsImportDialog({
   const songsMap = useLibrary((s) => s.songs);
   const revisions = useLibrary((s) => s.revisions);
   const songFolder = useLibrary((s) => s.songFolder);
+  const dateFormat = useLibrary((s) => s.settings.general.dateFormat ?? "DMY");
+  const timeFormat = useLibrary((s) => s.settings.general.timeFormat ?? "24h");
 
   const [step, setStep] = useState<Step>("events");
   const [events, setEvents] = useState<CtEvent[]>([]);
@@ -456,7 +456,7 @@ export function ChurchToolsImportDialog({
                         <Calendar className="h-4 w-4 shrink-0 text-muted-foreground" />
                         <div className="min-w-0 flex-1">
                           <div className="truncate font-medium">{ev.name}</div>
-                          <div className="text-[11px] text-muted-foreground">{formatEventDate(ev.startDate)}</div>
+                          <div className="text-[11px] text-muted-foreground">{formatEventDate(ev.startDate, dateFormat, timeFormat)}</div>
                         </div>
                         {ev.eventFiles.length > 0 && (
                           <span className="flex items-center gap-1 rounded border border-border bg-muted/50 px-1.5 py-0.5 text-[10px] text-muted-foreground">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parsePlainText } from "@/domain/import/plainText";
-import { stepPosition } from "@/domain/live";
+import { resolveLiveStep, stepPosition } from "@/domain/live";
 import { createSong, isOutdated, reviseSong, updateEntryToLatest } from "@/domain/songs";
 import { visibleSlide } from "@/domain/output";
 import { entrySlides, entryTitle } from "@/domain/slides";
@@ -66,6 +66,20 @@ describe("live navigation", () => {
     expect(stepPosition(counts, { entryIndex: 2, slideIndex: 0 }, -1)).toEqual({ entryIndex: 0, slideIndex: 1 });
     expect(stepPosition(counts, { entryIndex: 2, slideIndex: 2 }, 1)).toBeNull();
     expect(stepPosition(counts, { entryIndex: 0, slideIndex: 0 }, -1)).toBeNull();
+  });
+  it("applies endOfEntryAction (next, stay, clear) when stepping forward on the last slide", () => {
+    const counts = [2, 3];
+    // Not on last slide: always advances normally regardless of mode.
+    expect(resolveLiveStep(counts, { entryIndex: 0, slideIndex: 0 }, 1, "stay")).toEqual({ type: "move", pos: { entryIndex: 0, slideIndex: 1 } });
+    expect(resolveLiveStep(counts, { entryIndex: 0, slideIndex: 0 }, 1, "clear")).toEqual({ type: "move", pos: { entryIndex: 0, slideIndex: 1 } });
+    // On last slide:
+    expect(resolveLiveStep(counts, { entryIndex: 0, slideIndex: 1 }, 1, "next")).toEqual({ type: "move", pos: { entryIndex: 1, slideIndex: 0 } });
+    expect(resolveLiveStep(counts, { entryIndex: 0, slideIndex: 1 }, 1, "stay")).toEqual({ type: "noop" });
+    expect(resolveLiveStep(counts, { entryIndex: 0, slideIndex: 1 }, 1, "clear")).toEqual({ type: "clear" });
+    // Even on the last slide of the final schedule item, "clear" clears output.
+    expect(resolveLiveStep(counts, { entryIndex: 1, slideIndex: 2 }, 1, "clear")).toEqual({ type: "clear" });
+    // Stepping backwards is unaffected.
+    expect(resolveLiveStep(counts, { entryIndex: 1, slideIndex: 0 }, -1, "stay")).toEqual({ type: "move", pos: { entryIndex: 0, slideIndex: 1 } });
   });
   it("black or disabled output hides the slide independently", () => {
     const slide = { key: "k", index: 0, sectionType: "verse" as const, sectionLabel: "V", text: "x" };

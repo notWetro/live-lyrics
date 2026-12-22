@@ -261,6 +261,7 @@ export async function analyzeChurchToolsEvent(
     eventFiles,
     bible,
     preferredVersion,
+    dateFormat: lib.settings.general.dateFormat ?? "DMY",
     warnings,
   });
 }

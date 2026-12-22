@@ -1,4 +1,88 @@
-import type { Schedule } from "./types";
+import type { PresentationAutoAdvance, PresentationEntry, Schedule } from "./types";
+
+export const AUTO_ADVANCE_PRESETS = [3, 5, 10, 15, 30] as const;
+export const MIN_AUTO_ADVANCE_SECONDS = 1;
+export const MAX_AUTO_ADVANCE_SECONDS = 3600;
+
+export const DEFAULT_AUTO_ADVANCE: PresentationAutoAdvance = {
+  enabled: false,
+  intervalSeconds: 5,
+  loop: true,
+};
+
+export function clampAutoAdvanceSeconds(seconds: number): number {
+  if (!Number.isFinite(seconds)) return DEFAULT_AUTO_ADVANCE.intervalSeconds;
+  return Math.min(MAX_AUTO_ADVANCE_SECONDS, Math.max(MIN_AUTO_ADVANCE_SECONDS, Math.round(seconds)));
+}
+
+export function normalizeAutoAdvance(
+  auto?: Partial<PresentationAutoAdvance> | null,
+): PresentationAutoAdvance {
+  return {
+    enabled: Boolean(auto?.enabled),
+    intervalSeconds: clampAutoAdvanceSeconds(auto?.intervalSeconds ?? DEFAULT_AUTO_ADVANCE.intervalSeconds),
+    loop: auto?.loop ?? DEFAULT_AUTO_ADVANCE.loop,
+  };
+}
+
+/**
+ * Returns the next slide index for an auto-advancing presentation, or null when auto-advance
+ * should stop (single-slide deck or end reached without looping). Never jumps into the next
+ * schedule entry.
+ */
+export function nextAutoAdvanceSlide(
+  slideIndex: number,
+  pageCount: number,
+  loop: boolean,
+): number | null {
+  const total = Math.max(0, Math.floor(pageCount));
+  if (total <= 1) return null;
+  const cur = Math.max(0, Math.min(total - 1, Math.floor(slideIndex)));
+  if (cur + 1 < total) return cur + 1;
+  return loop ? 0 : null;
+}
+
+export interface ActiveAutoAdvance {
+  entryId: string;
+  nextSlideIndex: number;
+  intervalMs: number;
+}
+
+/** Resolves whether the currently live schedule item should auto-advance and to which slide. */
+export function resolveActiveAutoAdvance(
+  schedule: Schedule | null,
+  live: { liveEntryId: string | null; liveSlideIndex: number; cleared: boolean },
+): ActiveAutoAdvance | null {
+  if (!schedule || live.cleared || !live.liveEntryId) return null;
+  const entry = schedule.entries.find((e) => e.id === live.liveEntryId);
+  if (!entry || entry.type !== "presentation") return null;
+  const auto = normalizeAutoAdvance(entry.autoAdvance);
+  if (!auto.enabled) return null;
+  const nextSlideIndex = nextAutoAdvanceSlide(live.liveSlideIndex, entry.pageCount, auto.loop);
+  if (nextSlideIndex === null) return null;
+  return {
+    entryId: entry.id,
+    nextSlideIndex,
+    intervalMs: auto.intervalSeconds * 1000,
+  };
+}
+
+/** Natural filename sort (e.g. img2.jpg before img10.jpg) for multi-image imports. */
+export function sortNamedFiles<T extends { name: string }>(files: readonly T[]): T[] {
+  return [...files].sort((a, b) =>
+    a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }),
+  );
+}
+
+export function withPresentationAutoAdvance(
+  entry: PresentationEntry,
+  patch: Partial<PresentationAutoAdvance>,
+): PresentationEntry {
+  return {
+    ...entry,
+    autoAdvance: normalizeAutoAdvance({ ...entry.autoAdvance, ...patch }),
+  };
+}
 
 /** Hints sent from the control window so output windows can preload presentations ahead of time. */
 export interface PreloadDeckHint {

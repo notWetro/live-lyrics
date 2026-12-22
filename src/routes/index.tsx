@@ -5,6 +5,8 @@ import { LivePanel } from "@/components/live/LivePanel";
 import { useLiveHotkeys } from "@/components/live/useLiveHotkeys";
 import { ScheduleSidebar } from "@/components/schedule/ScheduleSidebar";
 import { SlidePanel } from "@/components/slides/SlidePanel";
+import { clampPreviewWidth } from "@/domain/settings";
+import { useLibrary } from "@/state/library";
 
 export const Route = createFileRoute("/")({
   ssr: false,
@@ -32,8 +34,12 @@ function Workspace() {
 function WorkspaceBody() {
   useLiveHotkeys();
   const liveOpen = useUi((s) => s.livePanelOpen);
+  const previewWidth = useLibrary((s) => clampPreviewWidth(s.settings.workspace.previewWidth));
   return (
-    <div className={liveOpen ? "grid h-full grid-cols-[290px_minmax(0,1fr)_320px]" : "grid h-full grid-cols-[290px_minmax(0,1fr)]"}>
+    <div
+      className="grid h-full"
+      style={{ gridTemplateColumns: liveOpen ? `290px minmax(0, 1fr) ${previewWidth}px` : "290px minmax(0, 1fr)" }}
+    >
       <ScheduleSidebar />
       <SlidePanel />
       {liveOpen ? <LivePanel /> : null}
