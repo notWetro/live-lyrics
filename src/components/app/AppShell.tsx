@@ -65,9 +65,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 export function PanelHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="flex h-6 shrink-0 items-center justify-between gap-2 border-b border-border bg-panel-header px-2">
-      <span className="text-[11px] font-semibold text-muted-foreground">{title}</span>
-      <div className="flex items-center gap-1">{children}</div>
+    <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border bg-panel-header px-2.5">
+      <span className="truncate text-[11px] font-semibold tracking-tight text-muted-foreground">{title}</span>
+      <div className="flex shrink-0 items-center gap-1">{children}</div>
     </div>
   );
 }

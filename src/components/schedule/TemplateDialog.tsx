@@ -191,7 +191,7 @@ export function TemplateDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[85vh] max-w-2xl flex-col gap-3 p-4">
         <DialogHeader>
-          <DialogTitle className="text-sm">Import templates (Vorlagen)</DialogTitle>
+          <DialogTitle className="text-sm">Import templates</DialogTitle>
         </DialogHeader>
 
         <div className="grid min-h-0 flex-1 grid-cols-[180px_minmax(0,1fr)] gap-3 overflow-hidden">

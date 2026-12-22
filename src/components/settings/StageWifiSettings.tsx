@@ -39,47 +39,53 @@ export function StageWifiSettings({ port, onPort }: { port: number; onPort: (por
   };
 
   return (
-    <section aria-label="Stage Wi-Fi server" className="space-y-3 border-t border-border pt-4 text-xs">
-      <div className="font-semibold">Stage over Wi-Fi</div>
-      <div className="flex items-center justify-between gap-3">
-        <label htmlFor="stage-wifi-enabled">Enable Stage Wi-Fi server</label>
-        <Switch
-          id="stage-wifi-enabled"
-          aria-label="Enable Stage Wi-Fi server"
-          checked={status.running}
-          disabled={!services.stageWifi.native || busy}
-          onCheckedChange={(v) => {
-            if (v) {
-              const targetPort = portValid ? parsedPort : port;
-              if (portValid && parsedPort !== port) onPort(parsedPort);
-              void start(targetPort);
-            } else {
-              void stop();
-            }
-          }}
-        />
+    <section aria-label="Stage Wi-Fi server" className="space-y-3 text-xs">
+      <div className="border-b border-border pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        Stage over Wi-Fi
       </div>
-      <div className="flex items-center gap-3">
-        <label htmlFor="stage-wifi-port">Port</label>
-        <Input
-          id="stage-wifi-port"
-          type="number"
-          min={1024}
-          max={65535}
-          value={portText}
-          disabled={status.running || busy}
-          onChange={(e) => {
-            const raw = e.target.value;
-            setPortText(raw);
-            const n = Number(raw);
-            if (raw.trim() !== "" && validStagePort(n)) onPort(n);
-          }}
-          onBlur={() => {
-            if (!portValid) setPortText(String(port));
-          }}
-          className="h-8 w-24"
-        />
-        {!portValid && <span className="text-[11px] text-destructive">1024–65535</span>}
+      <div className="grid grid-cols-[180px_minmax(0,1fr)] items-center gap-3">
+        <label htmlFor="stage-wifi-enabled" className="text-xs text-muted-foreground">Enable Stage Wi-Fi server</label>
+        <div className="flex justify-start">
+          <Switch
+            id="stage-wifi-enabled"
+            aria-label="Enable Stage Wi-Fi server"
+            checked={status.running}
+            disabled={!services.stageWifi.native || busy}
+            onCheckedChange={(v) => {
+              if (v) {
+                const targetPort = portValid ? parsedPort : port;
+                if (portValid && parsedPort !== port) onPort(parsedPort);
+                void start(targetPort);
+              } else {
+                void stop();
+              }
+            }}
+          />
+        </div>
+      </div>
+      <div className="grid grid-cols-[180px_minmax(0,1fr)] items-center gap-3">
+        <label htmlFor="stage-wifi-port" className="text-xs text-muted-foreground">Port</label>
+        <div className="flex items-center gap-2">
+          <Input
+            id="stage-wifi-port"
+            type="number"
+            min={1024}
+            max={65535}
+            value={portText}
+            disabled={status.running || busy}
+            onChange={(e) => {
+              const raw = e.target.value;
+              setPortText(raw);
+              const n = Number(raw);
+              if (raw.trim() !== "" && validStagePort(n)) onPort(n);
+            }}
+            onBlur={() => {
+              if (!portValid) setPortText(String(port));
+            }}
+            className="h-8 w-24"
+          />
+          {!portValid && <span className="text-[11px] text-destructive">1024–65535</span>}
+        </div>
       </div>
       {!services.stageWifi.native && (
         <p className="border border-border bg-muted/40 p-2 text-muted-foreground">

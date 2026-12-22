@@ -113,137 +113,147 @@ export function ChurchToolsSettings() {
         </p>
       )}
 
-      <div className="space-y-3">
-        <div className="grid grid-cols-[160px_minmax(0,1fr)] items-center gap-3">
-          <Label htmlFor="ct-url" className="text-xs text-muted-foreground">ChurchTools URL</Label>
-          <Input
-            id="ct-url"
-            value={baseUrl}
-            onChange={(e) => setBaseUrl(e.target.value)}
-            placeholder="https://mychurch.church.tools"
-            className="h-8 text-xs"
-          />
-        </div>
-
-        <div className="grid grid-cols-[160px_minmax(0,1fr)] items-center gap-3">
-          <Label htmlFor="ct-token" className="text-xs text-muted-foreground">Login token</Label>
-          <div className="flex gap-1.5">
+      <div className="space-y-4">
+        <div className="space-y-2.5">
+          <div className="border-b border-border pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Connection
+          </div>
+          <div className="grid grid-cols-[180px_minmax(0,1fr)] items-center gap-3">
+            <Label htmlFor="ct-url" className="text-xs text-muted-foreground">ChurchTools URL</Label>
             <Input
-              id="ct-token"
-              type={showToken ? "text" : "password"}
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              placeholder="Personal ChurchTools Login Token"
-              className="h-8 flex-1 font-mono text-xs"
+              id="ct-url"
+              value={baseUrl}
+              onChange={(e) => setBaseUrl(e.target.value)}
+              placeholder="https://mychurch.church.tools"
+              className="h-8 text-xs"
             />
-            <Button
-              type="button"
-              size="icon"
-              variant="outline"
-              className="h-8 w-8 shrink-0"
-              onClick={() => setShowToken((v) => !v)}
-              aria-label={showToken ? "Hide login token" : "Show login token"}
-            >
-              {showToken ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-            </Button>
+          </div>
+
+          <div className="grid grid-cols-[180px_minmax(0,1fr)] items-center gap-3">
+            <Label htmlFor="ct-token" className="text-xs text-muted-foreground">Login token</Label>
+            <div className="flex gap-1.5">
+              <Input
+                id="ct-token"
+                type={showToken ? "text" : "password"}
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+                placeholder="Personal ChurchTools Login Token"
+                className="h-8 flex-1 font-mono text-xs"
+              />
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                className="h-8 w-8 shrink-0"
+                onClick={() => setShowToken((v) => !v)}
+                aria-label={showToken ? "Hide login token" : "Show login token"}
+              >
+                {showToken ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              </Button>
+            </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-[160px_minmax(0,1fr)] items-center gap-3">
-          <Label className="text-xs text-muted-foreground">Default offline Bible</Label>
-          <Select
-            value={bibleId || "__auto"}
-            onValueChange={(v) => {
-              const nextId = v === "__auto" ? "" : v;
-              setBibleId(nextId);
-              void saveChurchToolsConfig({ bibleId: nextId });
-            }}
-          >
-            <SelectTrigger className="h-8 w-full text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__auto">
-                {bibles[0] ? `Automatic (${bibles[0].name})` : "None installed yet"}
-              </SelectItem>
-              {bibles.map((b) => (
-                <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="grid grid-cols-[160px_minmax(0,1fr)] items-center gap-3">
-          <Label className="text-xs text-muted-foreground">Preferred song version</Label>
-          <Select
-            value={preferredVersion || "__default"}
-            onValueChange={(v) => {
-              const next = v === "__default" ? "" : v;
-              setPreferredVersion(next);
-              void saveChurchToolsConfig({ preferredVersion: next });
-            }}
-          >
-            <SelectTrigger className="h-8 w-full text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__default">Default (match ChurchTools arrangement)</SelectItem>
-              {preferredVersion && !versionNames.some((n) => n.toLowerCase() === preferredVersion.toLowerCase()) && (
-                <SelectItem value={preferredVersion}>{preferredVersion}</SelectItem>
-              )}
-              {versionNames.map((name) => (
-                <SelectItem key={name} value={name}>{name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="grid grid-cols-[160px_minmax(0,1fr)] items-center gap-3">
-          <Label htmlFor="ct-auto-sections" className="text-xs text-muted-foreground">Auto section dividers</Label>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-muted-foreground">Import ChurchTools agenda headers as colored section dividers</span>
-            <Switch
-              id="ct-auto-sections"
-              checked={autoSectionDividers}
-              onCheckedChange={(v) => {
-                setAutoSectionDividers(v);
-                void saveChurchToolsConfig({ autoSectionDividers: v });
-              }}
-              aria-label="Automatic section dividers on ChurchTools import"
-            />
+        <div className="space-y-2.5">
+          <div className="border-b border-border pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Schedule import defaults
           </div>
-        </div>
-
-        <div className="grid grid-cols-[160px_minmax(0,1fr)] items-center gap-3">
-          <Label className="text-xs text-muted-foreground">Default template</Label>
-          <div className="flex items-center gap-1.5">
+          <div className="grid grid-cols-[180px_minmax(0,1fr)] items-center gap-3">
+            <Label className="text-xs text-muted-foreground">Default offline Bible</Label>
             <Select
-              value={defaultTemplateId && templatesMap[defaultTemplateId] ? defaultTemplateId : "__none"}
+              value={bibleId || "__auto"}
               onValueChange={(v) => {
-                const next = v === "__none" ? "" : v;
-                setDefaultTemplateId(next);
-                void saveChurchToolsConfig({ defaultTemplateId: next });
+                const nextId = v === "__auto" ? "" : v;
+                setBibleId(nextId);
+                void saveChurchToolsConfig({ bibleId: nextId });
               }}
             >
-              <SelectTrigger className="h-8 flex-1 text-xs">
+              <SelectTrigger className="h-8 w-full text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="__none">None (ChurchTools agenda only)</SelectItem>
-                {templates.map((tpl) => (
-                  <SelectItem key={tpl.id} value={tpl.id}>{tpl.name}</SelectItem>
+                <SelectItem value="__auto">
+                  {bibles[0] ? `Automatic (${bibles[0].name})` : "None installed yet"}
+                </SelectItem>
+                {bibles.map((b) => (
+                  <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-8 shrink-0 gap-1 px-2 text-xs"
-              onClick={() => setTemplatesOpen(true)}
+          </div>
+
+          <div className="grid grid-cols-[180px_minmax(0,1fr)] items-center gap-3">
+            <Label className="text-xs text-muted-foreground">Preferred song version</Label>
+            <Select
+              value={preferredVersion || "__default"}
+              onValueChange={(v) => {
+                const next = v === "__default" ? "" : v;
+                setPreferredVersion(next);
+                void saveChurchToolsConfig({ preferredVersion: next });
+              }}
             >
-              <LayoutTemplate className="h-3.5 w-3.5" /> Manage…
-            </Button>
+              <SelectTrigger className="h-8 w-full text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__default">Default (match ChurchTools arrangement)</SelectItem>
+                {preferredVersion && !versionNames.some((n) => n.toLowerCase() === preferredVersion.toLowerCase()) && (
+                  <SelectItem value={preferredVersion}>{preferredVersion}</SelectItem>
+                )}
+                {versionNames.map((name) => (
+                  <SelectItem key={name} value={name}>{name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="grid grid-cols-[180px_minmax(0,1fr)] items-center gap-3">
+            <Label htmlFor="ct-auto-sections" className="text-xs text-muted-foreground">Auto section dividers</Label>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-muted-foreground">Import ChurchTools agenda headers as colored section dividers</span>
+              <Switch
+                id="ct-auto-sections"
+                checked={autoSectionDividers}
+                onCheckedChange={(v) => {
+                  setAutoSectionDividers(v);
+                  void saveChurchToolsConfig({ autoSectionDividers: v });
+                }}
+                aria-label="Automatic section dividers on ChurchTools import"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-[180px_minmax(0,1fr)] items-center gap-3">
+            <Label className="text-xs text-muted-foreground">Default template</Label>
+            <div className="flex items-center gap-1.5">
+              <Select
+                value={defaultTemplateId && templatesMap[defaultTemplateId] ? defaultTemplateId : "__none"}
+                onValueChange={(v) => {
+                  const next = v === "__none" ? "" : v;
+                  setDefaultTemplateId(next);
+                  void saveChurchToolsConfig({ defaultTemplateId: next });
+                }}
+              >
+                <SelectTrigger className="h-8 flex-1 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none">None (ChurchTools agenda only)</SelectItem>
+                  {templates.map((tpl) => (
+                    <SelectItem key={tpl.id} value={tpl.id}>{tpl.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8 shrink-0 gap-1 px-2 text-xs"
+                onClick={() => setTemplatesOpen(true)}
+              >
+                <LayoutTemplate className="h-3.5 w-3.5" /> Manage…
+              </Button>
+            </div>
           </div>
         </div>
       </div>
@@ -263,7 +273,7 @@ export function ChurchToolsSettings() {
           size="sm"
           disabled={!configured}
           onClick={async () => {
-            if (dirty) await saveChurchToolsConfig({ baseUrl, token, bibleId });
+            if (dirty) await saveChurchToolsConfig({ baseUrl, token, bibleId, preferredVersion });
             useUi.getState().set({ churchToolsOpen: true });
           }}
           className="gap-1.5"
@@ -277,7 +287,7 @@ export function ChurchToolsSettings() {
           variant="outline"
           disabled={!configured}
           onClick={async () => {
-            if (dirty) await saveChurchToolsConfig({ baseUrl, token, bibleId });
+            if (dirty) await saveChurchToolsConfig({ baseUrl, token, bibleId, preferredVersion });
             void navigate({ to: "/import", search: { source: "churchtools" } });
           }}
           className="gap-1.5"

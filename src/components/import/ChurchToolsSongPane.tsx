@@ -1,7 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
-  CalendarSync,
   CheckCircle2,
   CloudDownload,
   FilePlus2,
@@ -43,7 +42,6 @@ import {
   useChurchTools,
 } from "@/state/churchtools";
 import { useLibrary } from "@/state/library";
-import { useUi } from "@/state/ui";
 import {
   parseLoadedSongSource,
   readSongFileBuffer,
@@ -542,16 +540,6 @@ export function ChurchToolsSongPane({
             }}
           >
             <RefreshCw className={cn("h-3.5 w-3.5", loadingCatalog && "animate-spin")} />
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="h-7 shrink-0 gap-1 px-2 text-[11px]"
-            title="Import a full upcoming service schedule from ChurchTools"
-            onClick={() => useUi.getState().set({ churchToolsOpen: true })}
-          >
-            <CalendarSync className="h-3.5 w-3.5" /> Schedule…
           </Button>
           <Button
             type="button"

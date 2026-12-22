@@ -143,6 +143,7 @@ export function ChurchToolsImportDialog({
   const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [progress, setProgress] = useState("");
+  const [previewTab, setPreviewTab] = useState<"agenda" | "attachments">("agenda");
 
   const selectedTemplate = selectedTemplateId ? (templatesMap[selectedTemplateId] ?? null) : null;
   const templateSlideshows = useMemo(
@@ -237,6 +238,7 @@ export function ChurchToolsImportDialog({
         .map((it) => it.id);
       setItems(applyTemplateImageDefaults(nextPlan.items, slideshowIds, true));
       setIncludePreEvent(false);
+      setPreviewTab("agenda");
       setStep("preview");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -477,6 +479,8 @@ export function ChurchToolsImportDialog({
   const configured = isChurchToolsConfigured(cfg);
   const includedCount = items.filter((i) => i.included).length;
   const newSongCount = items.filter((i) => i.included && i.kind === "new-song").length;
+  const agendaItems = items.filter((i) => i.kind !== "presentation");
+  const selectedAgendaCount = agendaItems.filter((i) => i.included).length;
   const attachmentItems = items.filter((i) => i.kind === "presentation");
   const imageAttachments = attachmentItems.filter((i) => i.isImageAttachment);
   const unsupportedAttachments = plan?.unsupportedAttachments ?? [];
@@ -484,19 +488,19 @@ export function ChurchToolsImportDialog({
   const selectedAttachmentCount = attachmentItems.filter((i) => i.included).length;
   const templateEntryCount = selectedTemplate?.items.length ?? 0;
 
-  const slideshowLabel = (targetId?: string) => {
-    if (!targetId || targetId === NEW_SLIDESHOW_TARGET) return "New slideshow";
-    const found = templateSlideshows.find((s) => s.id === targetId);
-    return found ? entryTitle(found.entry, revisions) : "New slideshow";
-  };
-
   const setAllAttachmentsIncluded = (included: boolean) => {
     setItems((prev) => prev.map((it) => (it.kind === "presentation" ? { ...it, included } : it)));
   };
 
   return (
     <Dialog open={open} onOpenChange={(v) => !importing && onOpenChange(v)}>
-      <DialogContent className="flex max-h-[85vh] max-w-2xl flex-col gap-3 p-4">
+      <DialogContent
+        className={
+          step === "preview"
+            ? "flex h-[84vh] max-h-[780px] max-w-4xl flex-col gap-3 p-4"
+            : "flex max-h-[85vh] max-w-xl flex-col gap-3 p-4"
+        }
+      >
         <DialogHeader className="space-y-1">
           <div className="flex items-center justify-between gap-2 pr-6">
             <DialogTitle className="flex items-center gap-2 text-sm">
@@ -626,84 +630,446 @@ export function ChurchToolsImportDialog({
           </>
         )}
 
-        {/* STEP 2: Preview & Customize */}
+        {/* STEP 2: Preview & Customize — clean 2-column layout (Agenda/Attachments left, Options right) */}
         {step === "preview" && plan && (
           <>
-            <div className="space-y-2.5 text-xs">
-              <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-2">
-                <Label htmlFor="ct-schedule-name" className="text-xs text-muted-foreground">New schedule</Label>
-                <Input
-                  id="ct-schedule-name"
-                  value={scheduleName}
-                  onChange={(e) => setScheduleName(e.target.value)}
-                  className="h-8 text-xs"
-                  disabled={importing}
-                />
+            <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_272px] gap-0 overflow-hidden border border-border">
+              {/* Left: Agenda & Attachments tabs */}
+              <div className="flex min-h-0 flex-col bg-background/30">
+                <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border bg-panel-header px-2">
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewTab("agenda")}
+                      className={`flex h-6 items-center gap-1.5 rounded-sm px-2 text-[11px] font-medium transition-colors ${
+                        previewTab === "agenda" || !hasAnyAttachments
+                          ? "bg-well text-foreground shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <span>Agenda</span>
+                      <span className="tabular-nums opacity-75">
+                        {selectedAgendaCount}/{agendaItems.length}
+                      </span>
+                    </button>
+                    {hasAnyAttachments && (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewTab("attachments")}
+                        className={`flex h-6 items-center gap-1.5 rounded-sm px-2 text-[11px] font-medium transition-colors ${
+                          previewTab === "attachments"
+                            ? "bg-well text-foreground shadow-xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        <Paperclip className="h-3 w-3 text-indigo-500" />
+                        <span>Attachments</span>
+                        <span className="tabular-nums opacity-75">
+                          {selectedAttachmentCount}/{attachmentItems.length}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+
+                  {previewTab === "attachments" && hasAnyAttachments && attachmentItems.length > 1 && (
+                    <div className="flex items-center gap-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-5 px-1.5 text-[10px]"
+                        disabled={importing}
+                        onClick={() => setAllAttachmentsIncluded(true)}
+                      >
+                        Select all
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-5 px-1.5 text-[10px]"
+                        disabled={importing}
+                        onClick={() => setAllAttachmentsIncluded(false)}
+                      >
+                        None
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Agenda list */}
+                {(previewTab === "agenda" || !hasAnyAttachments) && (
+                  <div className="min-h-0 flex-1 overflow-y-auto">
+                    {agendaItems.length === 0 ? (
+                      <div className="flex h-40 items-center justify-center p-6 text-center text-xs text-muted-foreground">
+                        No agenda items found for this event.
+                        {hasAnyAttachments ? " Check the Attachments tab for event files." : ""}
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-border/70">
+                        {agendaItems.map((item) => {
+                          const badge = KIND_META[item.kind];
+                          const canAssignSong =
+                            item.kind === "missing-song" ||
+                            item.kind === "new-song" ||
+                            item.kind === "matched-song";
+                          const matchedRev = item.matchedRevisionId
+                            ? revisions[item.matchedRevisionId]
+                            : undefined;
+                          const songArrangements = matchedRev?.content.arrangements ?? [];
+                          const isSectionDivider =
+                            item.kind === "placeholder" && Boolean(item.sectionColor);
+                          return (
+                            <div
+                              key={item.id}
+                              style={
+                                isSectionDivider && item.sectionColor
+                                  ? {
+                                      backgroundColor: `${item.sectionColor}1c`,
+                                      borderLeft: `3px solid ${item.sectionColor}`,
+                                    }
+                                  : undefined
+                              }
+                              className={`flex items-start gap-2.5 px-3 py-2 text-xs ${item.included ? "" : "opacity-50"}`}
+                            >
+                              <Checkbox
+                                checked={item.included}
+                                onCheckedChange={() => toggleItem(item.id)}
+                                disabled={importing}
+                                className="mt-0.5"
+                                aria-label={`Include ${item.title}`}
+                              />
+                              <div className="mt-0.5">
+                                <KindIcon kind={item.kind} />
+                              </div>
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className={`truncate font-medium ${isSectionDivider ? "text-[11px] uppercase tracking-wide" : ""}`}
+                                  >
+                                    {item.title}
+                                  </span>
+                                  <span
+                                    className={`rounded-sm border px-1.5 py-0 text-[10px] font-medium ${badge.cls}`}
+                                  >
+                                    {isSectionDivider ? "Section" : badge.label}
+                                  </span>
+                                  {item.isBeforeEvent && (
+                                    <span className="rounded-sm border border-border px-1 text-[10px] text-muted-foreground">
+                                      Pre-event
+                                    </span>
+                                  )}
+                                </div>
+                                {item.subtitle && (
+                                  <div className="truncate text-[11px] text-muted-foreground">
+                                    {item.subtitle}
+                                  </div>
+                                )}
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {item.kind === "matched-song" && songArrangements.length > 0 && (
+                                    <Select
+                                      value={item.matchedArrangementId ?? "__default"}
+                                      onValueChange={(v) =>
+                                        setItemArrangement(item.id, v === "__default" ? undefined : v)
+                                      }
+                                      disabled={importing}
+                                    >
+                                      <SelectTrigger className="h-6 w-40 text-[11px]" aria-label={`Version for ${item.title}`}>
+                                        <SelectValue />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        <SelectItem value="__default">Version: Default</SelectItem>
+                                        {songArrangements.map((arr) => (
+                                          <SelectItem key={arr.id} value={arr.id}>
+                                            {arr.name}
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+                                  )}
+                                  {item.kind === "new-song" && (item.candidateFiles?.length ?? 0) > 1 && (
+                                    <Select
+                                      value={String(item.sourceFile?.id || item.sourceFile?.fileUrl || "")}
+                                      onValueChange={(v) => selectCandidateFile(item.id, v)}
+                                      disabled={importing}
+                                    >
+                                      <SelectTrigger className="h-6 w-52 text-[11px]" aria-label={`File for ${item.title}`}>
+                                        <SelectValue />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        {item.candidateFiles!.map((f) => (
+                                          <SelectItem
+                                            key={String(f.id || f.fileUrl)}
+                                            value={String(f.id || f.fileUrl)}
+                                          >
+                                            {ctFileName(f)}
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+                                  )}
+                                  {canAssignSong &&
+                                    localSongs.length > 0 &&
+                                    (item.kind === "missing-song" || item.kind === "new-song") && (
+                                      <Select
+                                        value={item.matchedSongId ?? "__none"}
+                                        onValueChange={(v) => assignLocalSong(item.id, v)}
+                                        disabled={importing}
+                                      >
+                                        <SelectTrigger className="h-6 w-52 text-[11px]" aria-label={`Match local song for ${item.title}`}>
+                                          <SelectValue placeholder="Link local song…" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          <SelectItem value="__none">
+                                            {item.kind === "new-song"
+                                              ? "Import new song from file"
+                                              : "Import as placeholder"}
+                                          </SelectItem>
+                                          {localSongs.map((s) => (
+                                            <SelectItem key={s.song.id} value={s.song.id}>
+                                              {s.title}
+                                            </SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
+                                    )}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Dedicated Attachments view (no duplicate checkboxes!) */}
+                {previewTab === "attachments" && hasAnyAttachments && (
+                  <div className="flex min-h-0 flex-1 flex-col">
+                    {imageAttachments.length > 1 && (
+                      <div className="flex flex-wrap items-center gap-1 border-b border-border bg-panel/60 px-3 py-1.5 text-[11px] text-muted-foreground">
+                        <span>Set all images:</span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-5 px-2 text-[10px]"
+                          disabled={importing}
+                          onClick={() => setAllImagesMode("slideshow")}
+                        >
+                          In slideshow
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-5 px-2 text-[10px]"
+                          disabled={importing}
+                          onClick={() => setAllImagesMode("separate")}
+                        >
+                          Separate items
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-5 px-2 text-[10px]"
+                          disabled={importing}
+                          onClick={() => setAllImagesMode("both")}
+                        >
+                          Both
+                        </Button>
+                      </div>
+                    )}
+                    <div className="min-h-0 flex-1 divide-y divide-border/70 overflow-y-auto">
+                      {attachmentItems.map((att) => {
+                        const mode = att.imageMode ?? "separate";
+                        const targetId =
+                          att.targetSlideshowId ?? templateSlideshows[0]?.id ?? NEW_SLIDESHOW_TARGET;
+                        return (
+                          <div
+                            key={`att-${att.id}`}
+                            className={`space-y-1.5 px-3 py-2 text-xs ${att.included ? "" : "opacity-55"}`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <Checkbox
+                                checked={att.included}
+                                onCheckedChange={() => toggleItem(att.id)}
+                                disabled={importing}
+                                aria-label={`Download attachment ${att.title}`}
+                              />
+                              {att.isImageAttachment ? (
+                                <Images className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+                              ) : (
+                                <Presentation className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate font-medium">
+                                  {att.sourceFile ? ctFileName(att.sourceFile) : att.title}
+                                </div>
+                                {att.subtitle && (
+                                  <div className="truncate text-[10px] text-muted-foreground">
+                                    {att.subtitle}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                            {att.isImageAttachment && (
+                              <div className="flex flex-wrap items-center gap-1.5 pl-6">
+                                <Select
+                                  value={mode}
+                                  onValueChange={(v) => setImageMode(att.id, v as ImageAttachmentMode)}
+                                  disabled={importing || !att.included}
+                                >
+                                  <SelectTrigger
+                                    className="h-6 w-32 text-[11px]"
+                                    aria-label={`Image placement for ${att.title}`}
+                                  >
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="slideshow">In slideshow</SelectItem>
+                                    <SelectItem value="separate">Separate item</SelectItem>
+                                    <SelectItem value="both">Slideshow + item</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                                {(mode === "slideshow" || mode === "both") && (
+                                  <Select
+                                    value={targetId}
+                                    onValueChange={(v) => setImageTarget(att.id, v)}
+                                    disabled={importing || !att.included}
+                                  >
+                                    <SelectTrigger
+                                      className="h-6 w-40 text-[11px]"
+                                      aria-label={`Target slideshow for ${att.title}`}
+                                    >
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {templateSlideshows.map((ts) => (
+                                        <SelectItem key={ts.id} value={ts.id}>
+                                          → {entryTitle(ts.entry, revisions)}
+                                        </SelectItem>
+                                      ))}
+                                      <SelectItem value={NEW_SLIDESHOW_TARGET}>→ New slideshow</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                      {unsupportedAttachments.map((att) => (
+                        <div
+                          key={`unsup-${att.id}`}
+                          className="flex items-start gap-2 px-3 py-2 text-xs text-muted-foreground opacity-70"
+                        >
+                          <Checkbox
+                            checked={false}
+                            disabled
+                            className="mt-0.5"
+                            aria-label={`Unsupported attachment ${att.fileName}`}
+                          />
+                          <Paperclip className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate">{att.fileName}</div>
+                            {att.reason && <div className="text-[10px]">{att.reason}</div>}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
-              <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-2">
-                <Label className="text-xs text-muted-foreground">Template (Vorlage)</Label>
-                <div className="flex items-center gap-1.5">
+              {/* Right: Clean Import Options Sidebar */}
+              <div className="min-h-0 space-y-3 overflow-y-auto border-l border-border bg-panel p-3 text-xs">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Import options
+                </div>
+
+                <div className="space-y-1">
+                  <Label htmlFor="ct-schedule-name" className="text-[11px] text-muted-foreground">
+                    Schedule name
+                  </Label>
+                  <Input
+                    id="ct-schedule-name"
+                    value={scheduleName}
+                    onChange={(e) => setScheduleName(e.target.value)}
+                    className="h-7 text-xs"
+                    disabled={importing}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-[11px] text-muted-foreground">Template</Label>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-5 gap-1 px-1.5 text-[10px] text-muted-foreground hover:text-foreground"
+                      disabled={importing}
+                      onClick={() => setTemplateDialogOpen(true)}
+                    >
+                      <LayoutTemplate className="h-3 w-3" /> Manage…
+                    </Button>
+                  </div>
                   <Select
                     value={selectedTemplate ? selectedTemplate.id : "__none"}
                     onValueChange={handleTemplateChange}
                     disabled={importing}
                   >
-                    <SelectTrigger className="h-8 flex-1 text-xs" aria-label="Import template">
+                    <SelectTrigger className="h-7 w-full text-xs" aria-label="Import template">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="__none">None (ChurchTools agenda only)</SelectItem>
+                      <SelectItem value="__none">None (agenda only)</SelectItem>
                       {templates.map((tpl) => {
-                        const slideshows = tpl.items.filter((i) => i.entry.type === "presentation" && i.entry.kind === "slideshow").length;
+                        const slideshows = tpl.items.filter(
+                          (i) => i.entry.type === "presentation" && i.entry.kind === "slideshow",
+                        ).length;
                         return (
                           <SelectItem key={tpl.id} value={tpl.id}>
-                            {tpl.name} · {tpl.items.length} {tpl.items.length === 1 ? "item" : "items"}
-                            {slideshows > 0 ? ` (${slideshows} ${slideshows === 1 ? "slideshow" : "slideshows"})` : ""}
+                            {tpl.name} · {tpl.items.length}
+                            {slideshows > 0 ? ` (${slideshows} slideshow)` : ""}
                           </SelectItem>
                         );
                       })}
                     </SelectContent>
                   </Select>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-8 shrink-0 gap-1 px-2 text-xs"
+                  {selectedTemplate && selectedTemplate.items.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {selectedTemplate.items.map((tplItem) => {
+                        const routed = imageAttachments.filter(
+                          (img) =>
+                            img.included &&
+                            (img.imageMode === "slideshow" || img.imageMode === "both") &&
+                            img.targetSlideshowId === tplItem.id,
+                        ).length;
+                        return (
+                          <span
+                            key={tplItem.id}
+                            className="rounded-sm border border-border bg-well/60 px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                          >
+                            {tplItem.position === "before" ? "Start" : "End"}: {entryTitle(tplItem.entry, revisions)}
+                            {routed > 0 ? ` (+${routed})` : ""}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-[11px] text-muted-foreground">Offline Bible</Label>
+                  <Select
+                    value={selectedBibleId || "__auto"}
+                    onValueChange={(v) => void handleBibleChange(v)}
                     disabled={importing}
-                    onClick={() => setTemplateDialogOpen(true)}
                   >
-                    <LayoutTemplate className="h-3.5 w-3.5" /> Templates…
-                  </Button>
-                </div>
-              </div>
-
-              {selectedTemplate && selectedTemplate.items.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 rounded-sm border border-border bg-panel/60 px-2 py-1 text-[11px] text-muted-foreground">
-                  <LayoutTemplate className="h-3 w-3 shrink-0 text-primary" />
-                  <span className="font-medium text-foreground">{selectedTemplate.name}:</span>
-                  {selectedTemplate.items.map((tplItem) => {
-                    const routed = imageAttachments.filter(
-                      (img) =>
-                        img.included &&
-                        (img.imageMode === "slideshow" || img.imageMode === "both") &&
-                        img.targetSlideshowId === tplItem.id,
-                    ).length;
-                    return (
-                      <span key={tplItem.id} className="rounded-sm border border-border bg-background/60 px-1.5 py-0.5 text-[10px]">
-                        {tplItem.position === "before" ? "Start" : "End"}: {entryTitle(tplItem.entry, revisions)}
-                        {routed > 0 ? ` (+${routed} ${routed === 1 ? "img" : "imgs"})` : ""}
-                      </span>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center justify-between gap-2 border-y border-border py-1.5 text-[11px]">
-                <div className="flex items-center gap-2">
-                  <span className="text-muted-foreground">Bible:</span>
-                  <Select value={selectedBibleId || "__auto"} onValueChange={(v) => void handleBibleChange(v)} disabled={importing}>
-                    <SelectTrigger className="h-7 w-44 text-[11px]">
+                    <SelectTrigger className="h-7 w-full text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -711,338 +1077,88 @@ export function ChurchToolsImportDialog({
                         {bibles[0] ? `Auto (${bibles[0].name})` : "No offline Bible"}
                       </SelectItem>
                       {bibles.map((b) => (
-                        <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
+                        <SelectItem key={b.id} value={b.id}>
+                          {b.name}
+                        </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
 
-                <label className="flex cursor-pointer items-center gap-1.5 text-muted-foreground">
-                  <Switch
-                    checked={autoSectionDividers}
-                    onCheckedChange={(v) => void handleAutoSectionsChange(v)}
-                    disabled={importing}
-                    aria-label="Automatic section dividers"
-                  />
-                  <span>Auto sections</span>
-                </label>
-
-                {plan.hasPreEventItems && (
-                  <label className="flex cursor-pointer items-center gap-1.5 text-muted-foreground">
-                    <Switch checked={includePreEvent} onCheckedChange={togglePreEvent} disabled={importing} />
-                    <span>Include pre-event</span>
-                  </label>
+                {versionNames.length > 0 && (
+                  <div className="space-y-1">
+                    <Label className="text-[11px] text-muted-foreground">Song version</Label>
+                    <div className="flex flex-wrap gap-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={preferredVersion === "" ? "secondary" : "outline"}
+                        className="h-6 px-2 text-[11px]"
+                        disabled={importing}
+                        onClick={() => handlePreferredVersionChange("")}
+                      >
+                        Default
+                      </Button>
+                      {versionNames.map((vName) => (
+                        <Button
+                          key={vName}
+                          type="button"
+                          size="sm"
+                          variant={
+                            preferredVersion.toLowerCase() === vName.toLowerCase()
+                              ? "default"
+                              : "outline"
+                          }
+                          className="h-6 px-2 text-[11px]"
+                          disabled={importing}
+                          onClick={() => handlePreferredVersionChange(vName)}
+                        >
+                          {vName}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
                 )}
 
-                <span className="ml-auto tabular-nums text-muted-foreground">
-                  {includedCount} / {items.length} selected
-                </span>
-              </div>
-
-              {versionNames.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <span className="text-muted-foreground">Song version:</span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={preferredVersion === "" ? "secondary" : "outline"}
-                    className="h-6 px-2 text-[11px]"
-                    disabled={importing}
-                    onClick={() => handlePreferredVersionChange("")}
-                  >
-                    Default
-                  </Button>
-                  {versionNames.map((vName) => (
-                    <Button
-                      key={vName}
-                      type="button"
-                      size="sm"
-                      variant={preferredVersion.toLowerCase() === vName.toLowerCase() ? "default" : "outline"}
-                      className="h-6 px-2 text-[11px]"
+                <div className="space-y-2 border-t border-border pt-2.5">
+                  <label className="flex cursor-pointer items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                    <span>Auto section dividers</span>
+                    <Switch
+                      checked={autoSectionDividers}
+                      onCheckedChange={(v) => void handleAutoSectionsChange(v)}
                       disabled={importing}
-                      onClick={() => handlePreferredVersionChange(vName)}
-                    >
-                      {vName}
-                    </Button>
-                  ))}
-                </div>
-              )}
+                      aria-label="Automatic section dividers"
+                    />
+                  </label>
 
-              {newSongCount > 0 && !songFolder && (
-                <div className="flex items-center gap-2 border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-800 dark:text-amber-200">
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                  <span>
-                    No song folder connected — {newSongCount} newly imported {newSongCount === 1 ? "song" : "songs"} will be pinned to this schedule only instead of saved as .ll files.
-                  </span>
-                </div>
-              )}
-
-              {plan.warnings.length > 0 && (
-                <div className="border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-800 dark:text-amber-200">
-                  {plan.warnings.join(" ")}
-                </div>
-              )}
-
-              {hasAnyAttachments && (
-                <div className="space-y-1.5 border border-indigo-500/30 bg-indigo-500/5 p-2 text-[11px]">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 font-semibold text-indigo-700 dark:text-indigo-300">
-                      <Paperclip className="h-3.5 w-3.5" />
-                      Event attachments ({selectedAttachmentCount}/{attachmentItems.length} selected to download)
-                    </span>
-                    {attachmentItems.length > 1 && (
-                      <div className="flex items-center gap-1">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          className="h-5 px-1.5 text-[10px]"
-                          disabled={importing}
-                          onClick={() => setAllAttachmentsIncluded(true)}
-                        >
-                          All
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          className="h-5 px-1.5 text-[10px]"
-                          disabled={importing}
-                          onClick={() => setAllAttachmentsIncluded(false)}
-                        >
-                          None
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                  {imageAttachments.length > 1 && (
-                    <div className="flex flex-wrap items-center gap-1 border-b border-indigo-500/20 pb-1 text-[10px] text-muted-foreground">
-                      <span>All images:</span>
-                      <Button type="button" size="sm" variant="ghost" className="h-5 px-1.5 text-[10px]" disabled={importing} onClick={() => setAllImagesMode("slideshow")}>
-                        In slideshow
-                      </Button>
-                      <Button type="button" size="sm" variant="ghost" className="h-5 px-1.5 text-[10px]" disabled={importing} onClick={() => setAllImagesMode("separate")}>
-                        Separate
-                      </Button>
-                      <Button type="button" size="sm" variant="ghost" className="h-5 px-1.5 text-[10px]" disabled={importing} onClick={() => setAllImagesMode("both")}>
-                        Both
-                      </Button>
-                    </div>
+                  {plan.hasPreEventItems && (
+                    <label className="flex cursor-pointer items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                      <span>Include pre-event items</span>
+                      <Switch
+                        checked={includePreEvent}
+                        onCheckedChange={togglePreEvent}
+                        disabled={importing}
+                      />
+                    </label>
                   )}
-                  <div className="max-h-36 space-y-1 overflow-y-auto">
-                    {attachmentItems.map((att) => {
-                      const mode = att.imageMode ?? "separate";
-                      const targetId = att.targetSlideshowId ?? templateSlideshows[0]?.id ?? NEW_SLIDESHOW_TARGET;
-                      return (
-                        <div
-                          key={`att-${att.id}`}
-                          className={`flex flex-wrap items-center gap-2 rounded px-1 py-0.5 hover:bg-muted/50 ${att.included ? "" : "opacity-60"}`}
-                        >
-                          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-                            <Checkbox
-                              checked={att.included}
-                              onCheckedChange={() => toggleItem(att.id)}
-                              disabled={importing}
-                              aria-label={`Download attachment ${att.title}`}
-                            />
-                            {att.isImageAttachment ? (
-                              <Images className="h-3 w-3 shrink-0 text-indigo-500" />
-                            ) : (
-                              <Presentation className="h-3 w-3 shrink-0 text-indigo-500" />
-                            )}
-                            <span className="truncate font-medium">
-                              {att.sourceFile ? ctFileName(att.sourceFile) : att.title}
-                            </span>
-                          </label>
-                          {att.isImageAttachment ? (
-                            <div className="flex items-center gap-1">
-                              <Select
-                                value={mode}
-                                onValueChange={(v) => setImageMode(att.id, v as ImageAttachmentMode)}
-                                disabled={importing || !att.included}
-                              >
-                                <SelectTrigger className="h-6 w-28 text-[10px]" aria-label={`Image placement for ${att.title}`}>
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="slideshow">In slideshow</SelectItem>
-                                  <SelectItem value="separate">Separate item</SelectItem>
-                                  <SelectItem value="both">Slideshow + item</SelectItem>
-                                </SelectContent>
-                              </Select>
-                              {(mode === "slideshow" || mode === "both") && (
-                                <Select
-                                  value={targetId}
-                                  onValueChange={(v) => setImageTarget(att.id, v)}
-                                  disabled={importing || !att.included}
-                                >
-                                  <SelectTrigger className="h-6 w-36 text-[10px]" aria-label={`Target slideshow for ${att.title}`}>
-                                    <SelectValue />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    {templateSlideshows.map((ts) => (
-                                      <SelectItem key={ts.id} value={ts.id}>
-                                        → {entryTitle(ts.entry, revisions)}
-                                      </SelectItem>
-                                    ))}
-                                    <SelectItem value={NEW_SLIDESHOW_TARGET}>→ New slideshow</SelectItem>
-                                  </SelectContent>
-                                </Select>
-                              )}
-                            </div>
-                          ) : (
-                            att.subtitle?.includes("placed after") && (
-                              <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">
-                                {att.subtitle.split("· ").pop()}
-                              </span>
-                            )
-                          )}
-                        </div>
-                      );
-                    })}
-                    {unsupportedAttachments.map((att) => (
-                      <div
-                        key={`unsup-${att.id}`}
-                        className="flex items-center gap-2 px-1 py-0.5 text-muted-foreground opacity-75"
-                      >
-                        <Checkbox checked={false} disabled aria-label={`Unsupported attachment ${att.fileName}`} />
-                        <Paperclip className="h-3 w-3 shrink-0" />
-                        <span className="truncate">{att.fileName}</span>
-                        {att.reason && <span className="ml-auto shrink-0 text-[10px]">{att.reason}</span>}
-                      </div>
-                    ))}
-                  </div>
                 </div>
-              )}
-            </div>
 
-            <div className="min-h-[220px] flex-1 overflow-y-auto border border-border">
-              {items.length === 0 ? (
-                <div className="flex h-40 items-center justify-center text-xs text-muted-foreground">
-                  No importable agenda items or attachments found for this event.
-                </div>
-              ) : (
-                <div className="divide-y divide-border">
-                  {items.map((item) => {
-                    const badge = KIND_META[item.kind];
-                    const canAssignSong = item.kind === "missing-song" || item.kind === "new-song" || item.kind === "matched-song";
-                    const matchedRev = item.matchedRevisionId ? revisions[item.matchedRevisionId] : undefined;
-                    const songArrangements = matchedRev?.content.arrangements ?? [];
-                    const isSectionDivider = item.kind === "placeholder" && Boolean(item.sectionColor);
-                    const routedToSlideshowOnly = item.isImageAttachment && item.imageMode === "slideshow";
-                    const routedToBoth = item.isImageAttachment && item.imageMode === "both";
-                    return (
-                      <div
-                        key={item.id}
-                        style={
-                          isSectionDivider && item.sectionColor
-                            ? {
-                                backgroundColor: `${item.sectionColor}1c`,
-                                borderLeft: `4px solid ${item.sectionColor}`,
-                              }
-                            : undefined
-                        }
-                        className={`flex items-start gap-2.5 px-2.5 py-2 text-xs ${item.included ? "" : "opacity-50"}`}
-                      >
-                        <Checkbox
-                          checked={item.included}
-                          onCheckedChange={() => toggleItem(item.id)}
-                          disabled={importing}
-                          className="mt-0.5"
-                          aria-label={`Include ${item.title}`}
-                        />
-                        <div className="mt-0.5"><KindIcon kind={item.kind} /></div>
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className={`truncate font-medium ${isSectionDivider ? "uppercase tracking-wide" : ""}`}>{item.title}</span>
-                            <span className={`rounded border px-1.5 py-0 text-[10px] font-medium ${badge.cls}`}>
-                              {isSectionDivider ? "Section" : badge.label}
-                            </span>
-                            {routedToSlideshowOnly && (
-                              <span className="rounded border border-indigo-500/40 bg-indigo-500/10 px-1.5 py-0 text-[10px] text-indigo-700 dark:text-indigo-300">
-                                → {slideshowLabel(item.targetSlideshowId)} only
-                              </span>
-                            )}
-                            {routedToBoth && (
-                              <span className="rounded border border-indigo-500/40 bg-indigo-500/10 px-1.5 py-0 text-[10px] text-indigo-700 dark:text-indigo-300">
-                                Separate item + {slideshowLabel(item.targetSlideshowId)}
-                              </span>
-                            )}
-                            {item.isBeforeEvent && (
-                              <span className="rounded border border-border px-1 text-[10px] text-muted-foreground">Pre-event</span>
-                            )}
-                          </div>
-                          {item.subtitle && (
-                            <div className="truncate text-[11px] text-muted-foreground">{item.subtitle}</div>
-                          )}
-                          {item.kind === "matched-song" && songArrangements.length > 0 && (
-                            <div className="flex items-center gap-1.5 pt-0.5">
-                              <span className="text-[11px] text-muted-foreground">Version:</span>
-                              <Select
-                                value={item.matchedArrangementId ?? "__default"}
-                                onValueChange={(v) => setItemArrangement(item.id, v === "__default" ? undefined : v)}
-                                disabled={importing}
-                              >
-                                <SelectTrigger className="h-6 w-48 text-[11px]">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="__default">Default</SelectItem>
-                                  {songArrangements.map((arr) => (
-                                    <SelectItem key={arr.id} value={arr.id}>{arr.name}</SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            </div>
-                          )}
-                          {item.kind === "new-song" && (item.candidateFiles?.length ?? 0) > 1 && (
-                            <div className="flex items-center gap-1.5 pt-0.5">
-                              <span className="text-[11px] text-muted-foreground">File:</span>
-                              <Select
-                                value={String(item.sourceFile?.id || item.sourceFile?.fileUrl || "")}
-                                onValueChange={(v) => selectCandidateFile(item.id, v)}
-                                disabled={importing}
-                              >
-                                <SelectTrigger className="h-6 w-64 text-[11px]">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {item.candidateFiles!.map((f) => (
-                                    <SelectItem key={String(f.id || f.fileUrl)} value={String(f.id || f.fileUrl)}>
-                                      {ctFileName(f)}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            </div>
-                          )}
-                          {canAssignSong && localSongs.length > 0 && (item.kind === "missing-song" || item.kind === "new-song") && (
-                            <div className="pt-0.5">
-                              <Select
-                                value={item.matchedSongId ?? "__none"}
-                                onValueChange={(v) => assignLocalSong(item.id, v)}
-                                disabled={importing}
-                              >
-                                <SelectTrigger className="h-6 w-64 text-[11px]">
-                                  <SelectValue placeholder="Link existing local song…" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="__none">
-                                    {item.kind === "new-song" ? "Create new song from ChurchTools file" : "Import as placeholder"}
-                                  </SelectItem>
-                                  {localSongs.map((s) => (
-                                    <SelectItem key={s.song.id} value={s.song.id}>{s.title}</SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                {newSongCount > 0 && !songFolder && (
+                  <div className="flex items-start gap-1.5 border border-amber-500/40 bg-amber-500/10 p-2 text-[10px] leading-snug text-amber-800 dark:text-amber-200">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      No song folder connected — {newSongCount} new{" "}
+                      {newSongCount === 1 ? "song" : "songs"} will stay pinned to this schedule only.
+                    </span>
+                  </div>
+                )}
+
+                {plan.warnings.length > 0 && (
+                  <div className="border border-amber-500/40 bg-amber-500/10 p-2 text-[10px] leading-snug text-amber-800 dark:text-amber-200">
+                    {plan.warnings.join(" ")}
+                  </div>
+                )}
+              </div>
             </div>
 
             {importing && progress && (
@@ -1053,15 +1169,42 @@ export function ChurchToolsImportDialog({
             )}
 
             <DialogFooter className="flex items-center justify-between sm:justify-between">
-              <Button type="button" size="sm" variant="ghost" onClick={() => setStep("events")} disabled={importing} className="gap-1">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setStep("events")}
+                disabled={importing}
+                className="gap-1"
+              >
                 <ArrowLeft className="h-3.5 w-3.5" /> Back
               </Button>
-              <div className="flex gap-2">
-                <Button type="button" size="sm" variant="ghost" onClick={() => onOpenChange(false)} disabled={importing}>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] tabular-nums text-muted-foreground">
+                  {includedCount + templateEntryCount}{" "}
+                  {includedCount + templateEntryCount === 1 ? "item" : "items"} total
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => onOpenChange(false)}
+                  disabled={importing}
+                >
                   Cancel
                 </Button>
-                <Button type="button" size="sm" disabled={importing || (includedCount === 0 && templateEntryCount === 0)} onClick={() => void handleRunImport()} className="gap-1.5">
-                  {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={importing || (includedCount === 0 && templateEntryCount === 0)}
+                  onClick={() => void handleRunImport()}
+                  className="gap-1.5"
+                >
+                  {importing ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Check className="h-3.5 w-3.5" />
+                  )}
                   Create schedule ({includedCount + templateEntryCount})
                 </Button>
               </div>

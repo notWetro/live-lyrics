@@ -7,6 +7,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, A
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { PanelHeader } from "@/components/app/AppShell";
 import { AudienceSlide } from "@/components/output/AudienceSlide";
@@ -118,8 +119,11 @@ export function SongEditor({
           <Save className="h-3.5 w-3.5" /> Save
         </Button>
       </PanelHeader>
-      <div className="grid min-h-0 flex-1 grid-cols-[280px_minmax(0,1fr)_420px]">
+      <div className="grid min-h-0 flex-1 grid-cols-[280px_minmax(0,1fr)_380px] xl:grid-cols-[280px_minmax(0,1fr)_420px]">
         <div className="space-y-3 overflow-y-auto border-r border-border bg-panel p-3">
+          <div className="border-b border-border pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Song details
+          </div>
           <Field label="Title" id="f-title" value={draft.title} onChange={(v) => update((d) => ({ ...d, title: v }))} />
           <Field label="Artist / Author" id="f-artist" value={draft.artist} onChange={(v) => update((d) => ({ ...d, artist: v }))} />
           <div className="grid grid-cols-2 gap-2">
@@ -224,8 +228,9 @@ export function SongEditor({
               style={{ ...resolveAudienceStyle(settings), showChords: previewChords }}
             />
           </ScaledCanvas>
-          <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-            <input type="checkbox" checked={previewChords} onChange={(e) => setPreviewChords(e.target.checked)} /> Show chords in preview
+          <label className="flex cursor-pointer items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>Show chords in preview</span>
+            <Switch checked={previewChords} onCheckedChange={setPreviewChords} aria-label="Show chords in preview" />
           </label>
           <p className="text-[11px] text-muted-foreground">
             Uses the audience output settings. Write chords in ChordPro form right before the syllable: <code className="font-mono">[G]Amazing [C]grace</code>. Whether chords appear on the audience or stage display is set per display in Settings.

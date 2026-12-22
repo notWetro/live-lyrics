@@ -83,7 +83,6 @@ export function SlidePanel() {
     return (
       <section className="flex h-full flex-col bg-well">
         <PanelHeader title={`Section — ${entry.title}`}>
-          {sizeControls}
           <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => setEditingSection(true)}>
             <Pencil className="h-3 w-3" /> Edit section
           </Button>
@@ -165,7 +164,9 @@ export function SlidePanel() {
           })}
         </div>
         {slides.length === 0 && <p className="text-sm text-muted-foreground">This item has no slides.</p>}
-        <p className="mt-4 text-[11px] text-muted-foreground">Click to select · Double-click or Enter to send live · ←/→ step live · B black · Esc clear</p>
+      </div>
+      <div className="shrink-0 border-t border-border bg-panel/70 px-3 py-1 text-[10px] text-muted-foreground">
+        Click to select · Double-click or Enter to send live · ←/→ step live · B black · Esc clear
       </div>
       {entry.type === "presentation" && entry.kind === "slideshow" && (
         <SlideshowDialog open={editingSlideshow} entry={entry} onOpenChange={setEditingSlideshow} />

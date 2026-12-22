@@ -122,7 +122,7 @@ export function ScheduleSidebar() {
         <ScheduleMenu />
       </PanelHeader>
       <div className="flex items-center gap-1 border-b border-border p-1.5">
-        <Button size="sm" variant="secondary" className="h-7 flex-1 gap-1 text-xs" onClick={() => setAddSong(true)} disabled={!schedule}>
+        <Button size="sm" className="h-7 flex-1 gap-1 text-xs" onClick={() => setAddSong(true)} disabled={!schedule}>
           <Plus className="h-3.5 w-3.5" /> Song
         </Button>
         <Button
@@ -148,6 +148,7 @@ export function ScheduleSidebar() {
             <DropdownMenuItem onClick={() => setTextEdit({ open: true })}>
               <Type className="h-3.5 w-3.5" /> Text slide…
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => void importPresentationFile()}>
               <ImageIcon className="h-3.5 w-3.5" /> Presentation / Image…
             </DropdownMenuItem>
@@ -157,9 +158,6 @@ export function ScheduleSidebar() {
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => setCountdown({ open: true })}>
               <Timer className="h-3.5 w-3.5" /> Countdown timer…
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setPlaceholder({ open: true })}>
-              <ListMinus className="h-3.5 w-3.5" /> Section divider…
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

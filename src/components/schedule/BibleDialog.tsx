@@ -1,3 +1,4 @@
+import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -57,6 +58,7 @@ export function BibleDialog({ open, onOpenChange }: { open: boolean; onOpenChang
   const [referenceColor, setReferenceColor] = useState(DEFAULT_BIBLE_REFERENCE_COLOR);
   const [includeTranslation, setIncludeTranslation] = useState(true);
   const [align, setAlign] = useState<BibleTextAlign>("left");
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -187,18 +189,18 @@ export function BibleDialog({ open, onOpenChange }: { open: boolean; onOpenChang
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl gap-3 p-4">
+      <DialogContent className="flex max-h-[85vh] max-w-2xl flex-col gap-3 p-4">
         <DialogHeader>
           <DialogTitle className="text-sm">Add Bible passage</DialogTitle>
         </DialogHeader>
         <div className="flex items-end gap-2">
           <div className="min-w-0 flex-1 space-y-1">
-            <Label htmlFor="bible-translation" className="text-xs">Translation</Label>
+            <Label htmlFor="bible-translation" className="text-xs text-muted-foreground">Translation</Label>
             <select
               id="bible-translation"
               value={bibleId}
               onChange={(e) => setBibleId(e.target.value)}
-              className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+              className="h-8 w-full rounded-sm border border-input bg-background px-2 text-xs"
             >
               {metas.length === 0 && <option value="">No Bible imported yet</option>}
               {metas.map((m) => <option key={m.id} value={m.id}>{m.name}{m.language ? ` (${m.language})` : ""}</option>)}
@@ -208,7 +210,7 @@ export function BibleDialog({ open, onOpenChange }: { open: boolean; onOpenChang
             {busy ? "Importing…" : "Import Bible (XML)…"}
           </Button>
           {bibleId && (
-            <Button size="sm" variant="ghost" className="h-8 text-xs" onClick={() => void removeBible(bibleId)}>Remove</Button>
+            <Button size="sm" variant="ghost" className="h-8 text-xs text-muted-foreground hover:text-destructive" onClick={() => void removeBible(bibleId)}>Remove</Button>
           )}
         </div>
         {metas.length === 0 && (
@@ -217,7 +219,7 @@ export function BibleDialog({ open, onOpenChange }: { open: boolean; onOpenChang
           </p>
         )}
 
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_180px_100px]">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_170px_90px]">
           <div className="space-y-1">
             <Label htmlFor="bible-reference" className="text-xs">Passage</Label>
             <Input
@@ -232,7 +234,7 @@ export function BibleDialog({ open, onOpenChange }: { open: boolean; onOpenChang
             />
           </div>
           <div className="space-y-1">
-            <Label htmlFor="bible-book-pick" className="text-xs text-muted-foreground">Quick pick book</Label>
+            <Label htmlFor="bible-book-pick" className="text-xs text-muted-foreground">Book</Label>
             <select
               id="bible-book-pick"
               disabled={!bible}
@@ -244,7 +246,7 @@ export function BibleDialog({ open, onOpenChange }: { open: boolean; onOpenChang
                 const b = bible?.books.find((x) => String(x.number) === num);
                 if (b) setReference(`${b.name} 1`);
               }}
-              className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+              className="h-8 w-full rounded-sm border border-input bg-background px-2 text-xs"
             >
               <option value="">Choose book…</option>
               {bible?.books.map((b) => <option key={b.number} value={String(b.number)}>{b.name}</option>)}
@@ -261,7 +263,7 @@ export function BibleDialog({ open, onOpenChange }: { open: boolean; onOpenChang
                 setPickedChapter(ch);
                 if (selectedBook && ch) setReference(`${selectedBook.name} ${ch}`);
               }}
-              className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+              className="h-8 w-full rounded-sm border border-input bg-background px-2 text-xs"
             >
               {!selectedBook && <option value="">—</option>}
               {selectedBook?.chapters.map((_, i) => <option key={i + 1} value={String(i + 1)}>{i + 1}</option>)}
@@ -269,143 +271,166 @@ export function BibleDialog({ open, onOpenChange }: { open: boolean; onOpenChang
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-2 rounded-md border border-border bg-panel/60 p-2.5 text-xs sm:grid-cols-2">
-          <div className="space-y-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Slide splitting &amp; layout</div>
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-1.5">
-                Max lines
-                <Input
-                  type="number"
-                  min={1}
-                  max={10}
-                  value={maxLinesPerSlide}
-                  onChange={(e) => setMaxLinesPerSlide(Math.max(1, Math.min(10, Number(e.target.value) || 4)))}
-                  className="h-7 w-14"
-                  aria-label="Max lines per slide"
-                />
-              </label>
-              <label className="flex items-center gap-1.5">
-                Chars/line
-                <Input
-                  type="number"
-                  min={24}
-                  max={80}
-                  value={maxCharsPerLine}
-                  onChange={(e) => setMaxCharsPerLine(Math.max(24, Math.min(80, Number(e.target.value) || 46)))}
-                  className="h-7 w-16"
-                  aria-label="Max characters per line"
-                />
-              </label>
-              <label className="flex items-center gap-1.5">
-                Verses/slide
-                <select
-                  aria-label="Verses per slide"
-                  value={versesPerSlide}
-                  onChange={(e) => setVersesPerSlide(Number(e.target.value))}
-                  className="h-7 rounded-md border border-input bg-background px-1.5 text-xs"
-                >
-                  <option value={0}>Auto (by lines)</option>
-                  {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => <option key={n} value={n}>Max {n}</option>)}
-                </select>
-              </label>
-            </div>
-            <div className="flex flex-wrap items-center gap-3 pt-0.5">
-              <label className="flex items-center gap-1.5">
-                Alignment
-                <select
-                  aria-label="Bible text alignment"
-                  value={align}
-                  onChange={(e) => setAlign(e.target.value as BibleTextAlign)}
-                  className="h-7 rounded-md border border-input bg-background px-1.5 text-xs"
-                >
-                  <option value="left">Left (scripture only)</option>
-                  <option value="center">Center</option>
-                  <option value="right">Right</option>
-                  <option value="default">Audience default</option>
-                </select>
-              </label>
-              <label className="flex items-center gap-2">
-                <Switch
-                  checked={startNewVerseOnNewLine}
-                  onCheckedChange={setStartNewVerseOnNewLine}
-                  aria-label="Start new verse on new line"
-                />
-                Start new verse on new line
-              </label>
-            </div>
-          </div>
+        <div className="border border-border bg-panel/60 text-xs">
+          <button
+            type="button"
+            aria-expanded={optionsOpen}
+            onClick={() => setOptionsOpen((v) => !v)}
+            className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-accent/40"
+          >
+            <span className="flex items-center gap-1.5 text-[11px] font-medium text-foreground">
+              <SlidersHorizontal className="h-3.5 w-3.5 text-muted-foreground" />
+              Layout &amp; display options
+            </span>
+            <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <span className="hidden truncate sm:inline">
+                {versesPerSlide > 0 ? `Max ${versesPerSlide} verses` : `Max ${maxLinesPerSlide} lines`} · {align} ·{" "}
+                {referenceMode === "none" ? "No ref" : `Ref ${referencePosition}`}
+              </span>
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${optionsOpen ? "rotate-180" : ""}`} />
+            </span>
+          </button>
 
-          <div className="space-y-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Verses &amp; reference display</div>
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-1.5">
-                Verse numbers
-                <select
-                  aria-label="Verse numbers"
-                  value={verseNumberStyle}
-                  onChange={(e) => setVerseNumberStyle(e.target.value as VerseNumberStyle)}
-                  className="h-7 rounded-md border border-input bg-background px-1.5 text-xs"
-                >
-                  <option value="superscript">Superscript (¹⁶)</option>
-                  <option value="plain">Plain (16)</option>
-                  <option value="none">Hidden</option>
-                </select>
-              </label>
-              <label className="flex items-center gap-1.5">
-                Reference
-                <select
-                  aria-label="Bible reference display"
-                  value={referenceMode}
-                  onChange={(e) => setReferenceMode(e.target.value as BibleReferenceMode)}
-                  className="h-7 rounded-md border border-input bg-background px-1.5 text-xs"
-                >
-                  <option value="every-slide">Every slide</option>
-                  <option value="first-slide">First slide only</option>
-                  <option value="last-slide">Last slide only</option>
-                  <option value="none">Hidden</option>
-                </select>
-              </label>
-            </div>
-            {referenceMode !== "none" && (
-              <div className="flex flex-wrap items-center gap-3 pt-0.5">
-                <label className="flex items-center gap-1.5">
-                  Position
-                  <select
-                    aria-label="Reference position"
-                    value={referencePosition}
-                    onChange={(e) => setReferencePosition(e.target.value as BibleReferencePosition)}
-                    className="h-7 rounded-md border border-input bg-background px-1.5 text-xs"
-                  >
-                    <option value="bottom">Bottom</option>
-                    <option value="top">Top</option>
-                  </select>
-                </label>
-                <label className="flex items-center gap-1.5">
-                  Color
-                  <input
-                    aria-label="Reference highlight color"
-                    type="color"
-                    value={referenceColor}
-                    onChange={(e) => setReferenceColor(e.target.value)}
-                    className="h-7 w-8 cursor-pointer rounded border border-border bg-transparent"
-                  />
-                  <span className="font-mono text-[10px] text-muted-foreground">{referenceColor}</span>
-                </label>
-                <label className="flex items-center gap-2">
-                  <Switch
-                    checked={includeTranslation}
-                    onCheckedChange={setIncludeTranslation}
-                    aria-label="Show translation name"
-                  />
-                  Translation
-                </label>
+          {optionsOpen && (
+            <div className="grid grid-cols-1 gap-3 border-t border-border p-2.5 sm:grid-cols-2">
+              <div className="space-y-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Slide splitting &amp; layout</div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <label className="flex items-center gap-1.5">
+                    Max lines
+                    <Input
+                      type="number"
+                      min={1}
+                      max={10}
+                      value={maxLinesPerSlide}
+                      onChange={(e) => setMaxLinesPerSlide(Math.max(1, Math.min(10, Number(e.target.value) || 4)))}
+                      className="h-7 w-14"
+                      aria-label="Max lines per slide"
+                    />
+                  </label>
+                  <label className="flex items-center gap-1.5">
+                    Chars/line
+                    <Input
+                      type="number"
+                      min={24}
+                      max={80}
+                      value={maxCharsPerLine}
+                      onChange={(e) => setMaxCharsPerLine(Math.max(24, Math.min(80, Number(e.target.value) || 46)))}
+                      className="h-7 w-16"
+                      aria-label="Max characters per line"
+                    />
+                  </label>
+                  <label className="flex items-center gap-1.5">
+                    Verses/slide
+                    <select
+                      aria-label="Verses per slide"
+                      value={versesPerSlide}
+                      onChange={(e) => setVersesPerSlide(Number(e.target.value))}
+                      className="h-7 rounded-sm border border-input bg-background px-1.5 text-xs"
+                    >
+                      <option value={0}>Auto (by lines)</option>
+                      {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => <option key={n} value={n}>Max {n}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                  <label className="flex items-center gap-1.5">
+                    Alignment
+                    <select
+                      aria-label="Bible text alignment"
+                      value={align}
+                      onChange={(e) => setAlign(e.target.value as BibleTextAlign)}
+                      className="h-7 rounded-sm border border-input bg-background px-1.5 text-xs"
+                    >
+                      <option value="left">Left (scripture only)</option>
+                      <option value="center">Center</option>
+                      <option value="right">Right</option>
+                      <option value="default">Audience default</option>
+                    </select>
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <Switch
+                      checked={startNewVerseOnNewLine}
+                      onCheckedChange={setStartNewVerseOnNewLine}
+                      aria-label="Start new verse on new line"
+                    />
+                    New verse on new line
+                  </label>
+                </div>
               </div>
-            )}
-          </div>
+
+              <div className="space-y-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Verses &amp; reference</div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <label className="flex items-center gap-1.5">
+                    Numbers
+                    <select
+                      aria-label="Verse numbers"
+                      value={verseNumberStyle}
+                      onChange={(e) => setVerseNumberStyle(e.target.value as VerseNumberStyle)}
+                      className="h-7 rounded-sm border border-input bg-background px-1.5 text-xs"
+                    >
+                      <option value="superscript">Superscript (¹⁶)</option>
+                      <option value="plain">Plain (16)</option>
+                      <option value="none">Hidden</option>
+                    </select>
+                  </label>
+                  <label className="flex items-center gap-1.5">
+                    Reference
+                    <select
+                      aria-label="Bible reference display"
+                      value={referenceMode}
+                      onChange={(e) => setReferenceMode(e.target.value as BibleReferenceMode)}
+                      className="h-7 rounded-sm border border-input bg-background px-1.5 text-xs"
+                    >
+                      <option value="every-slide">Every slide</option>
+                      <option value="first-slide">First slide only</option>
+                      <option value="last-slide">Last slide only</option>
+                      <option value="none">Hidden</option>
+                    </select>
+                  </label>
+                </div>
+                {referenceMode !== "none" && (
+                  <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
+                    <label className="flex items-center gap-1.5">
+                      Position
+                      <select
+                        aria-label="Reference position"
+                        value={referencePosition}
+                        onChange={(e) => setReferencePosition(e.target.value as BibleReferencePosition)}
+                        className="h-7 rounded-sm border border-input bg-background px-1.5 text-xs"
+                      >
+                        <option value="bottom">Bottom</option>
+                        <option value="top">Top</option>
+                      </select>
+                    </label>
+                    <label className="flex items-center gap-1.5">
+                      Color
+                      <input
+                        aria-label="Reference highlight color"
+                        type="color"
+                        value={referenceColor}
+                        onChange={(e) => setReferenceColor(e.target.value)}
+                        className="h-7 w-8 cursor-pointer rounded-sm border border-border bg-transparent"
+                      />
+                      <span className="font-mono text-[10px] text-muted-foreground">{referenceColor}</span>
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <Switch
+                        checked={includeTranslation}
+                        onCheckedChange={setIncludeTranslation}
+                        aria-label="Show translation name"
+                      />
+                      Translation
+                    </label>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
-        <div className="max-h-64 min-h-20 overflow-y-auto rounded-md border border-border bg-panel p-2 text-xs">
+        <div className="min-h-[180px] flex-1 overflow-y-auto border border-border bg-well p-2.5 text-xs">
           {!result ? (
             <p className="text-muted-foreground">{bible ? "Type a passage or pick a book to preview the slides." : metas.length ? "Loading Bible…" : "No Bible imported yet."}</p>
           ) : "error" in result ? (
@@ -420,7 +445,7 @@ export function BibleDialog({ open, onOpenChange }: { open: boolean; onOpenChang
                   </div>
                 ) : null;
                 return (
-                  <li key={i} className="rounded border border-border bg-background/60 p-2">
+                  <li key={i} className="border border-border bg-panel p-2.5">
                     <div className="mb-1 flex items-center justify-between text-[10px] font-mono text-muted-foreground">
                       <span>Slide {i + 1}</span>
                       <span>{s.text.split("\n").length} lines</span>

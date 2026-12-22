@@ -176,7 +176,7 @@ export function ImportView({ initialSource }: { initialSource?: string | undefin
           <div className="flex items-center gap-1 pr-1">
             <span className="text-[11px] text-muted-foreground">Folder:</span>
             <Select value={targetFolderId || folders[0]?.id || ""} onValueChange={setTargetFolderId}>
-              <SelectTrigger className="h-5 w-36 text-[11px]" aria-label="Target song folder">
+              <SelectTrigger className="h-6 w-36 text-[11px]" aria-label="Target song folder">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -201,14 +201,14 @@ export function ImportView({ initialSource }: { initialSource?: string | undefin
             type="button"
             size="sm"
             variant="ghost"
-            className="h-5 gap-1 px-2 text-[11px] text-amber-600 hover:text-amber-500 dark:text-amber-300"
+            className="h-6 gap-1 px-2 text-xs text-amber-600 hover:text-amber-500 dark:text-amber-300"
             onClick={() =>
               void connectSongFolder().catch((e: unknown) =>
                 toast.error(e instanceof Error ? e.message : String(e)),
               )
             }
           >
-            <FolderOpen className="h-3 w-3" /> Connect folder…
+            <FolderOpen className="h-3.5 w-3.5" /> Connect folder…
           </Button>
         )}
 
@@ -216,7 +216,7 @@ export function ImportView({ initialSource }: { initialSource?: string | undefin
           type="button"
           size="sm"
           variant="ghost"
-          className="h-5 gap-1 px-2 text-[11px]"
+          className="h-6 gap-1 px-2 text-xs"
           disabled={!canImport || saving}
           onClick={() =>
             activePreview.content &&
@@ -227,17 +227,17 @@ export function ImportView({ initialSource }: { initialSource?: string | undefin
             })
           }
         >
-          <Pencil className="h-3 w-3" /> Review & edit
+          <Pencil className="h-3.5 w-3.5" /> Review & edit
         </Button>
 
         <Button
           type="button"
           size="sm"
-          className="h-5 gap-1 px-2 text-[11px]"
+          className="h-6 gap-1 px-2 text-xs"
           disabled={!canImport || saving}
           onClick={() => void handleSaveDirect()}
         >
-          {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
+          {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
           Save to library
         </Button>
       </PanelHeader>

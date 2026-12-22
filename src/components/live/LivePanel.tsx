@@ -150,24 +150,31 @@ export function LivePanel() {
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5 p-2">
-          <Button variant="secondary" className="h-14 flex-col gap-0.5 text-xs" onClick={() => stepLive(-1)} aria-label="Previous slide">
-            <ChevronLeft className="h-6 w-6" /> Prev
+        <div className="grid grid-cols-2 gap-1.5 border-y border-border bg-background/30 p-2">
+          <Button variant="secondary" className="h-11 gap-1.5 text-xs font-medium" onClick={() => stepLive(-1)} aria-label="Previous slide">
+            <ChevronLeft className="h-4 w-4" /> Prev
           </Button>
-          <Button className="h-14 flex-col gap-0.5 bg-live text-xs text-live-foreground hover:bg-live/85" onClick={() => stepLive(1)} aria-label="Next slide">
-            <ChevronRight className="h-6 w-6" /> Next
+          <Button className="h-11 gap-1.5 bg-live text-xs font-semibold text-live-foreground hover:bg-live/85" onClick={() => stepLive(1)} aria-label="Next slide">
+            Next <ChevronRight className="h-4 w-4" />
           </Button>
-          <Button variant="secondary" className="h-10 gap-1.5 text-xs" onClick={sendSelectedLive}>
-            <Send className="h-4 w-4" /> Go live
+          <Button variant="secondary" className="h-8 gap-1.5 text-xs" onClick={sendSelectedLive}>
+            <Send className="h-3.5 w-3.5" /> Go live
           </Button>
-          <Button variant="secondary" className={cn("h-10 gap-1.5 text-xs", cleared && "text-muted-foreground")} onClick={clear}>
-            <Eraser className="h-4 w-4" /> Clear
+          <Button variant="secondary" className={cn("h-8 gap-1.5 text-xs", cleared && "text-muted-foreground")} onClick={clear}>
+            <Eraser className="h-3.5 w-3.5" /> Clear
           </Button>
         </div>
 
-        <OutputControl kind="audience" />
-        <OutputControl kind="stage" />
-        <OutputControl kind="livestream" />
+        <div className="mx-2 my-2 border border-border bg-background/40">
+          <div className="border-b border-border bg-panel-header/60 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Outputs
+          </div>
+          <div className="divide-y divide-border/70">
+            <OutputRow kind="audience" />
+            <OutputRow kind="stage" />
+            <OutputRow kind="livestream" />
+          </div>
+        </div>
         <StageWifiQuickControl />
         <div className="space-y-1 p-2">
           <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
@@ -178,7 +185,7 @@ export function LivePanel() {
           </ScaledCanvas>
         </div>
 
-        <div className="space-y-1 p-2">
+        <div className="space-y-1 p-2 pt-1">
           <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Livestream preview{!frames.livestream.enabled && " (off)"}</div>
           <ScaledCanvas className="aspect-video w-full border border-border bg-muted">
             <LivestreamSlide slide={frames.livestream.slide} title={frames.livestream.title} style={frames.livestream.livestream} hidden={frames.livestream.black} />
@@ -189,39 +196,48 @@ export function LivePanel() {
   );
 }
 
-function OutputControl({ kind }: { kind: OutputKind }) {
+function OutputRow({ kind }: { kind: OutputKind }) {
   const out = useLive((s) => s.outputs[kind]);
   const { toggleBlack } = useLive.getState();
   const label = kind === "audience" ? "Audience" : kind === "stage" ? "Stage" : "Livestream";
   return (
-    <div className="mx-2 mb-2 border border-border bg-background/40 p-2">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="text-xs font-semibold">{label} output</span>
-        <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-          {out.enabled ? "On" : "Off"}
-          <Switch checked={out.enabled} onCheckedChange={(v) => void setOutputEnabled(kind, v)} aria-label={`${label} output enabled`} />
-        </label>
-      </div>
-      <div className="grid grid-cols-2 gap-1.5">
-        <Button
-          size="sm"
-          variant={out.black ? "default" : "secondary"}
-          className={cn("h-9 gap-1 text-xs", out.black && "bg-preview text-preview-foreground hover:bg-preview/85")}
-          onClick={() => toggleBlack(kind)}
-          aria-pressed={out.black}
-        >
-          <Moon className="h-3.5 w-3.5" /> {kind === "livestream" ? "Hide text" : "Black"}
-        </Button>
-        <Button
-          size="sm"
-          variant="secondary"
-          className="h-9 gap-1 text-xs"
-          title="Open or focus the output window on the assigned monitor."
-          onClick={() => void setOutputEnabled(kind, true)}
-        >
-          <ExternalLink className="h-3.5 w-3.5" /> Window
-        </Button>
-      </div>
+    <div className="flex items-center gap-1.5 px-2 py-1.5 text-xs">
+      <span
+        className={cn(
+          "h-1.5 w-1.5 shrink-0 rounded-full",
+          !out.enabled ? "bg-muted-foreground/30" : out.black ? "bg-preview" : "bg-ok",
+        )}
+      />
+      <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
+      <Button
+        size="sm"
+        variant={out.black ? "default" : "ghost"}
+        className={cn(
+          "h-6 gap-1 px-2 text-[11px]",
+          out.black
+            ? "bg-preview text-preview-foreground hover:bg-preview/85"
+            : "text-muted-foreground hover:text-foreground",
+        )}
+        onClick={() => toggleBlack(kind)}
+        aria-pressed={out.black}
+      >
+        <Moon className="h-3 w-3" /> {kind === "livestream" ? "Hide" : "Black"}
+      </Button>
+      <Button
+        size="icon"
+        variant="ghost"
+        className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+        title={`Open or focus ${label.toLowerCase()} window`}
+        aria-label={`Focus ${label} window`}
+        onClick={() => void setOutputEnabled(kind, true)}
+      >
+        <ExternalLink className="h-3 w-3" />
+      </Button>
+      <Switch
+        checked={out.enabled}
+        onCheckedChange={(v) => void setOutputEnabled(kind, v)}
+        aria-label={`${label} output enabled`}
+      />
     </div>
   );
 }
@@ -236,44 +252,46 @@ function StageWifiQuickControl() {
   const payload = stageWifiQrPayload({ status, token, selectedAddress });
   if (!payload) return null;
   return (
-    <div className="mx-2 mb-2 border border-border bg-background/40 p-2">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="flex items-center gap-1.5 text-xs font-semibold">
-          <Wifi className="h-3.5 w-3.5 text-ok" /> Stage Wi-Fi
+    <div className="mx-2 mb-2 border border-border bg-background/40">
+      <div className="flex items-center justify-between border-b border-border bg-panel-header/60 px-2 py-1">
+        <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <Wifi className="h-3 w-3 text-ok" /> Stage Wi-Fi
         </span>
-        <span className="text-[11px] tabular-nums text-muted-foreground">
+        <span className="text-[10px] tabular-nums text-muted-foreground">
           {status.clients} {status.clients === 1 ? "device" : "devices"}
         </span>
       </div>
-      <div className="mb-2 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-        <span>Allow remote clicker</span>
-        <Switch
-          checked={status.remoteControl}
-          onCheckedChange={(v) => { void setRemoteControl(v); }}
-          aria-label="Allow remote slide control"
-        />
-      </div>
-      <div className="grid grid-cols-2 gap-1.5">
-        <Button
-          size="sm"
-          variant={projectQr.stage ? "default" : "secondary"}
-          aria-pressed={projectQr.stage}
-          className="h-8 gap-1 text-xs"
-          title="Temporarily show pairing QR on Stage display (Q)"
-          onClick={() => toggleProjectQr("stage")}
-        >
-          <QrCode className="h-3.5 w-3.5" /> Stage QR
-        </Button>
-        <Button
-          size="sm"
-          variant={projectQr.audience ? "default" : "secondary"}
-          aria-pressed={projectQr.audience}
-          className="h-8 gap-1 text-xs"
-          title="Temporarily show pairing QR on Audience display (Shift+Q)"
-          onClick={() => toggleProjectQr("audience")}
-        >
-          <QrCode className="h-3.5 w-3.5" /> Audience QR
-        </Button>
+      <div className="space-y-1.5 p-2">
+        <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+          <span>Remote clicker</span>
+          <Switch
+            checked={status.remoteControl}
+            onCheckedChange={(v) => { void setRemoteControl(v); }}
+            aria-label="Allow remote slide control"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <Button
+            size="sm"
+            variant={projectQr.stage ? "default" : "secondary"}
+            aria-pressed={projectQr.stage}
+            className="h-7 gap-1 text-[11px]"
+            title="Temporarily show pairing QR on Stage display (Q)"
+            onClick={() => toggleProjectQr("stage")}
+          >
+            <QrCode className="h-3 w-3" /> Stage QR
+          </Button>
+          <Button
+            size="sm"
+            variant={projectQr.audience ? "default" : "secondary"}
+            aria-pressed={projectQr.audience}
+            className="h-7 gap-1 text-[11px]"
+            title="Temporarily show pairing QR on Audience display (Shift+Q)"
+            onClick={() => toggleProjectQr("audience")}
+          >
+            <QrCode className="h-3 w-3" /> Audience QR
+          </Button>
+        </div>
       </div>
     </div>
   );

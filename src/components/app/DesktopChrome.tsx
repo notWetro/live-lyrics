@@ -119,16 +119,11 @@ export function MenuBar() {
           <MenubarItem onClick={() => void importScheduleFile()}>
             Open schedule file…<MenubarShortcut>{M}O</MenubarShortcut>
           </MenubarItem>
-          <MenubarItem onClick={() => ui().set({ churchToolsOpen: true })}>
-            Import schedule from ChurchTools…
-          </MenubarItem>
           <MenubarItem disabled={!schedule} onClick={() => void exportActiveSchedule()}>
             Save schedule to file…<MenubarShortcut>{M}S</MenubarShortcut>
           </MenubarItem>
+          <MenubarSeparator />
           <MenubarItem onClick={() => void navigate({ to: "/import" })}>Import songs…</MenubarItem>
-          <MenubarItem onClick={() => void navigate({ to: "/import", search: { source: "churchtools" } })}>
-            Import songs from ChurchTools…
-          </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={() => void navigate({ to: "/settings" })}>
             Settings…<MenubarShortcut>{M},</MenubarShortcut>
@@ -242,20 +237,44 @@ export function MenuBar() {
   );
 }
 
-function ToolButton({ icon: Icon, label, onClick, className, active }: { icon: LucideIcon; label: string; onClick: () => void; className?: string; active?: boolean }) {
+function ToolButton({
+  icon: Icon,
+  label,
+  onClick,
+  className,
+  active,
+  led,
+}: {
+  icon: LucideIcon;
+  label: string;
+  onClick: () => void;
+  className?: string | undefined;
+  active?: boolean | undefined;
+  led?: "on" | "black" | "off" | undefined;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "flex h-11 min-w-14 flex-col items-center justify-center gap-0.5 border border-transparent px-2 text-[10px] text-muted-foreground hover:border-border hover:bg-accent hover:text-foreground active:bg-well",
+        "relative flex h-9 min-w-[52px] flex-col items-center justify-center gap-0.5 rounded-sm border border-transparent px-2 text-[10px] leading-none text-muted-foreground transition-colors hover:border-border hover:bg-accent hover:text-foreground active:bg-well",
         active && "border-border bg-well text-foreground",
         className,
       )}
     >
-      <Icon className="h-4 w-4" />
-      {label}
+      {led && (
+        <span
+          className={cn(
+            "absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full",
+            led === "on" && "bg-ok",
+            led === "black" && "bg-preview",
+            led === "off" && "bg-muted-foreground/25",
+          )}
+        />
+      )}
+      <Icon className="h-3.5 w-3.5" />
+      <span>{label}</span>
     </button>
   );
 }
@@ -265,38 +284,53 @@ function NavTool({ to, icon: Icon, label }: { to: "/" | "/library" | "/import" |
     <Link
       to={to}
       activeOptions={{ exact: to === "/" }}
-      className="flex h-11 min-w-14 flex-col items-center justify-center gap-0.5 border border-transparent px-2 text-[10px] text-muted-foreground hover:border-border hover:bg-accent hover:text-foreground"
-      activeProps={{ className: "border-border! bg-well! text-foreground!" }}
+      className="flex h-full min-w-[60px] flex-col items-center justify-center gap-0.5 border-b-2 border-b-transparent px-2.5 text-[10px] leading-none text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+      activeProps={{ className: "border-b-primary! bg-well/80! font-medium! text-foreground!" }}
     >
-      <Icon className="h-4 w-4" />
-      {label}
+      <Icon className="h-3.5 w-3.5" />
+      <span>{label}</span>
     </Link>
   );
 }
 
-const Sep = () => <div className="mx-1 h-8 w-px bg-border" />;
+const Sep = () => <div className="mx-1.5 h-6 w-px bg-border" />;
 
 export function Toolbar() {
   const outputs = useLive((s) => s.outputs);
   const livePanelOpen = useUi((s) => s.livePanelOpen);
   const live = useLive.getState;
+  const outputLed = (kind: "audience" | "stage" | "livestream"): "on" | "black" | "off" =>
+    !outputs[kind].enabled ? "off" : outputs[kind].black ? "black" : "on";
   return (
-    <div className="flex h-12 shrink-0 items-center gap-0.5 border-b border-border bg-panel px-1">
-      <NavTool to="/" icon={LayoutGrid} label="Workspace" />
-      <NavTool to="/library" icon={Music2} label="Library" />
-      <NavTool to="/import" icon={FileInput} label="Import" />
-      <NavTool to="/settings" icon={Settings2} label="Settings" />
+    <div className="flex h-11 shrink-0 items-center gap-0.5 border-b border-border bg-panel px-1.5">
+      <div className="flex h-full items-stretch gap-0.5">
+        <NavTool to="/" icon={LayoutGrid} label="Workspace" />
+        <NavTool to="/library" icon={Music2} label="Library" />
+        <NavTool to="/import" icon={FileInput} label="Import" />
+        <NavTool to="/settings" icon={Settings2} label="Settings" />
+      </div>
       <Sep />
       <ToolButton icon={ChevronLeft} label="Previous" onClick={() => stepLive(-1)} />
-      <ToolButton icon={Send} label="Go live" onClick={sendSelectedLive} className="text-live hover:text-live" />
+      <ToolButton
+        icon={Send}
+        label="Go live"
+        onClick={sendSelectedLive}
+        className="border-live/30 bg-live/10 font-medium text-live hover:border-live/60 hover:bg-live/20 hover:text-live"
+      />
       <ToolButton icon={ChevronRight} label="Next" onClick={() => stepLive(1)} />
       <Sep />
       <ToolButton icon={Eraser} label="Clear" onClick={() => live().clear()} />
-      <ToolButton icon={Moon} label="Black" active={outputs.audience.black} onClick={() => live().toggleBlack("audience")} />
+      <ToolButton
+        icon={Moon}
+        label="Black"
+        active={outputs.audience.black}
+        className={outputs.audience.black ? "border-preview/50! bg-preview/15! text-preview!" : undefined}
+        onClick={() => live().toggleBlack("audience")}
+      />
       <Sep />
-      <ToolButton icon={MonitorPlay} label="Audience" active={outputs.audience.enabled} onClick={() => void toggleOutput("audience")} />
-      <ToolButton icon={MonitorSpeaker} label="Stage" active={outputs.stage.enabled} onClick={() => void toggleOutput("stage")} />
-      <ToolButton icon={Tv} label="Livestream" active={outputs.livestream.enabled} onClick={() => void toggleOutput("livestream")} />
+      <ToolButton icon={MonitorPlay} label="Audience" active={outputs.audience.enabled} led={outputLed("audience")} onClick={() => void toggleOutput("audience")} />
+      <ToolButton icon={MonitorSpeaker} label="Stage" active={outputs.stage.enabled} led={outputLed("stage")} onClick={() => void toggleOutput("stage")} />
+      <ToolButton icon={Tv} label="Livestream" active={outputs.livestream.enabled} led={outputLed("livestream")} onClick={() => void toggleOutput("livestream")} />
       <div className="ml-auto" />
       <ToolButton icon={PanelRight} label="Live panel" active={livePanelOpen} onClick={() => useUi.getState().toggleLivePanel()} />
     </div>

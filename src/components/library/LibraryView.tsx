@@ -85,22 +85,8 @@ export function LibraryView() {
   return (
     <div className="flex h-full flex-col">
       <PanelHeader title={`Song library — ${rows.length} songs`}>
-        {folders.length > 0 && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-6 gap-1 px-2 text-xs"
-            disabled={busy}
-            onClick={() => void addSongFolder().catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)))}
-          >
-            <FolderPlus className="h-3.5 w-3.5" /> Add folder…
-          </Button>
-        )}
-        <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" disabled={busy} onClick={() => void connectSongFolder().catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)))}>
-          <FolderOpen className="h-3.5 w-3.5" /> {folders.length > 0 ? "Change folder…" : "Connect folder…"}
-        </Button>
         <Button size="icon" variant="ghost" className="h-6 w-6" title="Refresh songs from folders" aria-label="Refresh songs" disabled={folders.length === 0 || busy} onClick={() => void refreshSongFolder().catch(() => {})}>
-          <RefreshCw className="h-3.5 w-3.5" />
+          <RefreshCw className={cn("h-3.5 w-3.5", busy && "animate-spin")} />
         </Button>
         <Button asChild size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs">
           <Link to="/import"><FileInput className="h-3.5 w-3.5" /> Import</Link>
@@ -110,49 +96,75 @@ export function LibraryView() {
         </Button>
       </PanelHeader>
       <div className="border-b border-border bg-panel px-3 py-1.5 text-[11px] text-muted-foreground">
-        {folders.length === 0 ? (
-          <span>No song folder connected</span>
-        ) : (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {folders.map((f) => {
-              const active = folderFilter === f.id;
-              const songCount = countByFolder.get(f.id) ?? 0;
-              return (
-                <span
-                  key={f.id}
-                  title={f.label}
-                  className={cn(
-                    "inline-flex max-w-xs items-center gap-1 rounded-sm border px-1.5 py-0.5 text-[11px]",
-                    active ? "border-primary bg-primary/15 text-foreground" : "border-border bg-background/50 text-muted-foreground",
-                  )}
-                >
-                  {folders.length > 1 ? (
-                    <button
-                      type="button"
-                      className="truncate hover:text-foreground"
-                      onClick={() => setFolderFilter(active ? null : f.id)}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {folders.length === 0 ? (
+              <span>No song folder connected</span>
+            ) : (
+              <>
+                {folders.map((f) => {
+                  const active = folderFilter === f.id;
+                  const songCount = countByFolder.get(f.id) ?? 0;
+                  return (
+                    <span
+                      key={f.id}
+                      title={f.label}
+                      className={cn(
+                        "inline-flex max-w-xs items-center gap-1 rounded-sm border px-1.5 py-0.5 text-[11px]",
+                        active ? "border-primary bg-primary/15 text-foreground" : "border-border bg-background/50 text-muted-foreground",
+                      )}
                     >
-                      {folderDisplayName(f.label)} <span className="tabular-nums opacity-70">({songCount})</span>
-                    </button>
-                  ) : (
-                    <span className="truncate">{f.label}</span>
-                  )}
-                  <button
-                    type="button"
-                    className="rounded-sm p-0.5 opacity-70 hover:bg-accent hover:text-foreground hover:opacity-100"
-                    aria-label={`Remove folder ${folderDisplayName(f.label)}`}
-                    title={`Disconnect ${f.label}`}
-                    disabled={busy}
-                    onClick={() => void removeSongFolder(f.id).catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)))}
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </span>
-              );
-            })}
-            {busy && <span>· Reading…</span>}
+                      {folders.length > 1 ? (
+                        <button
+                          type="button"
+                          className="truncate hover:text-foreground"
+                          onClick={() => setFolderFilter(active ? null : f.id)}
+                        >
+                          {folderDisplayName(f.label)} <span className="tabular-nums opacity-70">({songCount})</span>
+                        </button>
+                      ) : (
+                        <span className="truncate">{f.label}</span>
+                      )}
+                      <button
+                        type="button"
+                        className="rounded-sm p-0.5 opacity-70 hover:bg-accent hover:text-foreground hover:opacity-100"
+                        aria-label={`Remove folder ${folderDisplayName(f.label)}`}
+                        title={`Disconnect ${f.label}`}
+                        disabled={busy}
+                        onClick={() => void removeSongFolder(f.id).catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)))}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  );
+                })}
+                {busy && <span>· Reading…</span>}
+              </>
+            )}
           </div>
-        )}
+          <div className="flex shrink-0 items-center gap-1">
+            {folders.length > 0 && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-6 gap-1 px-2 text-[11px]"
+                disabled={busy}
+                onClick={() => void addSongFolder().catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)))}
+              >
+                <FolderPlus className="h-3 w-3" /> Add folder…
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant={folders.length === 0 ? "secondary" : "ghost"}
+              className="h-6 gap-1 px-2 text-[11px]"
+              disabled={busy}
+              onClick={() => void connectSongFolder().catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)))}
+            >
+              <FolderOpen className="h-3 w-3" /> {folders.length > 0 ? "Change…" : "Connect folder…"}
+            </Button>
+          </div>
+        </div>
         {error && <p role="alert" className="mt-1 text-destructive">{error}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2 border-b border-border bg-panel p-2">
