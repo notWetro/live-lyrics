@@ -9,6 +9,8 @@ import {
   CheckCircle2,
   ExternalLink,
   FilePlus2,
+  Images,
+  LayoutTemplate,
   ListMinus,
   Loader2,
   Music,
@@ -27,16 +29,22 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import {
   applyPreferredVersionToPlanItems,
+  applyTemplateImageDefaults,
   buildMatchedSongSubtitle,
   collectLocalArrangementNames,
   ctFileExtension,
   ctFileName,
+  NEW_SLIDESHOW_TARGET,
   resolveSongArrangementId,
+  syncAutoSongBlockDividers,
   type ChurchToolsImportPlan,
   type CtEvent,
+  type ImageAttachmentMode,
   type PlannedImportItem,
   type PlannedItemKind,
 } from "@/domain/churchtools";
+import { entryTitle } from "@/domain/slides";
+import { TemplateDialog } from "./TemplateDialog";
 import { loadBibleIndex, useBibles } from "@/state/bibles";
 import {
   analyzeChurchToolsEvent,
@@ -101,9 +109,15 @@ export function ChurchToolsImportDialog({
   const bibles = useBibles((s) => s.metas);
   const songsMap = useLibrary((s) => s.songs);
   const revisions = useLibrary((s) => s.revisions);
+  const templatesMap = useLibrary((s) => s.templates);
   const songFolder = useLibrary((s) => s.songFolder);
   const dateFormat = useLibrary((s) => s.settings.general.dateFormat ?? "DMY");
   const timeFormat = useLibrary((s) => s.settings.general.timeFormat ?? "24h");
+
+  const templates = useMemo(
+    () => Object.values(templatesMap).sort((a, b) => b.updatedAt - a.updatedAt),
+    [templatesMap],
+  );
 
   const [step, setStep] = useState<Step>("events");
   const [events, setEvents] = useState<CtEvent[]>([]);
@@ -123,8 +137,20 @@ export function ChurchToolsImportDialog({
   const [includePreEvent, setIncludePreEvent] = useState(false);
   const [selectedBibleId, setSelectedBibleId] = useState("");
   const [preferredVersion, setPreferredVersion] = useState("");
+  const [autoSectionDividers, setAutoSectionDividers] = useState(true);
+  const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [progress, setProgress] = useState("");
+
+  const selectedTemplate = selectedTemplateId ? (templatesMap[selectedTemplateId] ?? null) : null;
+  const templateSlideshows = useMemo(
+    () =>
+      (selectedTemplate?.items ?? []).filter(
+        (it) => it.entry.type === "presentation" && it.entry.kind === "slideshow",
+      ),
+    [selectedTemplate],
+  );
 
   // Done summary
   const [summary, setSummary] = useState<ChurchToolsImportSummary | null>(null);
@@ -170,6 +196,8 @@ export function ChurchToolsImportDialog({
       setSetupToken(loaded.token);
       setSelectedBibleId(loaded.bibleId);
       setPreferredVersion(loaded.preferredVersion);
+      setAutoSectionDividers(loaded.autoSectionDividers);
+      setSelectedTemplateId(loaded.defaultTemplateId);
       if (isChurchToolsConfigured(loaded)) {
         void loadEvents();
       }
@@ -194,10 +222,19 @@ export function ChurchToolsImportDialog({
     setAnalyzingId(ev.id);
     setError(null);
     try {
-      const nextPlan = await analyzeChurchToolsEvent(ev, selectedBibleId || undefined, preferredVersion);
+      const nextPlan = await analyzeChurchToolsEvent(
+        ev,
+        selectedBibleId || undefined,
+        preferredVersion,
+        autoSectionDividers,
+      );
       setPlan(nextPlan);
       setScheduleName(nextPlan.scheduleName);
-      setItems(nextPlan.items);
+      const tpl = selectedTemplateId ? (useLibrary.getState().templates[selectedTemplateId] ?? null) : null;
+      const slideshowIds = (tpl?.items ?? [])
+        .filter((it) => it.entry.type === "presentation" && it.entry.kind === "slideshow")
+        .map((it) => it.id);
+      setItems(applyTemplateImageDefaults(nextPlan.items, slideshowIds, true));
       setIncludePreEvent(false);
       setStep("preview");
     } catch (e) {
@@ -205,6 +242,85 @@ export function ChurchToolsImportDialog({
     } finally {
       setAnalyzingId(null);
     }
+  };
+
+  const handleTemplateChange = (nextTemplateId: string) => {
+    const id = nextTemplateId === "__none" ? "" : nextTemplateId;
+    setSelectedTemplateId(id);
+    void saveChurchToolsConfig({ defaultTemplateId: id });
+    const tpl = id ? (useLibrary.getState().templates[id] ?? null) : null;
+    const slideshowIds = (tpl?.items ?? [])
+      .filter((it) => it.entry.type === "presentation" && it.entry.kind === "slideshow")
+      .map((it) => it.id);
+    setItems((prev) => applyTemplateImageDefaults(prev, slideshowIds, true));
+  };
+
+  const handleAutoSectionsChange = async (enabled: boolean) => {
+    setAutoSectionDividers(enabled);
+    void saveChurchToolsConfig({ autoSectionDividers: enabled });
+    if (!enabled) {
+      setItems((prev) => syncAutoSongBlockDividers(prev, false));
+      return;
+    }
+    if (plan) {
+      setAnalyzingId(plan.event.id);
+      try {
+        const refreshed = await analyzeChurchToolsEvent(
+          plan.event,
+          selectedBibleId || undefined,
+          preferredVersion,
+          true,
+        );
+        setPlan(refreshed);
+        const slideshowIds = templateSlideshows.map((it) => it.id);
+        setItems(
+          applyTemplateImageDefaults(
+            refreshed.items.map((it) => ({ ...it, included: it.isBeforeEvent ? includePreEvent : it.included })),
+            slideshowIds,
+            true,
+          ),
+        );
+      } catch {
+        setItems((prev) => syncAutoSongBlockDividers(prev, true));
+      } finally {
+        setAnalyzingId(null);
+      }
+    }
+  };
+
+  const setImageMode = (itemId: string, mode: ImageAttachmentMode) => {
+    const fallbackTarget = templateSlideshows[0]?.id ?? NEW_SLIDESHOW_TARGET;
+    setItems((prev) =>
+      prev.map((it) => {
+        if (it.id !== itemId || !it.isImageAttachment) return it;
+        return {
+          ...it,
+          imageMode: mode,
+          targetSlideshowId: mode === "separate" ? it.targetSlideshowId : (it.targetSlideshowId || fallbackTarget),
+        };
+      }),
+    );
+  };
+
+  const setImageTarget = (itemId: string, targetId: string) => {
+    setItems((prev) =>
+      prev.map((it) => (it.id === itemId && it.isImageAttachment ? { ...it, targetSlideshowId: targetId } : it)),
+    );
+  };
+
+  const setAllImagesMode = (mode: ImageAttachmentMode) => {
+    const fallbackTarget = templateSlideshows[0]?.id ?? NEW_SLIDESHOW_TARGET;
+    setItems((prev) =>
+      prev.map((it) =>
+        it.isImageAttachment
+          ? {
+              ...it,
+              imageMode: mode,
+              targetSlideshowId: mode === "separate" ? it.targetSlideshowId : (it.targetSlideshowId || fallbackTarget),
+            }
+          : it,
+      ),
+    );
   };
 
   const handlePreferredVersionChange = (nextVersion: string) => {
@@ -251,9 +367,21 @@ export function ChurchToolsImportDialog({
     if (plan) {
       setAnalyzingId(plan.event.id);
       try {
-        const refreshed = await analyzeChurchToolsEvent(plan.event, id || undefined, preferredVersion);
+        const refreshed = await analyzeChurchToolsEvent(
+          plan.event,
+          id || undefined,
+          preferredVersion,
+          autoSectionDividers,
+        );
         setPlan(refreshed);
-        setItems(refreshed.items.map((it) => ({ ...it, included: it.isBeforeEvent ? includePreEvent : it.included })));
+        const slideshowIds = templateSlideshows.map((it) => it.id);
+        setItems(
+          applyTemplateImageDefaults(
+            refreshed.items.map((it) => ({ ...it, included: it.isBeforeEvent ? includePreEvent : it.included })),
+            slideshowIds,
+            true,
+          ),
+        );
       } catch {
         // Keep existing preview if re-analysis fails.
       } finally {
@@ -320,6 +448,7 @@ export function ChurchToolsImportDialog({
         scheduleName,
         items,
         bibleId: selectedBibleId || undefined,
+        template: selectedTemplate,
         onProgress: setProgress,
       });
       setSummary(result);
@@ -336,9 +465,17 @@ export function ChurchToolsImportDialog({
   const includedCount = items.filter((i) => i.included).length;
   const newSongCount = items.filter((i) => i.included && i.kind === "new-song").length;
   const attachmentItems = items.filter((i) => i.kind === "presentation");
+  const imageAttachments = attachmentItems.filter((i) => i.isImageAttachment);
   const unsupportedAttachments = plan?.unsupportedAttachments ?? [];
   const hasAnyAttachments = attachmentItems.length > 0 || unsupportedAttachments.length > 0;
   const selectedAttachmentCount = attachmentItems.filter((i) => i.included).length;
+  const templateEntryCount = selectedTemplate?.items.length ?? 0;
+
+  const slideshowLabel = (targetId?: string) => {
+    if (!targetId || targetId === NEW_SLIDESHOW_TARGET) return "New slideshow";
+    const found = templateSlideshows.find((s) => s.id === targetId);
+    return found ? entryTitle(found.entry, revisions) : "New slideshow";
+  };
 
   const setAllAttachmentsIncluded = (included: boolean) => {
     setItems((prev) => prev.map((it) => (it.kind === "presentation" ? { ...it, included } : it)));
@@ -491,11 +628,69 @@ export function ChurchToolsImportDialog({
                 />
               </div>
 
+              <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-2">
+                <Label className="text-xs text-muted-foreground">Template (Vorlage)</Label>
+                <div className="flex items-center gap-1.5">
+                  <Select
+                    value={selectedTemplate ? selectedTemplate.id : "__none"}
+                    onValueChange={handleTemplateChange}
+                    disabled={importing}
+                  >
+                    <SelectTrigger className="h-8 flex-1 text-xs" aria-label="Import template">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none">None (ChurchTools agenda only)</SelectItem>
+                      {templates.map((tpl) => {
+                        const slideshows = tpl.items.filter((i) => i.entry.type === "presentation" && i.entry.kind === "slideshow").length;
+                        return (
+                          <SelectItem key={tpl.id} value={tpl.id}>
+                            {tpl.name} · {tpl.items.length} {tpl.items.length === 1 ? "item" : "items"}
+                            {slideshows > 0 ? ` (${slideshows} ${slideshows === 1 ? "slideshow" : "slideshows"})` : ""}
+                          </SelectItem>
+                        );
+                      })}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 shrink-0 gap-1 px-2 text-xs"
+                    disabled={importing}
+                    onClick={() => setTemplateDialogOpen(true)}
+                  >
+                    <LayoutTemplate className="h-3.5 w-3.5" /> Templates…
+                  </Button>
+                </div>
+              </div>
+
+              {selectedTemplate && selectedTemplate.items.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 rounded-sm border border-border bg-panel/60 px-2 py-1 text-[11px] text-muted-foreground">
+                  <LayoutTemplate className="h-3 w-3 shrink-0 text-primary" />
+                  <span className="font-medium text-foreground">{selectedTemplate.name}:</span>
+                  {selectedTemplate.items.map((tplItem) => {
+                    const routed = imageAttachments.filter(
+                      (img) =>
+                        img.included &&
+                        (img.imageMode === "slideshow" || img.imageMode === "both") &&
+                        img.targetSlideshowId === tplItem.id,
+                    ).length;
+                    return (
+                      <span key={tplItem.id} className="rounded-sm border border-border bg-background/60 px-1.5 py-0.5 text-[10px]">
+                        {tplItem.position === "before" ? "Start" : "End"}: {entryTitle(tplItem.entry, revisions)}
+                        {routed > 0 ? ` (+${routed} ${routed === 1 ? "img" : "imgs"})` : ""}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-2 border-y border-border py-1.5 text-[11px]">
                 <div className="flex items-center gap-2">
                   <span className="text-muted-foreground">Bible:</span>
                   <Select value={selectedBibleId || "__auto"} onValueChange={(v) => void handleBibleChange(v)} disabled={importing}>
-                    <SelectTrigger className="h-7 w-48 text-[11px]">
+                    <SelectTrigger className="h-7 w-44 text-[11px]">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -508,6 +703,16 @@ export function ChurchToolsImportDialog({
                     </SelectContent>
                   </Select>
                 </div>
+
+                <label className="flex cursor-pointer items-center gap-1.5 text-muted-foreground">
+                  <Switch
+                    checked={autoSectionDividers}
+                    onCheckedChange={(v) => void handleAutoSectionsChange(v)}
+                    disabled={importing}
+                    aria-label="Automatic section dividers"
+                  />
+                  <span>Auto sections</span>
+                </label>
 
                 {plan.hasPreEventItems && (
                   <label className="flex cursor-pointer items-center gap-1.5 text-muted-foreground">
@@ -597,29 +802,91 @@ export function ChurchToolsImportDialog({
                       </div>
                     )}
                   </div>
-                  <div className="max-h-28 space-y-1 overflow-y-auto">
-                    {attachmentItems.map((att) => (
-                      <label
-                        key={`att-${att.id}`}
-                        className={`flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 hover:bg-muted/50 ${att.included ? "" : "opacity-60"}`}
-                      >
-                        <Checkbox
-                          checked={att.included}
-                          onCheckedChange={() => toggleItem(att.id)}
-                          disabled={importing}
-                          aria-label={`Download attachment ${att.title}`}
-                        />
-                        <Presentation className="h-3 w-3 shrink-0 text-indigo-500" />
-                        <span className="truncate font-medium">
-                          {att.sourceFile ? ctFileName(att.sourceFile) : att.title}
-                        </span>
-                        {att.subtitle?.includes("placed after") && (
-                          <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">
-                            {att.subtitle.split("· ").pop()}
-                          </span>
-                        )}
-                      </label>
-                    ))}
+                  {imageAttachments.length > 1 && (
+                    <div className="flex flex-wrap items-center gap-1 border-b border-indigo-500/20 pb-1 text-[10px] text-muted-foreground">
+                      <span>All images:</span>
+                      <Button type="button" size="sm" variant="ghost" className="h-5 px-1.5 text-[10px]" disabled={importing} onClick={() => setAllImagesMode("slideshow")}>
+                        In slideshow
+                      </Button>
+                      <Button type="button" size="sm" variant="ghost" className="h-5 px-1.5 text-[10px]" disabled={importing} onClick={() => setAllImagesMode("separate")}>
+                        Separate
+                      </Button>
+                      <Button type="button" size="sm" variant="ghost" className="h-5 px-1.5 text-[10px]" disabled={importing} onClick={() => setAllImagesMode("both")}>
+                        Both
+                      </Button>
+                    </div>
+                  )}
+                  <div className="max-h-36 space-y-1 overflow-y-auto">
+                    {attachmentItems.map((att) => {
+                      const mode = att.imageMode ?? "separate";
+                      const targetId = att.targetSlideshowId ?? templateSlideshows[0]?.id ?? NEW_SLIDESHOW_TARGET;
+                      return (
+                        <div
+                          key={`att-${att.id}`}
+                          className={`flex flex-wrap items-center gap-2 rounded px-1 py-0.5 hover:bg-muted/50 ${att.included ? "" : "opacity-60"}`}
+                        >
+                          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                            <Checkbox
+                              checked={att.included}
+                              onCheckedChange={() => toggleItem(att.id)}
+                              disabled={importing}
+                              aria-label={`Download attachment ${att.title}`}
+                            />
+                            {att.isImageAttachment ? (
+                              <Images className="h-3 w-3 shrink-0 text-indigo-500" />
+                            ) : (
+                              <Presentation className="h-3 w-3 shrink-0 text-indigo-500" />
+                            )}
+                            <span className="truncate font-medium">
+                              {att.sourceFile ? ctFileName(att.sourceFile) : att.title}
+                            </span>
+                          </label>
+                          {att.isImageAttachment ? (
+                            <div className="flex items-center gap-1">
+                              <Select
+                                value={mode}
+                                onValueChange={(v) => setImageMode(att.id, v as ImageAttachmentMode)}
+                                disabled={importing || !att.included}
+                              >
+                                <SelectTrigger className="h-6 w-28 text-[10px]" aria-label={`Image placement for ${att.title}`}>
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="slideshow">In slideshow</SelectItem>
+                                  <SelectItem value="separate">Separate item</SelectItem>
+                                  <SelectItem value="both">Slideshow + item</SelectItem>
+                                </SelectContent>
+                              </Select>
+                              {(mode === "slideshow" || mode === "both") && (
+                                <Select
+                                  value={targetId}
+                                  onValueChange={(v) => setImageTarget(att.id, v)}
+                                  disabled={importing || !att.included}
+                                >
+                                  <SelectTrigger className="h-6 w-36 text-[10px]" aria-label={`Target slideshow for ${att.title}`}>
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {templateSlideshows.map((ts) => (
+                                      <SelectItem key={ts.id} value={ts.id}>
+                                        → {entryTitle(ts.entry, revisions)}
+                                      </SelectItem>
+                                    ))}
+                                    <SelectItem value={NEW_SLIDESHOW_TARGET}>→ New slideshow</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              )}
+                            </div>
+                          ) : (
+                            att.subtitle?.includes("placed after") && (
+                              <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">
+                                {att.subtitle.split("· ").pop()}
+                              </span>
+                            )
+                          )}
+                        </div>
+                      );
+                    })}
                     {unsupportedAttachments.map((att) => (
                       <div
                         key={`unsup-${att.id}`}
@@ -648,9 +915,20 @@ export function ChurchToolsImportDialog({
                     const canAssignSong = item.kind === "missing-song" || item.kind === "new-song" || item.kind === "matched-song";
                     const matchedRev = item.matchedRevisionId ? revisions[item.matchedRevisionId] : undefined;
                     const songArrangements = matchedRev?.content.arrangements ?? [];
+                    const isSectionDivider = item.kind === "placeholder" && Boolean(item.sectionColor);
+                    const routedToSlideshowOnly = item.isImageAttachment && item.imageMode === "slideshow";
+                    const routedToBoth = item.isImageAttachment && item.imageMode === "both";
                     return (
                       <div
                         key={item.id}
+                        style={
+                          isSectionDivider && item.sectionColor
+                            ? {
+                                backgroundColor: `${item.sectionColor}1c`,
+                                borderLeft: `4px solid ${item.sectionColor}`,
+                              }
+                            : undefined
+                        }
                         className={`flex items-start gap-2.5 px-2.5 py-2 text-xs ${item.included ? "" : "opacity-50"}`}
                       >
                         <Checkbox
@@ -663,10 +941,20 @@ export function ChurchToolsImportDialog({
                         <div className="mt-0.5"><KindIcon kind={item.kind} /></div>
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="truncate font-medium">{item.title}</span>
+                            <span className={`truncate font-medium ${isSectionDivider ? "uppercase tracking-wide" : ""}`}>{item.title}</span>
                             <span className={`rounded border px-1.5 py-0 text-[10px] font-medium ${badge.cls}`}>
-                              {badge.label}
+                              {isSectionDivider ? "Section" : badge.label}
                             </span>
+                            {routedToSlideshowOnly && (
+                              <span className="rounded border border-indigo-500/40 bg-indigo-500/10 px-1.5 py-0 text-[10px] text-indigo-700 dark:text-indigo-300">
+                                → {slideshowLabel(item.targetSlideshowId)} only
+                              </span>
+                            )}
+                            {routedToBoth && (
+                              <span className="rounded border border-indigo-500/40 bg-indigo-500/10 px-1.5 py-0 text-[10px] text-indigo-700 dark:text-indigo-300">
+                                + {slideshowLabel(item.targetSlideshowId)}
+                              </span>
+                            )}
                             {item.isBeforeEvent && (
                               <span className="rounded border border-border px-1 text-[10px] text-muted-foreground">Pre-event</span>
                             )}
@@ -759,9 +1047,9 @@ export function ChurchToolsImportDialog({
                 <Button type="button" size="sm" variant="ghost" onClick={() => onOpenChange(false)} disabled={importing}>
                   Cancel
                 </Button>
-                <Button type="button" size="sm" disabled={importing || includedCount === 0} onClick={() => void handleRunImport()} className="gap-1.5">
+                <Button type="button" size="sm" disabled={importing || (includedCount === 0 && templateEntryCount === 0)} onClick={() => void handleRunImport()} className="gap-1.5">
                   {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-                  Create schedule ({includedCount})
+                  Create schedule ({includedCount + templateEntryCount})
                 </Button>
               </div>
             </DialogFooter>
@@ -869,6 +1157,11 @@ export function ChurchToolsImportDialog({
           </>
         )}
       </DialogContent>
+      <TemplateDialog
+        open={templateDialogOpen}
+        onOpenChange={setTemplateDialogOpen}
+        onSaved={(id) => handleTemplateChange(id)}
+      />
     </Dialog>
   );
 }

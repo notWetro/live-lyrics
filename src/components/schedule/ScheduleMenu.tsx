@@ -1,4 +1,5 @@
-import { CalendarSync, ChevronDown, Copy, Download, FilePlus, FolderOpen, Pencil, Trash2, Upload } from "lucide-react";
+import { useState } from "react";
+import { CalendarSync, ChevronDown, Copy, Download, FilePlus, FolderOpen, LayoutTemplate, Pencil, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -15,12 +16,14 @@ import { useActiveSchedule, useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
 import { exportActiveSchedule, importScheduleFile } from "@/state/scheduleFiles";
 import { useUi } from "@/state/ui";
+import { TemplateDialog } from "./TemplateDialog";
 
 export function ScheduleMenu() {
   const schedule = useActiveSchedule();
   const schedules = useLibrary((s) => s.schedules);
   const lib = useLibrary.getState;
   const ui = useUi.getState;
+  const [templateOpen, setTemplateOpen] = useState(false);
 
   const open = (id: string) => {
     lib().setActiveSchedule(id);
@@ -28,6 +31,7 @@ export function ScheduleMenu() {
   };
 
   return (
+    <>
     <DropdownMenu>
         <DropdownMenuTrigger asChild>
         <Button size="sm" variant="ghost" className="h-6 max-w-48 gap-1 px-1.5 text-xs">
@@ -74,10 +78,15 @@ export function ScheduleMenu() {
         <DropdownMenuItem onClick={() => ui().set({ churchToolsOpen: true })}>
           <CalendarSync className="h-3.5 w-3.5" /> Import from ChurchTools…
         </DropdownMenuItem>
+        <DropdownMenuItem disabled={!schedule} onClick={() => setTemplateOpen(true)}>
+          <LayoutTemplate className="h-3.5 w-3.5" /> Save as import template…
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-[10px] font-normal text-muted-foreground">Changes are saved automatically on this computer.</DropdownMenuLabel>
       </DropdownMenuContent>
     </DropdownMenu>
+      <TemplateDialog open={templateOpen} onOpenChange={setTemplateOpen} seedFromActive />
+    </>
 
   );
 }

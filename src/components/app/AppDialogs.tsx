@@ -118,7 +118,7 @@ export function AppDialogs() {
           <DialogHeader>
             <DialogTitle className="text-sm">Live Lyrics</DialogTitle>
           </DialogHeader>
-          <p className="text-xs text-muted-foreground">Version 0.1.0 · Offline lyrics presentation for churches and live music.</p>
+          <p className="text-xs text-muted-foreground">Version 0.4.0 · Offline lyrics presentation for churches and live music.</p>
           <p className="text-xs text-muted-foreground">Library storage: {services.storage.backend}</p>
         </DialogContent>
       </Dialog>

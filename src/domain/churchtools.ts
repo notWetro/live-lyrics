@@ -725,6 +725,8 @@ export type PlannedItemKind =
   | "presentation"
   | "placeholder";
 
+export type ImageAttachmentMode = "separate" | "slideshow" | "both";
+
 export interface PlannedImportItem {
   id: string;
   kind: PlannedItemKind;
@@ -745,6 +747,16 @@ export interface PlannedImportItem {
   candidateFiles?: CtFile[] | undefined;
   /** Parsed Bible reference (for kind === "bible"). */
   bibleRef?: ExtractedBibleRef | undefined;
+  /** Optional highlight color for section dividers (`kind === "placeholder"`). */
+  sectionColor?: string | undefined;
+  /** True when this placeholder was generated automatically as a section divider (song block or CT header). */
+  autoSection?: boolean | undefined;
+  /** True when this presentation attachment is an image (PNG/JPG/WebP) that can be routed into a slideshow. */
+  isImageAttachment?: boolean | undefined;
+  /** How a downloaded image attachment should be imported: separate slide, into a slideshow, or both. */
+  imageMode?: ImageAttachmentMode | undefined;
+  /** Target template slideshow item id (or `"__new_slideshow__"`) when `imageMode` includes slideshow. */
+  targetSlideshowId?: string | undefined;
 }
 
 export interface ChurchToolsImportPlan {
@@ -795,7 +807,108 @@ export interface BuildPlanInput {
   /** Optional preferred local song version/arrangement name (e.g. "Jugend"); falls back to default when absent on a song. */
   preferredVersion?: string | undefined;
   dateFormat?: DateFormat | undefined;
+  /** Automatically insert colored section dividers for CT headers and song blocks. */
+  autoSectionDividers?: boolean | undefined;
   warnings?: string[] | undefined;
+}
+
+export const NEW_SLIDESHOW_TARGET = "__new_slideshow__";
+
+/** Infers a readable highlight color for an auto-created ChurchTools section divider. */
+export function inferSectionColor(title: string): string {
+  const norm = title.trim().toLowerCase();
+  if (/(lobpreis|worship|song|lied|musik|anbetung|sing)/.test(norm)) return "#3b82f6";
+  if (/(predigt|sermon|impuls|message|wort|bibel|lesung|verkündigung)/.test(norm)) return "#f59e0b";
+  if (/(gebet|prayer|segen|fürbitte|blessing)/.test(norm)) return "#8b5cf6";
+  if (/(begrüß|welcome|info|ankündigung|willkommen|start|einleitung|vorlauf)/.test(norm)) return "#10b981";
+  if (/(abendmahl|communion|kollekte|opfer|spende|offering)/.test(norm)) return "#f43f5e";
+  if (/(abschluss|ende|outro|closing|ausklang)/.test(norm)) return "#06b6d4";
+  return "#64748b";
+}
+
+function isSongPlanKind(kind: PlannedItemKind): boolean {
+  return kind === "matched-song" || kind === "new-song" || kind === "missing-song";
+}
+
+/**
+ * Inserts automatic colored section dividers before contiguous song blocks (unless the previous
+ * item is already a section divider), and can strip them cleanly when toggled off.
+ */
+export function syncAutoSongBlockDividers(
+  items: PlannedImportItem[],
+  enabled: boolean,
+): PlannedImportItem[] {
+  const withoutSongBlockDividers = items.filter((it) => !(it.autoSection && it.kind === "placeholder" && !it.subtitle?.includes("ChurchTools header")));
+  if (!enabled) {
+    return withoutSongBlockDividers.filter((it) => !it.autoSection);
+  }
+  const out: PlannedImportItem[] = [];
+  let blockIndex = 0;
+  for (let i = 0; i < withoutSongBlockDividers.length; i++) {
+    const item = withoutSongBlockDividers[i]!;
+    const prev = out[out.length - 1];
+    const startsSongBlock =
+      isSongPlanKind(item.kind) &&
+      (!prev || !isSongPlanKind(prev.kind));
+    if (startsSongBlock) {
+      const prevIsHeader = prev?.kind === "placeholder" && Boolean(prev.autoSection);
+      if (!prevIsHeader) {
+        blockIndex += 1;
+        // Count songs in this contiguous block for a helpful subtitle.
+        let count = 0;
+        for (let j = i; j < withoutSongBlockDividers.length; j++) {
+          const cur = withoutSongBlockDividers[j]!;
+          if (!isSongPlanKind(cur.kind)) break;
+          count += 1;
+        }
+        out.push({
+          id: `ct-auto-songs-${blockIndex}-${item.id}`,
+          kind: "placeholder",
+          title: "Songs",
+          subtitle: count === 1 ? "Auto section divider · 1 song" : `Auto section divider · ${count} songs`,
+          included: item.included,
+          isBeforeEvent: item.isBeforeEvent,
+          sectionColor: "#3b82f6",
+          autoSection: true,
+        });
+      }
+    }
+    out.push(item);
+  }
+  return out;
+}
+
+/** Applies default image attachment routing when a template with slideshows is chosen (or cleared). */
+export function applyTemplateImageDefaults(
+  items: PlannedImportItem[],
+  slideshowItemIds: string[],
+  preferSlideshow = true,
+): PlannedImportItem[] {
+  const defaultSlideshowId = slideshowItemIds[0];
+  return items.map((item) => {
+    if (!item.isImageAttachment) return item;
+    if (defaultSlideshowId) {
+      const hasValidTemplateTarget =
+        Boolean(item.targetSlideshowId) &&
+        (item.targetSlideshowId === NEW_SLIDESHOW_TARGET || slideshowItemIds.includes(item.targetSlideshowId!));
+      const nextTarget = hasValidTemplateTarget ? item.targetSlideshowId! : defaultSlideshowId;
+      const nextMode: ImageAttachmentMode =
+        preferSlideshow && !hasValidTemplateTarget
+          ? "slideshow"
+          : (item.imageMode ?? "slideshow");
+      return {
+        ...item,
+        imageMode: nextMode,
+        targetSlideshowId: nextTarget,
+      };
+    }
+    const keepNew = item.targetSlideshowId === NEW_SLIDESHOW_TARGET;
+    return {
+      ...item,
+      imageMode: keepNew ? (item.imageMode ?? "separate") : "separate",
+      targetSlideshowId: keepNew ? NEW_SLIDESHOW_TARGET : undefined,
+    };
+  });
 }
 
 export function buildMatchedSongSubtitle(
@@ -904,6 +1017,18 @@ export function buildChurchToolsImportPlan(input: BuildPlanInput): ChurchToolsIm
     const combinedRefs = deduplicateBibleRefs([...titleRefs, ...noteRefs]);
 
     if (agendaItem.type === "header") {
+      if (input.autoSectionDividers && agendaItem.title) {
+        items.push({
+          id: nextId(),
+          kind: "placeholder",
+          title: agendaItem.title,
+          subtitle: "Auto section divider · ChurchTools header",
+          included: defaultIncluded,
+          isBeforeEvent: agendaItem.isBeforeEvent,
+          sectionColor: inferSectionColor(agendaItem.title),
+          autoSection: true,
+        });
+      }
       for (const ref of combinedRefs) {
         items.push({
           id: nextId(),
@@ -985,6 +1110,7 @@ export function buildChurchToolsImportPlan(input: BuildPlanInput): ChurchToolsIm
     });
 
     const matchedTitle = bestIdx >= 0 ? items[bestIdx]?.title : undefined;
+    const isImage = /^(png|jpe?g|webp)$/i.test(info.extension);
     const presItem: PlannedImportItem = {
       id: nextId(),
       kind: "presentation",
@@ -994,6 +1120,7 @@ export function buildChurchToolsImportPlan(input: BuildPlanInput): ChurchToolsIm
         : `${info.fileName} (${ext})`,
       included: true,
       sourceFile: file,
+      ...(isImage ? { isImageAttachment: true, imageMode: "separate" as const } : {}),
     };
 
     if (bestIdx >= 0) {
@@ -1005,10 +1132,12 @@ export function buildChurchToolsImportPlan(input: BuildPlanInput): ChurchToolsIm
 
   items.push(...appendedPresentations);
 
+  const finalItems = input.autoSectionDividers ? syncAutoSongBlockDividers(items, true) : items;
+
   return {
     event,
     scheduleName: formatEventScheduleName(event, input.dateFormat ?? "DMY"),
-    items,
+    items: finalItems,
     unsupportedAttachments,
     hasPreEventItems,
     warnings,

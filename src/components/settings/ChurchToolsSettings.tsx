@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { CalendarSync, CheckCircle2, Eye, EyeOff, Info, Loader2, PlugZap, Trash2 } from "lucide-react";
+import { CalendarSync, CheckCircle2, Eye, EyeOff, Info, LayoutTemplate, Loader2, PlugZap, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { TemplateDialog } from "@/components/schedule/TemplateDialog";
 import { collectLocalArrangementNames } from "@/domain/churchtools";
 import { services } from "@/services";
 import { loadBibleIndex, useBibles } from "@/state/bibles";
@@ -22,10 +24,18 @@ export function ChurchToolsSettings() {
   const bibles = useBibles((s) => s.metas);
   const songsMap = useLibrary((s) => s.songs);
   const revisions = useLibrary((s) => s.revisions);
+  const templatesMap = useLibrary((s) => s.templates);
+  const templates = useMemo(
+    () => Object.values(templatesMap).sort((a, b) => b.updatedAt - a.updatedAt),
+    [templatesMap],
+  );
   const [baseUrl, setBaseUrl] = useState(saved.baseUrl);
   const [token, setToken] = useState(saved.token);
   const [bibleId, setBibleId] = useState(saved.bibleId);
   const [preferredVersion, setPreferredVersion] = useState(saved.preferredVersion);
+  const [autoSectionDividers, setAutoSectionDividers] = useState(saved.autoSectionDividers);
+  const [defaultTemplateId, setDefaultTemplateId] = useState(saved.defaultTemplateId);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const [showToken, setShowToken] = useState(false);
   const [testing, setTesting] = useState(false);
   const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -42,6 +52,8 @@ export function ChurchToolsSettings() {
       setToken(cfg.token);
       setBibleId(cfg.bibleId);
       setPreferredVersion(cfg.preferredVersion);
+      setAutoSectionDividers(cfg.autoSectionDividers);
+      setDefaultTemplateId(cfg.defaultTemplateId);
     });
   }, []);
 
@@ -183,6 +195,55 @@ export function ChurchToolsSettings() {
             </SelectContent>
           </Select>
         </div>
+
+        <div className="grid grid-cols-[160px_minmax(0,1fr)] items-center gap-3">
+          <Label htmlFor="ct-auto-sections" className="text-xs text-muted-foreground">Auto section dividers</Label>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] text-muted-foreground">Insert colored dividers for song blocks &amp; headers</span>
+            <Switch
+              id="ct-auto-sections"
+              checked={autoSectionDividers}
+              onCheckedChange={(v) => {
+                setAutoSectionDividers(v);
+                void saveChurchToolsConfig({ autoSectionDividers: v });
+              }}
+              aria-label="Automatic section dividers on ChurchTools import"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-[160px_minmax(0,1fr)] items-center gap-3">
+          <Label className="text-xs text-muted-foreground">Default template</Label>
+          <div className="flex items-center gap-1.5">
+            <Select
+              value={defaultTemplateId && templatesMap[defaultTemplateId] ? defaultTemplateId : "__none"}
+              onValueChange={(v) => {
+                const next = v === "__none" ? "" : v;
+                setDefaultTemplateId(next);
+                void saveChurchToolsConfig({ defaultTemplateId: next });
+              }}
+            >
+              <SelectTrigger className="h-8 flex-1 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none">None (ChurchTools agenda only)</SelectItem>
+                {templates.map((tpl) => (
+                  <SelectItem key={tpl.id} value={tpl.id}>{tpl.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 shrink-0 gap-1 px-2 text-xs"
+              onClick={() => setTemplatesOpen(true)}
+            >
+              <LayoutTemplate className="h-3.5 w-3.5" /> Manage…
+            </Button>
+          </div>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -241,6 +302,14 @@ export function ChurchToolsSettings() {
           Create a personal Login Token in ChurchTools under <strong>Profile → Permissions / Login Token</strong>. Your token is stored only on this computer and is never included in schedule exports or Stage Wi-Fi frames. Once imported, the schedule works 100% offline.
         </span>
       </p>
+      <TemplateDialog
+        open={templatesOpen}
+        onOpenChange={setTemplatesOpen}
+        onSaved={(id) => {
+          setDefaultTemplateId(id);
+          void saveChurchToolsConfig({ defaultTemplateId: id });
+        }}
+      />
     </section>
   );
 }

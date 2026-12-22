@@ -3,7 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { uid } from "@/domain/id";
 import { DEFAULT_SETTINGS, mergeSettings, type Settings } from "@/domain/settings";
 import { createSong, reviseSong, updateEntryToLatest } from "@/domain/songs";
-import type { Schedule, ScheduleEntry, Song, SongContent, SongRevision } from "@/domain/types";
+import type { Schedule, ScheduleEntry, ScheduleTemplate, Song, SongContent, SongRevision } from "@/domain/types";
 import { services } from "@/services";
 
 export interface SongFolderRef {
@@ -30,6 +30,7 @@ interface LibraryState {
   songs: Record<string, Song>;
   revisions: Record<string, SongRevision>;
   schedules: Record<string, Schedule>;
+  templates: Record<string, ScheduleTemplate>;
   activeScheduleId: string | null;
   settings: Settings;
 
@@ -50,6 +51,9 @@ interface LibraryState {
   moveEntry(from: number, to: number): void;
   updateEntry(entry: ScheduleEntry): void;
   updateEntryToLatest(entryId: string): void;
+
+  saveTemplate(template: ScheduleTemplate): void;
+  deleteTemplate(id: string): void;
 
   updateSettings(patch: (s: Settings) => Settings): void;
 }
@@ -79,6 +83,7 @@ export const useLibrary = create<LibraryState>()(
       songs: {},
       revisions: {},
       schedules: {},
+      templates: {},
       activeScheduleId: null,
       settings: DEFAULT_SETTINGS,
 
@@ -196,6 +201,17 @@ export const useLibrary = create<LibraryState>()(
         set((s) => withActive(s, (sch) => updateEntryToLatest(sch, entryId, s.songs)));
       },
 
+      saveTemplate(template) {
+        set((s) => ({ templates: { ...s.templates, [template.id]: template } }));
+      },
+      deleteTemplate(id) {
+        set((s) => {
+          const templates = { ...s.templates };
+          delete templates[id];
+          return { templates };
+        });
+      },
+
       updateSettings(patch) {
         set((s) => ({ settings: patch(s.settings) }));
       },
@@ -209,6 +225,7 @@ export const useLibrary = create<LibraryState>()(
         songs: s.songs,
         revisions: s.revisions,
         schedules: s.schedules,
+        templates: s.templates,
         activeScheduleId: s.activeScheduleId,
         settings: s.settings,
         songFolder: s.songFolder,
@@ -221,6 +238,7 @@ export const useLibrary = create<LibraryState>()(
         return {
           ...current,
           ...p,
+          templates: p.templates ?? {},
           songFolders: folders,
           songFolder: folders[0] ?? null,
           settings: mergeSettings(p.settings),

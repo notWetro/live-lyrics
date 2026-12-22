@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseBibleXml, type Bible } from "@/domain/bible";
 import {
   applyPreferredVersionToPlanItems,
+  applyTemplateImageDefaults,
   buildChurchToolsImportPlan,
   collectLocalArrangementNames,
   ctFileName,
@@ -17,17 +18,19 @@ import {
   parseCtFile,
   pickBestSongFile,
   resolveSongArrangementId,
+  syncAutoSongBlockDividers,
   type CtEvent,
   type CtFile,
 } from "@/domain/churchtools";
 import { createSong } from "@/domain/songs";
-import type { Song, SongContent, SongRevision } from "@/domain/types";
+import type { PresentationEntry, ScheduleTemplate, Song, SongContent, SongRevision } from "@/domain/types";
 import { services } from "@/services";
 import { useBibles } from "@/state/bibles";
 import {
   executeChurchToolsImport,
   useChurchTools,
 } from "@/state/churchtools";
+import { loadPresentationPage, removePresentationIfUnused, savePresentation, usePresentations } from "@/state/presentations";
 import { useLibrary } from "@/state/library";
 
 function makeSong(title: string, opts?: Partial<SongContent>): { song: Song; revision: SongRevision } {
@@ -426,5 +429,165 @@ describe("ChurchTools end-to-end import execution", () => {
       expect(schedule.entries[3].slides.length).toBeGreaterThan(0);
       expect(schedule.entries[3].slides[0]?.text).toContain("Also hat Gott die Welt geliebt");
     }
+  });
+
+  it("inserts colored automatic section dividers for headers and song blocks when enabled and strips them when disabled", () => {
+    const agenda = parseCtAgenda({
+      data: {
+        id: 2,
+        name: "Sonntag",
+        items: [
+          { id: 1, position: 1, title: "Begrüßung", type: "normal", isBeforeEvent: false },
+          { id: 2, position: 2, title: "Lied 1", type: "song", isBeforeEvent: false, song: { songId: 1, arrangementId: 10, title: "Lied 1" } },
+          { id: 3, position: 3, title: "Lied 2", type: "song", isBeforeEvent: false, song: { songId: 2, arrangementId: 11, title: "Lied 2" } },
+          { id: 4, position: 4, title: "Predigt", type: "header", isBeforeEvent: false },
+          { id: 5, position: 5, title: "Abschlusslied", type: "song", isBeforeEvent: false, song: { songId: 3, arrangementId: 12, title: "Abschlusslied" } },
+        ],
+      },
+    });
+
+    const withAuto = buildChurchToolsImportPlan({
+      event: { id: 2, name: "Sonntag", startDate: "2026-12-20T10:00:00Z", eventFiles: [] },
+      agenda,
+      songs: [],
+      revisions: {},
+      arrangementFiles: {},
+      eventFiles: [],
+      autoSectionDividers: true,
+    });
+
+    // Begrüßung -> [Auto: Songs (blue)] -> Lied 1 -> Lied 2 -> [Header: Predigt (amber)] -> Abschlusslied (no duplicate Songs divider right after a header)
+    expect(withAuto.items.map((i) => ({ title: i.title, kind: i.kind, color: i.sectionColor, auto: Boolean(i.autoSection) }))).toEqual([
+      { title: "Begrüßung", kind: "placeholder", color: undefined, auto: false },
+      { title: "Songs", kind: "placeholder", color: "#3b82f6", auto: true },
+      { title: "Lied 1", kind: "missing-song", color: undefined, auto: false },
+      { title: "Lied 2", kind: "missing-song", color: undefined, auto: false },
+      { title: "Predigt", kind: "placeholder", color: "#f59e0b", auto: true },
+      { title: "Abschlusslied", kind: "missing-song", color: undefined, auto: false },
+    ]);
+
+    // Toggling off removes auto dividers while preserving normal agenda items.
+    const stripped = syncAutoSongBlockDividers(withAuto.items, false);
+    expect(stripped.map((i) => i.title)).toEqual(["Begrüßung", "Lied 1", "Lied 2", "Abschlusslied"]);
+  });
+
+  it("applies templates with slideshows and routes downloaded images into slideshow, separate, or both", async () => {
+    const kv = new Map<string, string>();
+    vi.spyOn(services.storage, "get").mockImplementation(async (k) => kv.get(k) ?? null);
+    vi.spyOn(services.storage, "set").mockImplementation(async (k, v) => { kv.set(k, v); });
+    vi.spyOn(services.storage, "remove").mockImplementation(async (k) => { kv.delete(k); });
+
+    const imgMod = await import("@/lib/imagePresentation");
+    vi.spyOn(imgMod, "renderImagePresentation").mockImplementation(async (_data, name) => [
+      { data: `data:image/jpeg;base64,${name}`, width: 1920, height: 1080 },
+    ]);
+
+    usePresentations.setState({ metas: {}, pages: {} });
+    const baseMeta = await savePresentation("Vorlauf-Diashow", [
+      { data: "data:image/jpeg;base64,base-welcome.jpg", width: 1920, height: 1080 },
+    ]);
+
+    const template: ScheduleTemplate = {
+      id: "tpl-sunday",
+      name: "Sonntagsgottesdienst",
+      createdAt: 1,
+      updatedAt: 1,
+      items: [
+        {
+          id: "tpl-slideshow",
+          position: "before",
+          entry: {
+            id: "ent-tpl-ss",
+            type: "presentation",
+            kind: "slideshow",
+            title: "Vorlauf-Diashow",
+            presentationId: baseMeta.id,
+            pageCount: 1,
+            autoAdvance: { enabled: true, intervalSeconds: 5, loop: true },
+          },
+        },
+        {
+          id: "tpl-end",
+          position: "after",
+          entry: { id: "ent-tpl-end", type: "placeholder", title: "Abschluss", color: "#06b6d4" },
+        },
+      ],
+    };
+
+    useLibrary.setState({
+      songs: {},
+      revisions: {},
+      schedules: {},
+      templates: { [template.id]: template },
+      activeScheduleId: null,
+    });
+    useChurchTools.setState({
+      loaded: true,
+      baseUrl: "https://demo.church.tools",
+      token: "secret-token",
+      bibleId: "",
+      preferredVersion: "",
+      autoSectionDividers: false,
+      defaultTemplateId: template.id,
+    });
+
+    vi.spyOn(services, "churchTools", "get").mockReturnValue({
+      native: true,
+      getJson: async () => ({ data: {} }) as never,
+      downloadFile: async () => new ArrayBuffer(4),
+    });
+
+    const plan = buildChurchToolsImportPlan({
+      event: { id: 3, name: "Sonntag", startDate: "2026-12-20T10:00:00Z", eventFiles: [] },
+      agenda: parseCtAgenda({
+        data: {
+          id: 3,
+          name: "Ablauf",
+          items: [{ id: 1, position: 1, title: "Begrüßung", type: "normal", isBeforeEvent: false }],
+        },
+      }),
+      songs: [],
+      revisions: {},
+      arrangementFiles: {},
+      eventFiles: [
+        { id: 10, name: "info-only.jpg", filename: "info-only.jpg", fileUrl: "/files/10" },
+        { id: 11, name: "highlight-both.png", filename: "highlight-both.png", fileUrl: "/files/11" },
+      ],
+    });
+
+    // Apply template defaults -> images default to "slideshow" targeting tpl-slideshow.
+    const routedItems = applyTemplateImageDefaults(plan.items, ["tpl-slideshow"], true).map((it) =>
+      it.title === "highlight-both" ? { ...it, imageMode: "both" as const } : it,
+    );
+    expect(routedItems.find((i) => i.title === "info-only")?.imageMode).toBe("slideshow");
+
+    const summary = await executeChurchToolsImport({
+      scheduleName: plan.scheduleName,
+      items: routedItems,
+      template,
+    });
+
+    const schedule = useLibrary.getState().schedules[summary.scheduleId];
+    // Order: [Vorlauf-Diashow (before), Begrüßung, highlight-both (separate because "both"), Abschluss (after)]
+    // Note: info-only is NOT a separate schedule entry!
+    expect(schedule?.entries.map((e) => ({ type: e.type, title: e.type === "song" ? "" : e.title }))).toEqual([
+      { type: "presentation", title: "Vorlauf-Diashow" },
+      { type: "placeholder", title: "Begrüßung" },
+      { type: "presentation", title: "highlight-both" },
+      { type: "placeholder", title: "Abschluss" },
+    ]);
+
+    const importedSlideshow = schedule?.entries[0] as PresentationEntry;
+    expect(importedSlideshow.kind).toBe("slideshow");
+    expect(importedSlideshow.pageCount).toBe(3); // 1 base image + 2 routed CT images
+    expect(importedSlideshow.presentationId).not.toBe(baseMeta.id); // Original template presentation untouched!
+    expect(await loadPresentationPage(importedSlideshow.presentationId, 0)).toBe("data:image/jpeg;base64,base-welcome.jpg");
+    expect(await loadPresentationPage(importedSlideshow.presentationId, 1)).toBe("data:image/jpeg;base64,info-only.jpg");
+    expect(await loadPresentationPage(importedSlideshow.presentationId, 2)).toBe("data:image/jpeg;base64,highlight-both.png");
+
+    // Deleting the schedule must NOT delete the template's base presentation images.
+    useLibrary.getState().deleteSchedule(summary.scheduleId);
+    await removePresentationIfUnused(baseMeta.id);
+    expect(kv.get(`live-lyrics-presentation:${baseMeta.id}:page:0`)).toBe("data:image/jpeg;base64,base-welcome.jpg");
   });
 });

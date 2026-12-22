@@ -16,6 +16,7 @@ import {
   ctFileExtension,
   ctFileName,
   deduplicateCtFiles,
+  NEW_SLIDESHOW_TARGET,
   normalizeChurchToolsUrl,
   parseCtAgenda,
   parseCtEvent,
@@ -33,8 +34,13 @@ import { parseChordPdf } from "@/domain/import/pdfChords";
 import { parsePlainText } from "@/domain/import/plainText";
 import { parseSongBeamer } from "@/domain/import/songbeamer";
 import { parseLl } from "@/domain/ll";
+import { normalizeAutoAdvance } from "@/domain/presentations";
 import type {
   PlaceholderEntry,
+  PresentationEntry,
+  PresentationPage,
+  ScheduleEntry,
+  ScheduleTemplate,
   Song,
   SongContent,
   SongEntry,
@@ -44,7 +50,7 @@ import { services } from "@/services";
 import { getBible, loadBibleIndex, useBibles } from "./bibles";
 import { useLibrary } from "./library";
 import { useLive } from "./live";
-import { renderAndSavePresentation } from "./presentations";
+import { loadPresentationPage, renderAndSavePresentation, savePresentation } from "./presentations";
 import { saveSongFile } from "./songFiles";
 
 const STORAGE_KEY = "live-lyrics-churchtools";
@@ -57,6 +63,10 @@ export interface ChurchToolsConfig {
   bibleId: string;
   /** Preferred local song version/arrangement name (e.g. "Jugend"); empty = default/auto. */
   preferredVersion: string;
+  /** Automatically insert colored section dividers for CT headers and song blocks. */
+  autoSectionDividers: boolean;
+  /** Default schedule template id applied during ChurchTools import (empty = none). */
+  defaultTemplateId: string;
 }
 
 interface ChurchToolsState extends ChurchToolsConfig {
@@ -70,12 +80,14 @@ export const useChurchTools = create<ChurchToolsState>()(() => ({
   token: "",
   bibleId: "",
   preferredVersion: "",
+  autoSectionDividers: true,
+  defaultTemplateId: "",
 }));
 
 export async function loadChurchToolsConfig(): Promise<ChurchToolsConfig> {
   if (useChurchTools.getState().loaded) {
-    const { baseUrl, token, bibleId, preferredVersion } = useChurchTools.getState();
-    return { baseUrl, token, bibleId, preferredVersion };
+    const { baseUrl, token, bibleId, preferredVersion, autoSectionDividers, defaultTemplateId } = useChurchTools.getState();
+    return { baseUrl, token, bibleId, preferredVersion, autoSectionDividers, defaultTemplateId };
   }
   try {
     const raw = await services.storage.get(STORAGE_KEY);
@@ -86,6 +98,8 @@ export async function loadChurchToolsConfig(): Promise<ChurchToolsConfig> {
         token: typeof parsed.token === "string" ? parsed.token : "",
         bibleId: typeof parsed.bibleId === "string" ? parsed.bibleId : "",
         preferredVersion: typeof parsed.preferredVersion === "string" ? parsed.preferredVersion : "",
+        autoSectionDividers: typeof parsed.autoSectionDividers === "boolean" ? parsed.autoSectionDividers : true,
+        defaultTemplateId: typeof parsed.defaultTemplateId === "string" ? parsed.defaultTemplateId : "",
       };
       useChurchTools.setState({ ...next, loaded: true });
       return next;
@@ -94,7 +108,7 @@ export async function loadChurchToolsConfig(): Promise<ChurchToolsConfig> {
     // Ignore corrupt local config and fall back to empty defaults.
   }
   useChurchTools.setState({ loaded: true });
-  return { baseUrl: "", token: "", bibleId: "", preferredVersion: "" };
+  return { baseUrl: "", token: "", bibleId: "", preferredVersion: "", autoSectionDividers: true, defaultTemplateId: "" };
 }
 
 export async function saveChurchToolsConfig(patch: Partial<ChurchToolsConfig>): Promise<ChurchToolsConfig> {
@@ -104,6 +118,8 @@ export async function saveChurchToolsConfig(patch: Partial<ChurchToolsConfig>): 
     token: patch.token !== undefined ? patch.token.trim() : current.token,
     bibleId: patch.bibleId !== undefined ? patch.bibleId : current.bibleId,
     preferredVersion: patch.preferredVersion !== undefined ? patch.preferredVersion.trim() : current.preferredVersion,
+    autoSectionDividers: patch.autoSectionDividers !== undefined ? patch.autoSectionDividers : current.autoSectionDividers,
+    defaultTemplateId: patch.defaultTemplateId !== undefined ? patch.defaultTemplateId : current.defaultTemplateId,
   };
   useChurchTools.setState({ ...next, loaded: true });
   await services.storage.set(STORAGE_KEY, JSON.stringify(next));
@@ -166,11 +182,13 @@ export async function analyzeChurchToolsEvent(
   event: CtEvent,
   bibleIdOverride?: string,
   preferredVersionOverride?: string,
+  autoSectionDividersOverride?: boolean,
 ): Promise<ChurchToolsImportPlan> {
   const cfg = await loadChurchToolsConfig();
   const url = normalizeChurchToolsUrl(cfg.baseUrl);
   const tok = cfg.token.trim();
   const preferredVersion = preferredVersionOverride !== undefined ? preferredVersionOverride : cfg.preferredVersion;
+  const autoSectionDividers = autoSectionDividersOverride !== undefined ? autoSectionDividersOverride : cfg.autoSectionDividers;
   if (!tok) throw new Error("ChurchTools Login Token is missing.");
 
   const warnings: string[] = [];
@@ -262,6 +280,7 @@ export async function analyzeChurchToolsEvent(
     bible,
     preferredVersion,
     dateFormat: lib.settings.general.dateFormat ?? "DMY",
+    autoSectionDividers,
     warnings,
   });
 }
@@ -423,12 +442,56 @@ export interface ExecuteImportOptions {
   scheduleName: string;
   items: PlannedImportItem[];
   bibleId?: string | undefined;
+  template?: ScheduleTemplate | null | undefined;
   onProgress?: ((message: string) => void) | undefined;
 }
 
+function cloneEntryForSchedule(entry: ScheduleEntry): ScheduleEntry {
+  if (entry.type === "text") {
+    return {
+      ...entry,
+      id: uid("ent"),
+      slides: entry.slides.map((sl) => ({ ...sl, id: uid("sl") })),
+    };
+  }
+  return { ...entry, id: uid("ent") };
+}
+
+async function materializeTemplateEntry(
+  templateItemId: string,
+  entry: ScheduleEntry,
+  slideshowAdditions: Map<string, PresentationPage[]>,
+): Promise<ScheduleEntry | null> {
+  if (entry.type === "presentation") {
+    const added = slideshowAdditions.get(templateItemId) ?? [];
+    if (added.length > 0) {
+      const basePages: PresentationPage[] = [];
+      for (let i = 0; i < entry.pageCount; i++) {
+        const data = await loadPresentationPage(entry.presentationId, i);
+        if (data) basePages.push({ data, width: 1920, height: 1080 });
+      }
+      const combined = [...basePages, ...added];
+      const meta = await savePresentation(entry.title || "Slideshow", combined);
+      const next: PresentationEntry = {
+        ...entry,
+        id: uid("ent"),
+        kind: "slideshow",
+        presentationId: meta.id,
+        pageCount: meta.pageCount,
+        autoAdvance: normalizeAutoAdvance(entry.autoAdvance),
+      };
+      return next;
+    }
+    if (entry.pageCount <= 0) return null;
+  }
+  return cloneEntryForSchedule(entry);
+}
+
 /**
- * Executes a confirmed ChurchTools import plan: creates a new schedule, adds matched songs,
- * downloads & creates new songs, generates Bible slides, downloads presentations, and adds placeholders.
+ * Executes a confirmed ChurchTools import plan: creates a new schedule, applies any selected
+ * template items (including appending downloaded images into template slideshows), adds matched
+ * songs, downloads & creates new songs, generates Bible slides, downloads presentations, and adds
+ * section dividers / placeholders.
  */
 export async function executeChurchToolsImport(
   options: ExecuteImportOptions,
@@ -441,6 +504,7 @@ export async function executeChurchToolsImport(
   const scheduleName = options.scheduleName.trim() || "ChurchTools Service";
   const bible = await resolveSelectedBible(options.bibleId);
   const bibleOpts = readBibleSlideOptions();
+  const template = options.template ?? null;
 
   const scheduleId = useLibrary.getState().createSchedule(scheduleName);
   const summary: ChurchToolsImportSummary = {
@@ -456,11 +520,12 @@ export async function executeChurchToolsImport(
     warnings: [],
   };
 
-  let firstEntryId: string | null = null;
-  const appendEntry = (entry: Parameters<ReturnType<typeof useLibrary.getState>["addEntry"]>[0]) => {
-    useLibrary.getState().addEntry(entry);
-    summary.totalEntries += 1;
-    if (!firstEntryId) firstEntryId = entry.id;
+  const churchToolsEntries: ScheduleEntry[] = [];
+  const slideshowAdditions = new Map<string, PresentationPage[]>();
+  const addSlideshowPages = (targetId: string, pages: PresentationPage[]) => {
+    const existing = slideshowAdditions.get(targetId) ?? [];
+    existing.push(...pages);
+    slideshowAdditions.set(targetId, existing);
   };
 
   for (let i = 0; i < selected.length; i++) {
@@ -481,11 +546,11 @@ export async function executeChurchToolsImport(
           ...(item.ctSong?.key ? { key: item.ctSong.key } : {}),
           ...(item.ctSong?.bpm ? { bpm: item.ctSong.bpm } : {}),
         };
-        appendEntry(entry);
+        churchToolsEntries.push(entry);
         summary.matchedSongs.push(item.title);
       } else {
         const ph: PlaceholderEntry = { id: uid("ent"), type: "placeholder", title: item.title };
-        appendEntry(ph);
+        churchToolsEntries.push(ph);
         summary.missingSongs.push(item.title);
         summary.warnings.push(`Matched song “${item.title}” is no longer in the library — added as placeholder.`);
       }
@@ -508,7 +573,7 @@ export async function executeChurchToolsImport(
           ...(item.ctSong?.key ? { key: item.ctSong.key } : {}),
           ...(item.ctSong?.bpm ? { bpm: item.ctSong.bpm } : {}),
         };
-        appendEntry(entry);
+        churchToolsEntries.push(entry);
         summary.createdSongs.push({
           songId: song.id,
           title: content.title,
@@ -518,7 +583,7 @@ export async function executeChurchToolsImport(
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         const ph: PlaceholderEntry = { id: uid("ent"), type: "placeholder", title: item.title };
-        appendEntry(ph);
+        churchToolsEntries.push(ph);
         summary.missingSongs.push(item.title);
         summary.warnings.push(`Could not import song “${item.title}” (${ext.toUpperCase()}): ${msg}`);
       }
@@ -550,14 +615,14 @@ export async function executeChurchToolsImport(
                 ...(sl.align ? { align: sl.align } : {}),
               })),
             };
-            appendEntry(entry);
+            churchToolsEntries.push(entry);
             summary.createdBibles.push({ title: item.title, slideCount: slideItems.length });
             continue;
           }
         }
       }
       const ph: PlaceholderEntry = { id: uid("ent"), type: "placeholder", title: item.title };
-      appendEntry(ph);
+      churchToolsEntries.push(ph);
       summary.placeholders.push(item.title);
       summary.warnings.push(
         bible
@@ -569,23 +634,53 @@ export async function executeChurchToolsImport(
 
     if (item.kind === "presentation" && item.sourceFile) {
       const fileName = ctFileName(item.sourceFile);
+      const mode = item.isImageAttachment ? (item.imageMode ?? "separate") : "separate";
+      const targetId = item.targetSlideshowId || NEW_SLIDESHOW_TARGET;
       try {
         options.onProgress?.(`Downloading “${fileName}”…`);
         const data = await services.churchTools.downloadFile(baseUrl, token, item.sourceFile.fileUrl);
-        options.onProgress?.(`Rendering “${fileName}”…`);
-        const entry = await renderAndSavePresentation(fileName, data, (done, total) =>
-          options.onProgress?.(`Rendering “${fileName}” (${done}/${total})…`),
-        );
-        appendEntry(entry);
-        summary.importedPresentations.push({
-          title: entry.title,
-          pageCount: entry.pageCount,
-          sourceFile: fileName,
-        });
+
+        if (item.isImageAttachment && (mode === "slideshow" || mode === "both")) {
+          options.onProgress?.(`Rendering image “${fileName}”…`);
+          const { renderImagePresentation } = await import("@/lib/imagePresentation");
+          const pages = await renderImagePresentation(data, fileName);
+          if (pages.length === 0) throw new Error("This image file could not be rendered.");
+          addSlideshowPages(targetId, pages);
+
+          if (mode === "both") {
+            const title = fileName.replace(/\.[^.]+$/, "") || "Image";
+            const meta = await savePresentation(title, pages);
+            const sepEntry: PresentationEntry = {
+              id: uid("ent"),
+              type: "presentation",
+              title: meta.name,
+              presentationId: meta.id,
+              pageCount: meta.pageCount,
+            };
+            churchToolsEntries.push(sepEntry);
+          }
+
+          summary.importedPresentations.push({
+            title: item.title,
+            pageCount: pages.length,
+            sourceFile: fileName,
+          });
+        } else {
+          options.onProgress?.(`Rendering “${fileName}”…`);
+          const entry = await renderAndSavePresentation(fileName, data, (done, total) =>
+            options.onProgress?.(`Rendering “${fileName}” (${done}/${total})…`),
+          );
+          churchToolsEntries.push(entry);
+          summary.importedPresentations.push({
+            title: entry.title,
+            pageCount: entry.pageCount,
+            sourceFile: fileName,
+          });
+        }
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         const ph: PlaceholderEntry = { id: uid("ent"), type: "placeholder", title: item.title };
-        appendEntry(ph);
+        churchToolsEntries.push(ph);
         summary.warnings.push(`Could not import “${fileName}”: ${msg}`);
       }
       continue;
@@ -593,15 +688,65 @@ export async function executeChurchToolsImport(
 
     if (item.kind === "missing-song") {
       const ph: PlaceholderEntry = { id: uid("ent"), type: "placeholder", title: item.title };
-      appendEntry(ph);
+      churchToolsEntries.push(ph);
       summary.missingSongs.push(item.title);
       continue;
     }
 
-    // Placeholder
-    const ph: PlaceholderEntry = { id: uid("ent"), type: "placeholder", title: item.title };
-    appendEntry(ph);
+    // Placeholder / section divider
+    const ph: PlaceholderEntry = {
+      id: uid("ent"),
+      type: "placeholder",
+      title: item.title,
+      ...(item.sectionColor ? { color: item.sectionColor } : {}),
+    };
+    churchToolsEntries.push(ph);
     summary.placeholders.push(item.title);
+  }
+
+  const finalEntries: ScheduleEntry[] = [];
+  const consumedTargets = new Set<string>();
+
+  if (template) {
+    for (const tplItem of template.items.filter((t) => t.position === "before")) {
+      const mat = await materializeTemplateEntry(tplItem.id, tplItem.entry, slideshowAdditions);
+      if (slideshowAdditions.has(tplItem.id)) consumedTargets.add(tplItem.id);
+      if (mat) finalEntries.push(mat);
+    }
+  }
+
+  finalEntries.push(...churchToolsEntries);
+
+  if (template) {
+    for (const tplItem of template.items.filter((t) => t.position === "after")) {
+      const mat = await materializeTemplateEntry(tplItem.id, tplItem.entry, slideshowAdditions);
+      if (slideshowAdditions.has(tplItem.id)) consumedTargets.add(tplItem.id);
+      if (mat) finalEntries.push(mat);
+    }
+  }
+
+  const remainingPages: PresentationPage[] = [];
+  for (const [targetId, pages] of slideshowAdditions.entries()) {
+    if (!consumedTargets.has(targetId)) remainingPages.push(...pages);
+  }
+  if (remainingPages.length > 0) {
+    const meta = await savePresentation("Slideshow", remainingPages);
+    finalEntries.push({
+      id: uid("ent"),
+      type: "presentation",
+      kind: "slideshow",
+      title: meta.name,
+      presentationId: meta.id,
+      pageCount: meta.pageCount,
+      autoAdvance: { enabled: true, intervalSeconds: 5, loop: true },
+    });
+  }
+
+  let firstEntryId: string | null = null;
+  for (const entry of finalEntries) {
+    useLibrary.getState().addEntry(entry);
+    summary.totalEntries += 1;
+    if (!firstEntryId) firstEntryId = entry.id;
   }
 
   if (firstEntryId) {

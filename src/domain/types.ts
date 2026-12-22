@@ -194,6 +194,23 @@ export interface Schedule {
   updatedAt: number;
 }
 
+export type TemplateItemPosition = "before" | "after";
+
+export interface ScheduleTemplateItem {
+  id: string;
+  position: TemplateItemPosition;
+  entry: ScheduleEntry;
+}
+
+/** Reusable schedule template (e.g. with countdowns, slideshows, dividers) applied during ChurchTools import. */
+export interface ScheduleTemplate {
+  id: string;
+  name: string;
+  items: ScheduleTemplateItem[];
+  createdAt: number;
+  updatedAt: number;
+}
+
 /** A slide flattened for presentation. */
 export interface PresentSlide {
   key: string;

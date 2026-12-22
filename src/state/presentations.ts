@@ -537,12 +537,16 @@ export async function importPresentationBundles(bundles: PresentationBundle[]): 
   }
 }
 
-/** Removes a deck's images once no schedule entry references it any more. */
+/** Removes a deck's images once no schedule entry or template references it any more. */
 export async function removePresentationIfUnused(id: string): Promise<void> {
-  const used = Object.values(useLibrary.getState().schedules).some((schedule) =>
+  const lib = useLibrary.getState();
+  const usedInSchedule = Object.values(lib.schedules).some((schedule) =>
     schedule.entries.some((entry) => entry.type === "presentation" && entry.presentationId === id),
   );
-  if (used) return;
+  const usedInTemplate = Object.values(lib.templates ?? {}).some((template) =>
+    template.items.some((item) => item.entry.type === "presentation" && item.entry.presentationId === id),
+  );
+  if (usedInSchedule || usedInTemplate) return;
   const meta = await loadPresentationMeta(id);
   await services.storage.remove(metaKey(id));
   if (meta) {
