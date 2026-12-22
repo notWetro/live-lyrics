@@ -1,3 +1,5 @@
+import type { PresentSlide, SectionType } from "./types";
+
 export interface LivePos {
   entryIndex: number;
   slideIndex: number;
@@ -10,6 +12,48 @@ export type StepResult =
   | { type: "move"; pos: LivePos }
   | { type: "clear" }
   | { type: "noop" };
+
+/** Maps a Quick-Jump hotkey to its song section type. Keeps plain `B` dedicated to Audience Black. */
+export function quickJumpSectionType(key: string, shiftKey = false): SectionType | null {
+  const k = key.toLowerCase();
+  if (k === "v") return "verse";
+  if (k === "c") return "chorus";
+  if (k === "p") return "pre-chorus";
+  if (k === "g" || (k === "b" && shiftKey)) return "bridge";
+  if (k === "i") return "intro";
+  if (k === "o") return "outro";
+  if (k === "t") return "tag";
+  return null;
+}
+
+/**
+ * Finds the target slide index when jumping to a song section type (e.g. Verse, Chorus, Bridge).
+ * If `currentIndex` is already inside a matching section, cycles to the next occurrence (wrapping to the first).
+ */
+export function findQuickJumpSlide(
+  slides: Pick<PresentSlide, "sectionType" | "sectionLabel">[],
+  currentIndex: number,
+  targetType: SectionType,
+): number | null {
+  const groups: { type: PresentSlide["sectionType"]; start: number; end: number }[] = [];
+  for (let i = 0; i < slides.length; i++) {
+    const sl = slides[i]!;
+    const prev = slides[i - 1];
+    const sameGroup = prev && prev.sectionType === sl.sectionType && prev.sectionLabel === sl.sectionLabel;
+    if (sameGroup && groups.length > 0) {
+      groups[groups.length - 1]!.end = i;
+    } else {
+      groups.push({ type: sl.sectionType, start: i, end: i });
+    }
+  }
+  const matching = groups.filter((g) => g.type === targetType);
+  if (matching.length === 0) return null;
+  const activeIdx = matching.findIndex((g) => currentIndex >= g.start && currentIndex <= g.end);
+  if (activeIdx >= 0) {
+    return matching[(activeIdx + 1) % matching.length]!.start;
+  }
+  return matching[0]!.start;
+}
 
 /**
  * Moves one slide forward/back across schedule entries.

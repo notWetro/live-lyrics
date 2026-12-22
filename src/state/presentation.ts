@@ -1,10 +1,10 @@
 import { useMemo } from "react";
 import { toast } from "sonner";
-import { resolveLiveStep, stepPosition } from "@/domain/live";
+import { findQuickJumpSlide, resolveLiveStep, stepPosition } from "@/domain/live";
 import type { OutputFrame, QrOverlay } from "@/domain/output";
 import { resolveAudienceStyle } from "@/domain/settings";
 import { entryMusic, entrySlides, entryTitle } from "@/domain/slides";
-import type { OutputKind, PresentSlide, Schedule, SongRevision } from "@/domain/types";
+import type { OutputKind, PresentSlide, Schedule, SectionType, SongRevision } from "@/domain/types";
 import type { Settings } from "@/domain/settings";
 import { services } from "@/services";
 import { useActiveSchedule, useLibrary } from "./library";
@@ -113,6 +113,24 @@ export function sendSelectedLive() {
   if (entry && entrySlides(entry, useLibrary.getState().revisions)[live.selectedSlideIndex]) live.goLive(entry.id, live.selectedSlideIndex);
 }
 
+/** Jumps directly to a song section type (Verse/Chorus/Bridge/...) when Quick-Jump is active. */
+export function jumpToSection(targetType: SectionType): boolean {
+  const schedule = currentSchedule();
+  if (!schedule) return false;
+  const live = useLive.getState();
+  const isLive = !live.cleared && Boolean(live.liveEntryId);
+  const entryId = isLive ? live.liveEntryId : live.selectedEntryId;
+  const entry = schedule.entries.find((e) => e.id === entryId);
+  if (!entry || entry.type !== "song") return false;
+  const slides = entrySlides(entry, useLibrary.getState().revisions);
+  const currentIndex = isLive ? live.liveSlideIndex : live.selectedSlideIndex;
+  const targetIndex = findQuickJumpSlide(slides, currentIndex, targetType);
+  if (targetIndex === null) return false;
+  if (isLive) live.goLive(entry.id, targetIndex);
+  else live.selectSlide(targetIndex);
+  return true;
+}
+
 export function buildFrames(
   schedule: Schedule | null,
   revisions: Record<string, SongRevision>,
@@ -147,9 +165,10 @@ export function buildFrames(
     stage: settings.stage,
     livestream: settings.livestream,
   };
+  const stageAlert = live.stageAlert?.trim() || undefined;
   return {
     audience: { kind: "audience", ...live.outputs.audience, ...base, next: live.cleared ? null : nextInEntry, qrOverlay: qr.audience },
-    stage: { kind: "stage", ...live.outputs.stage, ...base, next: live.cleared ? null : stageNext, qrOverlay: qr.stage },
+    stage: { kind: "stage", ...live.outputs.stage, ...base, next: live.cleared ? null : stageNext, qrOverlay: qr.stage, ...(stageAlert ? { stageAlert } : {}) },
     livestream: { kind: "livestream", ...live.outputs.livestream, ...base, next: null, qrOverlay: null },
   };
 }

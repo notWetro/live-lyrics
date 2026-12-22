@@ -7,6 +7,7 @@ interface UiState {
   schedulePrompt: SchedulePrompt;
   confirmDeleteSchedule: boolean;
   churchToolsOpen: boolean;
+  stageAlertOpen: boolean;
   aboutOpen: boolean;
   shortcutsOpen: boolean;
   /** Right live-controls panel on the workspace; remembered between sessions. */
@@ -19,6 +20,7 @@ export const useUi = create<UiState>()((set) => ({
   schedulePrompt: null,
   confirmDeleteSchedule: false,
   churchToolsOpen: false,
+  stageAlertOpen: false,
   aboutOpen: false,
   shortcutsOpen: false,
   livePanelOpen: typeof localStorage === "undefined" || localStorage.getItem("ll.livePanelOpen") !== "0",

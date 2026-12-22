@@ -1,6 +1,8 @@
 import { useEffect } from "react";
+import { quickJumpSectionType } from "@/domain/live";
+import { useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
-import { sendSelectedLive, stepLive } from "@/state/presentation";
+import { jumpToSection, sendSelectedLive, stepLive } from "@/state/presentation";
 import { useStageWifi } from "@/state/stageWifi";
 
 export function useLiveHotkeys() {
@@ -10,6 +12,19 @@ export function useLiveHotkeys() {
       if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
       if (document.querySelector('[role="dialog"]')) return;
       const live = useLive.getState();
+      const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+
+      // Opt-in Quick-Jump to song parts (OFF by default in Settings → General)
+      if (plain && useLibrary.getState().settings.general.quickJumpEnabled) {
+        const targetType = quickJumpSectionType(e.key, e.shiftKey);
+        if (targetType) {
+          if (jumpToSection(targetType)) {
+            e.preventDefault();
+          }
+          return;
+        }
+      }
+
       switch (e.key) {
         case "ArrowRight":
         case "PageDown":
@@ -32,11 +47,11 @@ export function useLiveHotkeys() {
           break;
         case "b":
         case "B":
-          if (!e.ctrlKey && !e.metaKey && !e.altKey) live.toggleBlack("audience");
+          if (plain && !e.shiftKey) live.toggleBlack("audience");
           break;
         case "q":
         case "Q":
-          if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+          if (plain) {
             useStageWifi.getState().toggleProjectQr(e.shiftKey ? "audience" : "stage");
           }
           break;

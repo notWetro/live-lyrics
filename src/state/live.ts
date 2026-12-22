@@ -12,6 +12,8 @@ interface LiveState {
   /** Clear removes the slide from every output (background stays). */
   cleared: boolean;
   outputs: Record<OutputKind, OutputState>;
+  /** Stage-only alert banner message shown at the bottom of the stage display & tablets. */
+  stageAlert: string;
 
   selectEntry(id: string | null): void;
   selectSlide(index: number): void;
@@ -21,6 +23,8 @@ interface LiveState {
   clear(): void;
   toggleBlack(kind: OutputKind): void;
   setEnabled(kind: OutputKind, enabled: boolean): void;
+  setStageAlert(text: string): void;
+  clearStageAlert(): void;
 }
 
 export const useLive = create<LiveState>()((set) => ({
@@ -30,6 +34,7 @@ export const useLive = create<LiveState>()((set) => ({
   liveSlideIndex: 0,
   cleared: true,
   outputs: { audience: { enabled: false, black: false }, stage: { enabled: false, black: false }, livestream: { enabled: false, black: false } },
+  stageAlert: "",
 
   selectEntry: (id) => set({ selectedEntryId: id, selectedSlideIndex: 0 }),
   selectSlide: (index) => set({ selectedSlideIndex: index }),
@@ -48,4 +53,6 @@ export const useLive = create<LiveState>()((set) => ({
   toggleBlack: (kind) =>
     set((s) => ({ outputs: { ...s.outputs, [kind]: { ...s.outputs[kind], black: !s.outputs[kind].black } } })),
   setEnabled: (kind, enabled) => set((s) => ({ outputs: { ...s.outputs, [kind]: { ...s.outputs[kind], enabled } } })),
+  setStageAlert: (text) => set({ stageAlert: text.trim() }),
+  clearStageAlert: () => set({ stageAlert: "" }),
 }));

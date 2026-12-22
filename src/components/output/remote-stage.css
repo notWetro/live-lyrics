@@ -52,6 +52,27 @@ body:has(.remote-stage) { margin: 0; background: #0b0b0c; }
 .remote-split .remote-next { border-top: 0; border-left: 1px solid #383838; padding: 0 0 0 24px; }
 .remote-notes { font-size: 22px; border-top: 1px solid #383838; padding-top: 16px; }
 .remote-stage footer { color: #aaa; font-size: 16px; padding-top: 16px; border-top: 1px solid #383838; }
+.remote-stage-alert {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.remote-stage-alert-badge {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.18);
+  flex-shrink: 0;
+}
 .remote-countdown { font-size: clamp(60px, 13vw, 160px); font-weight: 700; }
 .remote-empty { font-size: 24px; padding: 40px 0; }
 .remote-has-clicker { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }

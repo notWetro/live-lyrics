@@ -2,13 +2,25 @@ import { fitFontSize } from "@/domain/fit";
 import { audienceLabels, livestreamBackground, livestreamContent } from "@/domain/output";
 import type { Settings } from "@/domain/settings";
 import type { PresentSlide } from "@/domain/types";
+import { CrossfadeLayer } from "./CrossfadeLayer";
 
 /** Text-only overlay. Clear/black removes text, never the configured key/alpha background. */
-export function LivestreamSlide({ slide, title = "", style, hidden = false }: {
+export function LivestreamSlide({
+  slide,
+  title = "",
+  style,
+  hidden = false,
+  animate = false,
+  fadeEnabled = false,
+  fadeDurationMs = 200,
+}: {
   slide: PresentSlide | null;
   title?: string;
   style: Settings["livestream"];
   hidden?: boolean;
+  animate?: boolean;
+  fadeEnabled?: boolean;
+  fadeDurationMs?: number;
 }) {
   const content = livestreamContent(hidden ? null : slide);
   const labels = audienceLabels(content, title, style);
@@ -26,15 +38,25 @@ export function LivestreamSlide({ slide, title = "", style, hidden = false }: {
       {refText}
     </div>
   ) : null;
+  const transitionKey = content ? `${content.text}|${refText}|${labels.title}|${labels.section}` : "empty";
+  const textBox = (
+    <div data-testid="livestream-text-box" style={{ position: "absolute", left: margin, right: margin, top, height, display: "flex", flexDirection: "column", justifyContent: "center", textAlign: align, overflow: "hidden", textShadow: style.shadow ? "0 2px 6px #000, 0 0 3px #000" : "none" }}>
+      {labels.title && <div style={{ fontSize: fitFontSize(labels.title, 36, 1920 - margin * 2, 45), lineHeight: 1.25, marginBottom: 5, fontWeight: 600 }}>{labels.title}</div>}
+      {labels.section && <div style={{ fontSize: 28, lineHeight: 1.25, marginBottom: 5 }}>{labels.section}</div>}
+      {refPos === "top" && refNode}
+      {content?.text && <div data-testid="livestream-lyrics" style={{ fontSize: size, lineHeight: 1.25, whiteSpace: "pre-line", fontWeight: 600 }}>{content.text}</div>}
+      {refPos === "bottom" && refNode}
+    </div>
+  );
   return (
     <div data-testid="livestream-canvas" style={{ position: "relative", width: 1920, height: 1080, background: livestreamBackground(style.background), color: style.textColor, fontFamily: `"${style.fontFamily}", system-ui, sans-serif` }}>
-      <div data-testid="livestream-text-box" style={{ position: "absolute", left: margin, right: margin, top, height, display: "flex", flexDirection: "column", justifyContent: "center", textAlign: align, overflow: "hidden", textShadow: style.shadow ? "0 2px 6px #000, 0 0 3px #000" : "none" }}>
-        {labels.title && <div style={{ fontSize: fitFontSize(labels.title, 36, 1920 - margin * 2, 45), lineHeight: 1.25, marginBottom: 5, fontWeight: 600 }}>{labels.title}</div>}
-        {labels.section && <div style={{ fontSize: 28, lineHeight: 1.25, marginBottom: 5 }}>{labels.section}</div>}
-        {refPos === "top" && refNode}
-        {content?.text && <div data-testid="livestream-lyrics" style={{ fontSize: size, lineHeight: 1.25, whiteSpace: "pre-line", fontWeight: 600 }}>{content.text}</div>}
-        {refPos === "bottom" && refNode}
-      </div>
+      {animate ? (
+        <CrossfadeLayer transitionKey={transitionKey} enabled={fadeEnabled} durationMs={fadeDurationMs}>
+          {textBox}
+        </CrossfadeLayer>
+      ) : (
+        textBox
+      )}
     </div>
   );
 }

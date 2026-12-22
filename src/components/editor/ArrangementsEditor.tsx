@@ -1,4 +1,7 @@
-import { ArrowDown, ArrowUp, Copy, Plus, Trash2, X } from "lucide-react";
+import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { ArrowDown, ArrowUp, Copy, GripVertical, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,6 +10,7 @@ import { uid } from "@/domain/id";
 import { newArrangement } from "@/domain/music/arrangements";
 import { KEY_OPTIONS } from "@/domain/music/transpose";
 import type { Arrangement, SongContent } from "@/domain/types";
+import { cn } from "@/lib/utils";
 
 const SONG_KEY = "__song";
 
@@ -16,16 +20,14 @@ export function ArrangementsEditor({ content, onChange }: { content: SongContent
   const [selId, setSelId] = useState<string | null>(list[0]?.id ?? null);
   const sel = list.find((a) => a.id === selId) ?? null;
   const byId = new Map(content.sections.map((s) => [s.id, s]));
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
   const patch = (fn: (a: Arrangement) => Arrangement) => onChange(list.map((a) => (a.id === selId ? fn(a) : a)));
   const moveSec = (i: number, d: number) =>
     patch((a) => {
-      const ids = [...a.sectionIds];
       const j = i + d;
-      if (j < 0 || j >= ids.length) return a;
-      const [x] = ids.splice(i, 1);
-      if (x !== undefined) ids.splice(j, 0, x);
-      return { ...a, sectionIds: ids };
+      if (j < 0 || j >= a.sectionIds.length) return a;
+      return { ...a, sectionIds: arrayMove(a.sectionIds, i, j) };
     });
 
   const add = () => {
@@ -44,6 +46,17 @@ export function ArrangementsEditor({ content, onChange }: { content: SongContent
     const rest = list.filter((a) => a.id !== sel.id);
     onChange(rest);
     setSelId(rest[0]?.id ?? null);
+  };
+
+  // Sections may repeat in play order, so combine index with sectionId for unique sortable IDs.
+  const sortableItems = (sel?.sectionIds ?? []).map((id, i) => `${i}::${id}`);
+  const onDragEnd = (e: DragEndEvent) => {
+    if (!sel || !e.over || e.active.id === e.over.id) return;
+    const from = sortableItems.indexOf(String(e.active.id));
+    const to = sortableItems.indexOf(String(e.over.id));
+    if (from >= 0 && to >= 0 && from !== to) {
+      patch((a) => ({ ...a, sectionIds: arrayMove(a.sectionIds, from, to) }));
+    }
   };
 
   return (
@@ -102,18 +115,25 @@ export function ArrangementsEditor({ content, onChange }: { content: SongContent
               className="h-7 text-xs"
             />
           </div>
-          <div className="text-[11px] text-muted-foreground">Play order (sections may repeat)</div>
-          <ol className="border border-border/60">
-            {sel.sectionIds.map((id, i) => (
-              <li key={`${id}-${i}`} className="flex items-center gap-1 border-b border-border/40 px-1.5 py-0.5 text-xs last:border-b-0">
-                <span className="w-4 text-right tabular-nums text-muted-foreground">{i + 1}</span>
-                <span className="min-w-0 flex-1 truncate">{byId.get(id)?.label ?? "(removed section)"}</span>
-                <button aria-label="Move up" className="text-muted-foreground hover:text-foreground" onClick={() => moveSec(i, -1)}><ArrowUp className="h-3 w-3" /></button>
-                <button aria-label="Move down" className="text-muted-foreground hover:text-foreground" onClick={() => moveSec(i, 1)}><ArrowDown className="h-3 w-3" /></button>
-                <button aria-label="Remove from version" className="text-muted-foreground hover:text-foreground" onClick={() => patch((a) => ({ ...a, sectionIds: a.sectionIds.filter((_, j) => j !== i) }))}><X className="h-3 w-3" /></button>
-              </li>
-            ))}
-          </ol>
+          <div className="text-[11px] text-muted-foreground">Play order (drag to reorder · sections may repeat)</div>
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+            <SortableContext items={sortableItems} strategy={verticalListSortingStrategy}>
+              <ol className="border border-border/60" aria-label="Version play order">
+                {sel.sectionIds.map((id, i) => (
+                  <SortableSectionRow
+                    key={sortableItems[i]}
+                    sortId={sortableItems[i]!}
+                    index={i}
+                    total={sel.sectionIds.length}
+                    label={byId.get(id)?.label ?? "(removed section)"}
+                    onMoveUp={() => moveSec(i, -1)}
+                    onMoveDown={() => moveSec(i, 1)}
+                    onRemove={() => patch((a) => ({ ...a, sectionIds: a.sectionIds.filter((_, j) => j !== i) }))}
+                  />
+                ))}
+              </ol>
+            </SortableContext>
+          </DndContext>
           <Select value="" onValueChange={(v) => patch((a) => ({ ...a, sectionIds: [...a.sectionIds, v] }))}>
             <SelectTrigger className="h-7 text-xs" aria-label="Add section to version"><SelectValue placeholder="+ Add section…" /></SelectTrigger>
             <SelectContent>{content.sections.map((s) => <SelectItem key={s.id} value={s.id}>{s.label}</SelectItem>)}</SelectContent>
@@ -121,5 +141,74 @@ export function ArrangementsEditor({ content, onChange }: { content: SongContent
         </div>
       )}
     </div>
+  );
+}
+
+function SortableSectionRow({
+  sortId,
+  index,
+  total,
+  label,
+  onMoveUp,
+  onMoveDown,
+  onRemove,
+}: {
+  sortId: string;
+  index: number;
+  total: number;
+  label: string;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+  onRemove: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: sortId });
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={cn(
+        "flex items-center gap-1 border-b border-border/40 bg-panel px-1.5 py-1 text-xs last:border-b-0",
+        isDragging && "relative z-10 bg-accent opacity-85 shadow-md",
+      )}
+    >
+      <button
+        type="button"
+        {...attributes}
+        {...listeners}
+        aria-label={`Drag ${label} to reorder`}
+        title="Drag to reorder"
+        className="cursor-grab touch-none text-muted-foreground/60 hover:text-foreground active:cursor-grabbing"
+      >
+        <GripVertical className="h-3 w-3" />
+      </button>
+      <span className="w-4 text-right tabular-nums text-muted-foreground">{index + 1}</span>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <button
+        type="button"
+        aria-label="Move up"
+        disabled={index === 0}
+        className="text-muted-foreground hover:text-foreground disabled:opacity-30"
+        onClick={onMoveUp}
+      >
+        <ArrowUp className="h-3 w-3" />
+      </button>
+      <button
+        type="button"
+        aria-label="Move down"
+        disabled={index === total - 1}
+        className="text-muted-foreground hover:text-foreground disabled:opacity-30"
+        onClick={onMoveDown}
+      >
+        <ArrowDown className="h-3 w-3" />
+      </button>
+      <button
+        type="button"
+        aria-label="Remove from version"
+        className="text-muted-foreground hover:text-destructive"
+        onClick={onRemove}
+      >
+        <X className="h-3 w-3" />
+      </button>
+    </li>
   );
 }

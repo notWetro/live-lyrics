@@ -9,6 +9,7 @@ import {
   Eraser,
   FileInput,
   LayoutGrid,
+  Megaphone,
   MonitorPlay,
   Tv,
   MonitorSpeaker,
@@ -18,6 +19,7 @@ import {
   Send,
   Settings2,
   Wifi,
+  X,
   type LucideIcon,
   PanelRight,
 } from "lucide-react";
@@ -36,9 +38,11 @@ import {
   MenubarTrigger,
 } from "@/components/ui/menubar";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { QrSvg } from "@/components/output/QrOverlayView";
+import { contrastTextColor } from "@/domain/settings";
 import { OUTPUT_KINDS } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { isTauri, services } from "@/services";
@@ -69,6 +73,9 @@ export function useDesktopShortcuts() {
       } else if (m && e.shiftKey && k === "n") {
         e.preventDefault();
         useUi.getState().set({ schedulePrompt: { mode: "new", value: "" } });
+      } else if (m && e.shiftKey && k === "a") {
+        e.preventDefault();
+        useUi.getState().set({ stageAlertOpen: !useUi.getState().stageAlertOpen });
       } else if (m && !e.shiftKey && k === "l") {
         e.preventDefault();
         useUi.getState().toggleLivePanel();
@@ -193,6 +200,10 @@ export function MenuBar() {
             Black stage
           </MenubarCheckboxItem>
           <MenubarCheckboxItem checked={outputs.livestream.black} onCheckedChange={() => live().toggleBlack("livestream")}>Hide livestream text</MenubarCheckboxItem>
+          <MenubarSeparator />
+          <MenubarItem onClick={() => ui().set({ stageAlertOpen: true })}>
+            Stage alert message…<MenubarShortcut>{M}⇧A</MenubarShortcut>
+          </MenubarItem>
           <MenubarSeparator />
           <MenubarCheckboxItem disabled={!hasWifiQr} checked={projectQr.stage} onCheckedChange={() => useStageWifi.getState().toggleProjectQr("stage")}>
             Show Stage Wi-Fi QR on Stage<MenubarShortcut>Q</MenubarShortcut>
@@ -461,12 +472,115 @@ function StageWifiStatusCell() {
   );
 }
 
+function StageAlertStatusCell() {
+  const stageAlert = useLive((s) => s.stageAlert);
+  const alertColor = useLibrary((s) => s.settings.stage.alertColor || "#f59e0b");
+  const open = useUi((s) => s.stageAlertOpen);
+  const [draft, setDraft] = useState(stageAlert);
+  const M = mod();
+
+  useEffect(() => {
+    if (open) setDraft(stageAlert);
+  }, [open, stageAlert]);
+
+  const send = () => {
+    useLive.getState().setStageAlert(draft);
+    useUi.getState().set({ stageAlertOpen: false });
+  };
+
+  const clear = () => {
+    useLive.getState().clearStageAlert();
+    setDraft("");
+    useUi.getState().set({ stageAlertOpen: false });
+  };
+
+  const fg = contrastTextColor(alertColor);
+
+  return (
+    <Cell className="px-1.5">
+      <Popover open={open} onOpenChange={(v) => useUi.getState().set({ stageAlertOpen: v })}>
+        <div className="flex items-center gap-1">
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label="Stage alert"
+              title={`Send alert to Stage display (${M}⇧A)`}
+              style={stageAlert ? { backgroundColor: alertColor, color: fg } : undefined}
+              className={cn(
+                "flex h-4.5 max-w-52 items-center gap-1 rounded-sm px-1.5 text-[11px] transition-colors",
+                stageAlert
+                  ? "font-semibold shadow-xs"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+            >
+              <Megaphone className="h-3 w-3 shrink-0" />
+              <span className="truncate">{stageAlert ? `Alert: ${stageAlert}` : "Stage alert"}</span>
+            </button>
+          </PopoverTrigger>
+          {stageAlert && (
+            <button
+              type="button"
+              aria-label="Clear stage alert"
+              title="Clear stage alert"
+              onClick={() => useLive.getState().clearStageAlert()}
+              className="flex h-4 w-4 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+        <PopoverContent side="top" align="start" className="w-80 space-y-2.5 p-3 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 font-semibold">
+              <Megaphone className="h-3.5 w-3.5" style={{ color: alertColor }} />
+              Stage alert
+            </span>
+            <span className="font-mono text-[10px] text-muted-foreground">{M}⇧A</span>
+          </div>
+          <form
+            className="space-y-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              send();
+            }}
+          >
+            <Input
+              autoFocus
+              aria-label="Stage alert message"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder="e.g. Kind abholen · Mikro 2 aus…"
+              className="h-8 text-xs"
+            />
+            <div className="flex items-center justify-between gap-2">
+              {stageAlert ? (
+                <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs text-destructive hover:text-destructive" onClick={clear}>
+                  Clear alert
+                </Button>
+              ) : (
+                <span />
+              )}
+              <Button type="submit" size="sm" className="h-7 gap-1 px-2.5 text-xs" disabled={!draft.trim()}>
+                <Send className="h-3 w-3" /> Show on stage
+              </Button>
+            </div>
+          </form>
+          <p className="text-[10px] leading-snug text-muted-foreground">
+            Shown at the bottom of the Stage display &amp; Stage Wi-Fi tablets only — never on Audience or Livestream.
+          </p>
+        </PopoverContent>
+      </Popover>
+    </Cell>
+  );
+}
+
 export function StatusBar({ leds }: { leds: ReactNode }) {
   const frames = useFrames();
   const schedule = useActiveSchedule();
   const a = frames.audience;
   return (
     <footer className="flex h-6 shrink-0 items-center border-t border-border bg-panel-header text-[11px] text-muted-foreground">
+      <StageAlertStatusCell />
       <Cell>{isTauri() ? "Desktop" : "Browser preview"} · saved locally</Cell>
       <Cell className="min-w-0 flex-1">
         <span className="truncate">{schedule?.name ?? "No schedule"}</span>

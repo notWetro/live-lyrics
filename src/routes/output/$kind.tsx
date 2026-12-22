@@ -71,7 +71,14 @@ function OutputPage() {
     <div data-output-kind={kind} className="h-screen w-screen cursor-none overflow-hidden" style={{ background: kind === "livestream" ? livestreamBackground(frame?.livestream.background ?? "transparent") : "#000" }} onDoubleClick={toggleFullscreen} title="Double-click for fullscreen">
       <ScaledCanvas className="h-full w-full">
         {kind === "livestream" ? (
-          <LivestreamSlide slide={frame ? visibleSlide(frame) : null} title={frame?.title ?? ""} style={frame?.livestream ?? DEFAULT_SETTINGS.livestream} />
+          <LivestreamSlide
+            slide={frame ? visibleSlide(frame) : null}
+            title={frame?.title ?? ""}
+            style={frame?.livestream ?? DEFAULT_SETTINGS.livestream}
+            animate
+            fadeEnabled={frame?.audience.fadeEnabled ?? false}
+            fadeDurationMs={frame?.audience.fadeDurationMs ?? 200}
+          />
         ) : !frame ? (
           <div style={{ width: 1920, height: 1080, background: "#000" }} />
         ) : kind === "stage" ? (
@@ -85,6 +92,7 @@ function OutputPage() {
             black={!frame.enabled || frame.black}
             music={frame}
             qrOverlay={frame.enabled ? frame.qrOverlay : null}
+            animate
           />
         )}
       </ScaledCanvas>

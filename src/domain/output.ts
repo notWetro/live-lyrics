@@ -32,6 +32,8 @@ export interface OutputFrame {
   stage: Settings["stage"];
   livestream: Settings["livestream"];
   qrOverlay?: QrOverlay | null;
+  /** Optional stage-only alert banner shown at the bottom of the Stage display & Stage Wi-Fi tablets. */
+  stageAlert?: string | undefined;
 }
 
 /** What an output actually shows after its own enabled/black state is applied. */

@@ -119,7 +119,7 @@ export function LivePanel() {
             </span>
           </div>
           <ScaledCanvas className="aspect-video w-full border border-border">
-            <AudienceSlide slide={a.black ? null : a.slide} title={a.title} next={a.next} style={a.audience} black={a.black} music={a} qrOverlay={a.qrOverlay} />
+            <AudienceSlide slide={a.black ? null : a.slide} title={a.title} next={a.next} style={a.audience} black={a.black} music={a} qrOverlay={a.qrOverlay} animate />
           </ScaledCanvas>
           <div className="flex items-baseline gap-2">
             <div className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{a.title || "Nothing on air"}</div>
@@ -188,7 +188,15 @@ export function LivePanel() {
         <div className="space-y-1 p-2 pt-1">
           <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Livestream preview{!frames.livestream.enabled && " (off)"}</div>
           <ScaledCanvas className="aspect-video w-full border border-border bg-muted">
-            <LivestreamSlide slide={frames.livestream.slide} title={frames.livestream.title} style={frames.livestream.livestream} hidden={frames.livestream.black} />
+            <LivestreamSlide
+              slide={frames.livestream.slide}
+              title={frames.livestream.title}
+              style={frames.livestream.livestream}
+              hidden={frames.livestream.black}
+              animate
+              fadeEnabled={a.audience.fadeEnabled}
+              fadeDurationMs={a.audience.fadeDurationMs}
+            />
           </ScaledCanvas>
         </div>
       </div>

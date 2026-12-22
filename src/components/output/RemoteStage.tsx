@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { RemoteSlideCommand, RemoteStageFrame } from "@/domain/stageWifi";
 import { formatClock, formatRemaining } from "@/domain/countdown";
 import { formatMusicInfo } from "@/domain/music/arrangements";
+import { contrastTextColor } from "@/domain/settings";
 import { firstLine } from "@/domain/slides";
 import {
   connectRemoteStage,
@@ -380,6 +381,20 @@ export function RemoteStage({ connect = connectRemoteStage }: { connect?: (callb
               )}
             </div>
             {showInfo && frame.info && <footer>{frame.info}</footer>}
+            {frame.stageAlert && (
+              <div
+                data-testid="remote-stage-alert"
+                role="status"
+                className="remote-stage-alert"
+                style={{
+                  background: st?.alertColor || "#f59e0b",
+                  color: contrastTextColor(st?.alertColor || "#f59e0b"),
+                }}
+              >
+                <span className="remote-stage-alert-badge">Alert</span>
+                <span>{frame.stageAlert}</span>
+              </div>
+            )}
           </>
         )
       )}

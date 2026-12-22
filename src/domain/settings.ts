@@ -22,6 +22,8 @@ export interface Settings {
     endOfEntryAction: EndOfEntryAction;
     /** PowerPoint import engine: "auto" (use PowerPoint/LibreOffice if installed, else built-in) or "builtin". */
     pptxImportMode?: PptxImportMode;
+    /** Opt-in keyboard Quick-Jump to song sections (V/C/P/G/Shift+B/I/O/T). Off by default. */
+    quickJumpEnabled: boolean;
   };
   audience: {
     /** Empty string = use general default. */
@@ -31,6 +33,10 @@ export interface Settings {
     /** Vertical position of the text block on the audience screen. */
     position: TextPosition;
     background: string;
+    /** Optional downscaled JPEG data URL shown behind lyrics/text slides on Audience. */
+    backgroundImage: string;
+    /** Dark overlay percentage (0..90%) over `backgroundImage` to keep text legible. */
+    backgroundDim: number;
     textColor: string;
     autoScale: boolean;
     resolution: string;
@@ -40,6 +46,14 @@ export interface Settings {
     showMusicInfo: boolean;
     showSongTitle: boolean;
     showSectionName: boolean;
+    /** Smooth crossfade for lyrics and text slides. */
+    fadeEnabled: boolean;
+    /** Crossfade duration in milliseconds for lyrics and text slides (50..1500ms). */
+    fadeDurationMs: number;
+    /** Separate crossfade toggle for PPT / PDF / image presentations. */
+    presentationFadeEnabled: boolean;
+    /** Crossfade duration in milliseconds for PPT / PDF / image presentations (50..1500ms). */
+    presentationFadeDurationMs: number;
   };
   stage: {
     layout: "split" | "stacked";
@@ -63,6 +77,8 @@ export interface Settings {
     background: string;
     textColor: string;
     accentColor: string;
+    /** Standout highlight color for bottom-bar Stage Alerts on the stage display and tablets. */
+    alertColor: string;
   };
   stageWifi: { port: number };
   livestream: {
@@ -98,6 +114,30 @@ export interface Settings {
 export const SLIDE_SIZE_RANGE = { min: 130, max: 420, default: 220, step: 20 } as const;
 export const PREVIEW_WIDTH_RANGE = { min: 240, max: 560, default: 320, step: 20 } as const;
 export const STAGE_CURRENT_SHARE_RANGE = { min: 50, max: 85, default: 60, presentationDefault: 75, step: 5 } as const;
+export const FADE_DURATION_RANGE = { min: 50, max: 1500, default: 200, presentationDefault: 250, step: 50 } as const;
+export const BACKGROUND_DIM_RANGE = { min: 0, max: 90, default: 45, step: 5 } as const;
+
+export function clampFadeDuration(value?: number, fallback: number = FADE_DURATION_RANGE.default): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.min(FADE_DURATION_RANGE.max, Math.max(FADE_DURATION_RANGE.min, Math.round(value)));
+}
+
+export function clampBackgroundDim(value?: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return BACKGROUND_DIM_RANGE.default;
+  return Math.min(BACKGROUND_DIM_RANGE.max, Math.max(BACKGROUND_DIM_RANGE.min, Math.round(value)));
+}
+
+/** Returns high-contrast dark or light text color for a given hex background color (e.g. Stage Alert banner). */
+export function contrastTextColor(hex: string): "#0b0b0c" | "#ffffff" {
+  const clean = hex.trim().replace(/^#/, "");
+  const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
+  if (!/^[0-9a-f]{6}$/i.test(full)) return "#0b0b0c";
+  const r = parseInt(full.slice(0, 2), 16) / 255;
+  const g = parseInt(full.slice(2, 4), 16) / 255;
+  const b = parseInt(full.slice(4, 6), 16) / 255;
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return lum > 0.52 ? "#0b0b0c" : "#ffffff";
+}
 
 export function clampStageCurrentShare(value?: number, fallback: number = STAGE_CURRENT_SHARE_RANGE.default): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
@@ -161,6 +201,7 @@ export const DEFAULT_SETTINGS: Settings = {
     timeFormat: "24h",
     dateFormat: "DMY",
     endOfEntryAction: "next",
+    quickJumpEnabled: false,
   },
   audience: {
     fontFamily: "",
@@ -168,6 +209,8 @@ export const DEFAULT_SETTINGS: Settings = {
     align: "center",
     position: "middle",
     background: "",
+    backgroundImage: "",
+    backgroundDim: BACKGROUND_DIM_RANGE.default,
     textColor: "",
     autoScale: true,
     resolution: "1920x1080",
@@ -175,6 +218,10 @@ export const DEFAULT_SETTINGS: Settings = {
     showMusicInfo: false,
     showSongTitle: false,
     showSectionName: false,
+    fadeEnabled: true,
+    fadeDurationMs: FADE_DURATION_RANGE.default,
+    presentationFadeEnabled: false,
+    presentationFadeDurationMs: FADE_DURATION_RANGE.presentationDefault,
   },
   stage: {
     layout: "split",
@@ -194,6 +241,7 @@ export const DEFAULT_SETTINGS: Settings = {
     background: "#0b0b0c",
     textColor: "#f5f5f5",
     accentColor: "#f5b942",
+    alertColor: "#f59e0b",
   },
   stageWifi: { port: 8088 },
   livestream: {
@@ -212,6 +260,8 @@ export function resolveAudienceStyle(s: Settings) {
     align: s.audience.align,
     position: s.audience.position ?? "middle",
     background: s.audience.background || s.general.background,
+    backgroundImage: s.audience.backgroundImage ?? "",
+    backgroundDim: clampBackgroundDim(s.audience.backgroundDim),
     textColor: s.audience.textColor || s.general.textColor,
     autoScale: s.audience.autoScale,
     showChords: s.audience.showChords,
@@ -219,6 +269,10 @@ export function resolveAudienceStyle(s: Settings) {
     showSongTitle: s.audience.showSongTitle ?? false,
     showSectionName: s.audience.showSectionName ?? false,
     showNextFirstLine: s.workspace.showNextFirstLine,
+    fadeEnabled: s.audience.fadeEnabled ?? DEFAULT_SETTINGS.audience.fadeEnabled,
+    fadeDurationMs: clampFadeDuration(s.audience.fadeDurationMs, FADE_DURATION_RANGE.default),
+    presentationFadeEnabled: s.audience.presentationFadeEnabled ?? false,
+    presentationFadeDurationMs: clampFadeDuration(s.audience.presentationFadeDurationMs, FADE_DURATION_RANGE.presentationDefault),
   };
 }
 export type AudienceStyle = ReturnType<typeof resolveAudienceStyle>;
@@ -227,13 +281,23 @@ export function mergeSettings(partial: unknown): Settings {
   const p = (partial ?? {}) as Partial<Settings>;
   return {
     general: { ...DEFAULT_SETTINGS.general, ...p.general },
-    audience: { ...DEFAULT_SETTINGS.audience, ...p.audience },
+    audience: {
+      ...DEFAULT_SETTINGS.audience,
+      ...p.audience,
+      backgroundImage: typeof p.audience?.backgroundImage === "string" ? p.audience.backgroundImage : DEFAULT_SETTINGS.audience.backgroundImage,
+      backgroundDim: clampBackgroundDim(p.audience?.backgroundDim),
+      fadeEnabled: p.audience?.fadeEnabled ?? DEFAULT_SETTINGS.audience.fadeEnabled,
+      fadeDurationMs: clampFadeDuration(p.audience?.fadeDurationMs, FADE_DURATION_RANGE.default),
+      presentationFadeEnabled: Boolean(p.audience?.presentationFadeEnabled),
+      presentationFadeDurationMs: clampFadeDuration(p.audience?.presentationFadeDurationMs, FADE_DURATION_RANGE.presentationDefault),
+    },
     stage: {
       ...DEFAULT_SETTINGS.stage,
       ...p.stage,
       currentShare: clampStageCurrentShare(p.stage?.currentShare, STAGE_CURRENT_SHARE_RANGE.default),
       presentationCurrentShare: clampStageCurrentShare(p.stage?.presentationCurrentShare, STAGE_CURRENT_SHARE_RANGE.presentationDefault),
       showSongTitle: p.stage?.showSongTitle ?? p.stage?.showInfo ?? DEFAULT_SETTINGS.stage.showSongTitle,
+      alertColor: p.stage?.alertColor || DEFAULT_SETTINGS.stage.alertColor,
     },
     stageWifi: { ...DEFAULT_SETTINGS.stageWifi, ...p.stageWifi },
     livestream: { ...DEFAULT_SETTINGS.livestream, ...p.livestream },

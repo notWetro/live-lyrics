@@ -14,6 +14,8 @@ export const SHORTCUTS: [string, string][] = [
   ["Send selected slide live", "Enter"],
   ["Clear text / hide QR", "Esc"],
   ["Black audience output", "B"],
+  ["Stage alert message", "Ctrl+Shift+A"],
+  ["Quick-Jump song sections (when enabled)", "V · C · P · G / ⇧B · I · O · T"],
   ["Show Stage Wi-Fi QR on Stage", "Q"],
   ["Show Stage Wi-Fi QR on Audience", "Shift+Q"],
   ["New schedule", "Ctrl+Shift+N"],

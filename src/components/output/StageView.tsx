@@ -1,7 +1,7 @@
 import type { OutputFrame } from "@/domain/output";
 import { visibleSlide } from "@/domain/output";
 import { fitFontSize } from "@/domain/fit";
-import { resolveStageLayout } from "@/domain/settings";
+import { contrastTextColor, resolveStageLayout } from "@/domain/settings";
 import { firstLine } from "@/domain/slides";
 import { formatMusicInfo } from "@/domain/music/arrangements";
 import { CHORD_LINE_HEIGHT, ChordLyrics } from "./ChordLyrics";
@@ -27,6 +27,9 @@ export function StageView({ frame }: { frame: OutputFrame }) {
   const textMaxH = split ? 600 : Math.round(760 * currentRatio);
   const chordText = st.showChords && slide?.chordText ? slide.chordText : null;
   const music = st.showMusicInfo ? formatMusicInfo(frame.key, frame.bpm) : "";
+  const alertBg = st.alertColor || "#f59e0b";
+  const alertFg = contrastTextColor(alertBg);
+  const stageAlert = !blackedOut ? (frame.stageAlert?.trim() ?? "") : "";
   return (
     <div style={{ width: 1920, height: 1080, background: blackedOut ? "#000" : st.background, color: st.textColor, fontFamily: '"Inter Variable", system-ui, sans-serif', padding: 48, display: "flex", flexDirection: "column", gap: 32 }}>
       {!blackedOut && (st.showSongTitle || st.showInfo || music) && (
@@ -123,6 +126,41 @@ export function StageView({ frame }: { frame: OutputFrame }) {
         <div style={{ fontSize: 36, color: st.accentColor, borderTop: "2px solid #333", paddingTop: 20 }}>♪ {slide.stageNotes}</div>
       )}
       {!blackedOut && st.showInfo && frame.info && <div style={{ fontSize: 30, opacity: 0.6 }}>{frame.info}</div>}
+      {stageAlert && (
+        <div
+          data-testid="stage-alert-banner"
+          role="status"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 20,
+            background: alertBg,
+            color: alertFg,
+            padding: "16px 28px",
+            borderRadius: 10,
+            fontSize: 38,
+            fontWeight: 700,
+            lineHeight: 1.2,
+            boxShadow: "0 4px 20px rgba(0,0,0,0.45)",
+          }}
+        >
+          <span
+            style={{
+              fontSize: 24,
+              fontWeight: 800,
+              textTransform: "uppercase",
+              letterSpacing: 2,
+              padding: "4px 12px",
+              borderRadius: 6,
+              background: alertFg === "#0b0b0c" ? "rgba(0,0,0,0.14)" : "rgba(255,255,255,0.2)",
+              flexShrink: 0,
+            }}
+          >
+            Alert
+          </span>
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{stageAlert}</span>
+        </div>
+      )}
     </div>
   );
 }

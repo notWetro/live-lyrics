@@ -24,6 +24,8 @@ export interface RemoteStageFrame {
   countdownEnd: number | null;
   /** True only when the host explicitly allows remote Next/Prev slide control. */
   remoteControl: boolean;
+  /** Optional stage-only alert banner text. */
+  stageAlert?: string | undefined;
 }
 
 function textSlide(slide: PresentSlide | null): PresentSlide | null {
@@ -52,6 +54,7 @@ export function remoteStageFrame(frame: OutputFrame, timeFormat: TimeFormat, now
     slideNumber: frame.slideNumber, slideCount: frame.slideCount,
     slide: black ? null : textSlide(frame.slide), next: black ? null : textSlide(frame.next),
     stage: frame.stage, timeFormat, countdownEnd, remoteControl,
+    ...(black ? {} : frame.stageAlert ? { stageAlert: frame.stageAlert } : {}),
   };
 }
 

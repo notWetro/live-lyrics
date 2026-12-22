@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ChurchToolsSettings } from "./ChurchToolsSettings";
 import { StageWifiSettings } from "./StageWifiSettings";
-import { ArrowRight, Info, Monitor, RefreshCw } from "lucide-react";
+import { ArrowRight, ImagePlus, Info, Monitor, RefreshCw, X } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,7 +15,11 @@ import { AudienceSlide } from "@/components/output/AudienceSlide";
 import { ScaledCanvas } from "@/components/output/ScaledCanvas";
 import { StageView } from "@/components/output/StageView";
 import {
+  BACKGROUND_DIM_RANGE,
+  clampBackgroundDim,
+  clampFadeDuration,
   clampStageCurrentShare,
+  FADE_DURATION_RANGE,
   FONT_OPTIONS,
   resolveAudienceStyle,
   STAGE_CURRENT_SHARE_RANGE,
@@ -80,6 +85,18 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
   const { general: g, audience: a, stage: st, livestream: ls, displays: d } = settings;
   const showPreviewPane = tab === "general" || tab === "audience" || tab === "stage" || tab === "livestream";
 
+  const pickAudienceBackground = async () => {
+    const file = await services.files.pickBinaryFile([".jpg", ".jpeg", ".png", ".webp"]);
+    if (!file) return;
+    try {
+      const { imageToDataUrl } = await import("@/lib/imageData");
+      const dataUrl = await imageToDataUrl(file.data, file.name);
+      set("audience", { backgroundImage: dataUrl });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not read background image.");
+    }
+  };
+
   return (
     <div className="flex h-full flex-col">
       <PanelHeader title="Settings" />
@@ -136,6 +153,19 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
                   ]}
                 />
               </Row>
+              <Row label="Quick-Jump hotkeys">
+                <Switch
+                  checked={g.quickJumpEnabled ?? false}
+                  onCheckedChange={(v) => set("general", { quickJumpEnabled: v })}
+                  aria-label="Enable Quick-Jump song section hotkeys"
+                />
+              </Row>
+              <Hint>
+                When enabled, press <strong className="text-foreground">V</strong> (Verse), <strong className="text-foreground">C</strong> (Chorus),{" "}
+                <strong className="text-foreground">P</strong> (Pre-Chorus), <strong className="text-foreground">G</strong> / <strong className="text-foreground">⇧B</strong> (Bridge),{" "}
+                <strong className="text-foreground">I</strong> (Intro), <strong className="text-foreground">O</strong> (Outro), or <strong className="text-foreground">T</strong> (Tag) to jump directly to song parts.{" "}
+                <strong className="text-foreground">B</strong> always stays Audience Black.
+              </Hint>
             </SettingsSection>
 
             <SettingsSection title="Imports">
@@ -177,8 +207,114 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
                 <Choice value={a.position ?? "middle"} onChange={(v) => set("audience", { position: v as "top" | "middle" | "bottom" })} options={[{ value: "top", label: "Top" }, { value: "middle", label: "Middle" }, { value: "bottom", label: "Bottom" }]} />
               </Row>
               <Row label="Background color"><Color value={a.background || g.background} onChange={(v) => set("audience", { background: v })} /></Row>
+              <Row label="Background image">
+                <div className="flex flex-wrap items-center gap-2">
+                  {a.backgroundImage && (
+                    <img
+                      src={a.backgroundImage}
+                      alt="Audience background"
+                      className="h-9 w-16 border border-border object-cover"
+                    />
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 gap-1.5 text-xs"
+                    onClick={() => void pickAudienceBackground()}
+                  >
+                    <ImagePlus className="h-3.5 w-3.5" />
+                    {a.backgroundImage ? "Change image…" : "Choose image…"}
+                  </Button>
+                  {a.backgroundImage && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-destructive"
+                      onClick={() => set("audience", { backgroundImage: "" })}
+                    >
+                      <X className="h-3.5 w-3.5" /> Remove
+                    </Button>
+                  )}
+                </div>
+              </Row>
+              {a.backgroundImage && (
+                <Row label="Background dim">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="range"
+                      min={BACKGROUND_DIM_RANGE.min}
+                      max={BACKGROUND_DIM_RANGE.max}
+                      step={BACKGROUND_DIM_RANGE.step}
+                      aria-label="Audience background dim"
+                      value={clampBackgroundDim(a.backgroundDim)}
+                      onChange={(e) => set("audience", { backgroundDim: clampBackgroundDim(Number(e.target.value)) })}
+                      className="h-1.5 w-36 cursor-pointer accent-primary"
+                    />
+                    <span className="w-12 text-right text-xs tabular-nums text-muted-foreground">
+                      {clampBackgroundDim(a.backgroundDim)}%
+                    </span>
+                  </div>
+                </Row>
+              )}
               <Row label="Text color"><Color value={a.textColor || g.textColor} onChange={(v) => set("audience", { textColor: v })} /></Row>
               <Row label="Automatic font scaling"><Switch checked={a.autoScale} onCheckedChange={(v) => set("audience", { autoScale: v })} aria-label="Automatic font scaling" /></Row>
+            </SettingsSection>
+
+            <SettingsSection title="Transitions (Crossfade)">
+              <Row label="Lyrics & text fade">
+                <Switch
+                  checked={a.fadeEnabled ?? false}
+                  onCheckedChange={(v) => set("audience", { fadeEnabled: v })}
+                  aria-label="Crossfade lyrics and text slides"
+                />
+              </Row>
+              {a.fadeEnabled && (
+                <Row label="Lyrics fade duration">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="range"
+                      min={FADE_DURATION_RANGE.min}
+                      max={FADE_DURATION_RANGE.max}
+                      step={FADE_DURATION_RANGE.step}
+                      aria-label="Lyrics crossfade duration"
+                      value={clampFadeDuration(a.fadeDurationMs, FADE_DURATION_RANGE.default)}
+                      onChange={(e) => set("audience", { fadeDurationMs: clampFadeDuration(Number(e.target.value), FADE_DURATION_RANGE.default) })}
+                      className="h-1.5 w-36 cursor-pointer accent-primary"
+                    />
+                    <span className="w-16 text-right text-xs tabular-nums text-muted-foreground">
+                      {clampFadeDuration(a.fadeDurationMs, FADE_DURATION_RANGE.default)} ms
+                    </span>
+                  </div>
+                </Row>
+              )}
+              <Row label="PPT / PDF fade">
+                <Switch
+                  checked={a.presentationFadeEnabled ?? false}
+                  onCheckedChange={(v) => set("audience", { presentationFadeEnabled: v })}
+                  aria-label="Crossfade PPT and PDF slides"
+                />
+              </Row>
+              {a.presentationFadeEnabled && (
+                <Row label="PPT / PDF fade duration">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="range"
+                      min={FADE_DURATION_RANGE.min}
+                      max={FADE_DURATION_RANGE.max}
+                      step={FADE_DURATION_RANGE.step}
+                      aria-label="PPT/PDF crossfade duration"
+                      value={clampFadeDuration(a.presentationFadeDurationMs, FADE_DURATION_RANGE.presentationDefault)}
+                      onChange={(e) => set("audience", { presentationFadeDurationMs: clampFadeDuration(Number(e.target.value), FADE_DURATION_RANGE.presentationDefault) })}
+                      className="h-1.5 w-36 cursor-pointer accent-primary"
+                    />
+                    <span className="w-16 text-right text-xs tabular-nums text-muted-foreground">
+                      {clampFadeDuration(a.presentationFadeDurationMs, FADE_DURATION_RANGE.presentationDefault)} ms
+                    </span>
+                  </div>
+                </Row>
+              )}
             </SettingsSection>
 
             <SettingsSection title="Overlays & musician info">
@@ -289,6 +425,7 @@ export function SettingsView({ initialTab }: { initialTab?: string }) {
               <Row label="Background"><Color value={st.background} onChange={(v) => set("stage", { background: v })} /></Row>
               <Row label="Text color"><Color value={st.textColor} onChange={(v) => set("stage", { textColor: v })} /></Row>
               <Row label="Accent color"><Color value={st.accentColor} onChange={(v) => set("stage", { accentColor: v })} /></Row>
+              <Row label="Alert highlight color"><Color value={st.alertColor || "#f59e0b"} onChange={(v) => set("stage", { alertColor: v })} /></Row>
             </SettingsSection>
 
             <StageWifiSettings port={settings.stageWifi.port} onPort={(port) => set("stageWifi", { port })} />
