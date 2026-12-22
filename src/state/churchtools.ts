@@ -22,10 +22,14 @@ import {
   parseCtEvent,
   parseCtEvents,
   parseCtFiles,
+  parseCtSong,
+  parseCtSongsPage,
   parseCtWhoAmI,
   type ChurchToolsImportPlan,
   type CtEvent,
   type CtFile,
+  type CtSong,
+  type CtSongArrangement,
   type CtWhoAmI,
   type PlannedImportItem,
 } from "@/domain/churchtools";
@@ -163,6 +167,111 @@ export async function fetchUpcomingChurchToolsEvents(daysAhead = 35): Promise<Ct
   const path = `/api/events?from=${isoDate(from)}&to=${isoDate(to)}&direction=forward&limit=50&include=eventFiles`;
   const payload = await services.churchTools.getJson<unknown>(url, tok, path);
   return parseCtEvents(payload);
+}
+
+const MAX_SONG_PAGES = 20;
+
+/**
+ * Fetches songs from ChurchTools (`GET /api/songs`), following pagination when available.
+ * Optionally filters server-side with `query`.
+ */
+export async function fetchChurchToolsSongs(query?: string): Promise<CtSong[]> {
+  const cfg = await loadChurchToolsConfig();
+  const url = normalizeChurchToolsUrl(cfg.baseUrl);
+  const tok = cfg.token.trim();
+  if (!tok) throw new Error("ChurchTools Login Token is missing.");
+
+  const trimmedQuery = query?.trim() ?? "";
+  const buildPath = (page: number) => {
+    const params = new URLSearchParams({ limit: "100", page: String(page) });
+    if (trimmedQuery) params.set("query", trimmedQuery);
+    return `/api/songs?${params.toString()}`;
+  };
+
+  const firstPayload = await services.churchTools.getJson<unknown>(url, tok, buildPath(1));
+  const firstPage = parseCtSongsPage(firstPayload);
+  const byId = new Map<number, CtSong>();
+  for (const s of firstPage.songs) byId.set(s.id, s);
+
+  const lastPage = Math.min(firstPage.lastPage, MAX_SONG_PAGES);
+  if (lastPage > 1 && firstPage.songs.length > 0) {
+    for (let page = 2; page <= lastPage; page++) {
+      const payload = await services.churchTools.getJson<unknown>(url, tok, buildPath(page));
+      const parsed = parseCtSongsPage(payload);
+      let addedAny = false;
+      for (const s of parsed.songs) {
+        if (!byId.has(s.id)) {
+          byId.set(s.id, s);
+          addedAny = true;
+        }
+      }
+      if (!addedAny || parsed.songs.length === 0) break;
+    }
+  }
+
+  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+}
+
+/**
+ * Loads full arrangements and attached files (`GET /api/files/song_arrangement/{id}`) for a ChurchTools song.
+ * Merges and deduplicates any inline files already present on the arrangement.
+ */
+export async function fetchChurchToolsSongArrangements(song: CtSong): Promise<CtSongArrangement[]> {
+  const cfg = await loadChurchToolsConfig();
+  const url = normalizeChurchToolsUrl(cfg.baseUrl);
+  const tok = cfg.token.trim();
+  if (!tok) throw new Error("ChurchTools Login Token is missing.");
+
+  let arrangements = song.arrangements;
+  if (arrangements.length === 0) {
+    try {
+      const detailPayload = await services.churchTools.getJson<unknown>(url, tok, `/api/songs/${song.id}`);
+      const detailData =
+        detailPayload && typeof detailPayload === "object" && "data" in detailPayload
+          ? (detailPayload as { data: unknown }).data
+          : detailPayload;
+      const detailed = parseCtSong(detailData);
+      if (detailed?.arrangements.length) arrangements = detailed.arrangements;
+    } catch {
+      // Keep empty arrangements if detail endpoint fails.
+    }
+  }
+
+  const enriched = await Promise.all(
+    arrangements.map(async (arr) => {
+      try {
+        const res = await services.churchTools.getJson<unknown>(
+          url,
+          tok,
+          `/api/files/song_arrangement/${arr.id}`,
+        );
+        const fetched = parseCtFiles(res);
+        return {
+          ...arr,
+          files: deduplicateCtFiles([...arr.files, ...fetched]),
+        };
+      } catch {
+        return arr;
+      }
+    }),
+  );
+
+  return enriched;
+}
+
+/** Downloads a single song attachment file (e.g. chord PDF, .sng, .ll, .txt) from ChurchTools. */
+export async function downloadChurchToolsFile(file: CtFile): Promise<{ fileName: string; ext: string; data: ArrayBuffer }> {
+  const cfg = await loadChurchToolsConfig();
+  const url = normalizeChurchToolsUrl(cfg.baseUrl);
+  const tok = cfg.token.trim();
+  if (!tok) throw new Error("ChurchTools Login Token is missing.");
+
+  const data = await services.churchTools.downloadFile(url, tok, file.fileUrl);
+  return {
+    fileName: ctFileName(file),
+    ext: ctFileExtension(file),
+    data,
+  };
 }
 
 async function resolveSelectedBible(bibleIdOverride?: string): Promise<Bible | undefined> {
@@ -361,7 +470,7 @@ function readBibleSlideOptions(): BibleSlideOptions {
   }
 }
 
-function decodeTextBuffer(data: ArrayBuffer): string {
+export function decodeTextBuffer(data: ArrayBuffer): string {
   const bytes = new Uint8Array(data);
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes);

@@ -1,143 +1,329 @@
 import { useNavigate } from "@tanstack/react-router";
-import { FileText, FileUp, Save } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import {
+  CalendarSync,
+  ClipboardPaste,
+  CloudDownload,
+  FileUp,
+  FolderOpen,
+  Loader2,
+  Pencil,
+  Save,
+  type LucideIcon,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { PanelHeader } from "@/components/app/AppShell";
 import { SongEditor } from "@/components/editor/SongEditor";
-import { plainTextImporter } from "@/domain/import/plainText";
-import { looksLikeSongBeamer, songBeamerImporter } from "@/domain/import/songbeamer";
-
-const IMPORTERS = [plainTextImporter, songBeamerImporter];
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type { SongContent } from "@/domain/types";
-import { services } from "@/services";
-import { LL_METADATA, parseLl, serializeLl } from "@/domain/ll";
-import { parseChordPdf } from "@/domain/import/pdfChords";
-import { uid } from "@/domain/id";
+import { cn } from "@/lib/utils";
+import { useLibrary } from "@/state/library";
+import { connectSongFolder, saveSongFile } from "@/state/songFiles";
+import { useUi } from "@/state/ui";
+import { ChurchToolsSongPane } from "./ChurchToolsSongPane";
+import { FileImportPane } from "./FileImportPane";
+import { ImportPreviewPane } from "./ImportPreviewPane";
+import { PasteImportPane } from "./PasteImportPane";
+import type { ImportPreviewState, ImportSource } from "./types";
 
-const SAMPLE = `It Is Well With My Soul
-Verse 1
-When peace like a river attendeth my way,
-When sorrows like sea billows roll;
-Whatever my lot, Thou hast taught me to say,
-It is well, it is well with my soul.
+const SOURCES: {
+  id: ImportSource;
+  label: string;
+  description: string;
+  icon: LucideIcon;
+}[] = [
+  {
+    id: "files",
+    label: "Files & PDFs",
+    description: "Chord PDF, .sng, .ll, .txt",
+    icon: FileUp,
+  },
+  {
+    id: "paste",
+    label: "Paste lyrics",
+    description: "Plain text & SongBeamer",
+    icon: ClipboardPaste,
+  },
+  {
+    id: "churchtools",
+    label: "ChurchTools",
+    description: "Songs & chord PDFs",
+    icon: CloudDownload,
+  },
+];
 
-Chorus
-It is well with my soul,
-It is well, it is well with my soul.`;
+function folderShortName(label: string): string {
+  const clean = label.replace(/[/\\]+$/, "");
+  return clean.split(/[/\\]/).pop() || label;
+}
 
-export function ImportView() {
+const EMPTY_PREVIEW: ImportPreviewState = { content: null, formatLabel: "" };
+
+export function ImportView({ initialSource }: { initialSource?: string | undefined }) {
   const navigate = useNavigate();
-  const [text, setText] = useState("");
-  const [title, setTitle] = useState("");
-  const [maxLines, setMaxLines] = useState(4);
-  const [review, setReview] = useState<{ content: SongContent; key: number } | null>(null);
-  const [llMode, setLlMode] = useState(false);
+  const songFolder = useLibrary((s) => s.songFolder);
+  const songFolders = useLibrary((s) => s.songFolders);
+  const folders = useMemo(
+    () => (songFolders.length > 0 ? songFolders : songFolder ? [songFolder] : []),
+    [songFolders, songFolder],
+  );
 
-  const parsed = useMemo(() => {
-    try { return { content: text.trim() ? (llMode || text.includes(LL_METADATA) ? parseLl(text, title || "Untitled.ll").content : (looksLikeSongBeamer(text) ? songBeamerImporter : plainTextImporter).parse(text, { maxLinesPerSlide: maxLines, title })) : null, error: "" }; }
-    catch (e) { return { content: null, error: e instanceof Error ? e.message : String(e) }; }
-  }, [text, maxLines, title, llMode]);
-  const preview = parsed.content;
+  const [source, setSource] = useState<ImportSource>(() =>
+    initialSource === "paste" || initialSource === "churchtools" || initialSource === "files"
+      ? initialSource
+      : "files",
+  );
+  const [targetFolderId, setTargetFolderId] = useState<string>("");
+  const [previews, setPreviews] = useState<Record<ImportSource, ImportPreviewState>>({
+    files: EMPTY_PREVIEW,
+    paste: EMPTY_PREVIEW,
+    churchtools: EMPTY_PREVIEW,
+  });
+  const [saving, setSaving] = useState(false);
+  const [review, setReview] = useState<{
+    content: SongContent;
+    key: number;
+    onDirectSaved?: ((songId: string) => void) | undefined;
+  } | null>(null);
 
-  const pick = async () => {
-    const accept = [".ll", ".md", ...IMPORTERS.flatMap((i) => i.extensions)];
-    const file = await services.files.pickTextFile(accept);
-    if (!file) return;
-    setText(file.text);
-    setLlMode(file.name.toLowerCase().endsWith(".ll"));
-    setTitle(file.name.replace(/\.[^.]+$/, ""));
-  };
+  useEffect(() => {
+    if (
+      initialSource === "paste" ||
+      initialSource === "churchtools" ||
+      initialSource === "files"
+    ) {
+      setSource(initialSource);
+    }
+  }, [initialSource]);
 
-  const pdfInput = useRef<HTMLInputElement>(null);
-  const openPdf = async (file: File) => {
+  useEffect(() => {
+    if (folders.length === 0) {
+      setTargetFolderId("");
+    } else if (!targetFolderId || !folders.some((f) => f.id === targetFolderId)) {
+      setTargetFolderId(folders[0]?.id ?? "");
+    }
+  }, [folders, targetFolderId]);
+
+  const setFilesPreview = useCallback(
+    (state: ImportPreviewState) => setPreviews((prev) => ({ ...prev, files: state })),
+    [],
+  );
+  const setPastePreview = useCallback(
+    (state: ImportPreviewState) => setPreviews((prev) => ({ ...prev, paste: state })),
+    [],
+  );
+  const setChurchToolsPreview = useCallback(
+    (state: ImportPreviewState) => setPreviews((prev) => ({ ...prev, churchtools: state })),
+    [],
+  );
+
+  const activePreview = previews[source];
+  const canImport = Boolean(
+    activePreview.content &&
+      activePreview.content.sections.length > 0 &&
+      !activePreview.loading &&
+      !activePreview.error,
+  );
+
+  const handleSaveDirect = async () => {
+    if (!activePreview.content) return;
+    setSaving(true);
     try {
-      const { readPdfPages } = await import("@/lib/pdfText");
-      const pages = await readPdfPages(await file.arrayBuffer());
-      const content = parseChordPdf(pages, { maxLinesPerSlide: maxLines, fileName: file.name });
-      if (content.sections.length === 0) throw new Error("No song sections found in this PDF.");
-      setText(serializeLl(content, uid("song")));
-      setLlMode(true);
-      setTitle(content.title);
-      toast.success(`Read “${content.title}” from PDF`);
+      let folderId = targetFolderId || useLibrary.getState().songFolder?.id;
+      if (!folderId) {
+        await connectSongFolder();
+        folderId = useLibrary.getState().songFolder?.id;
+      }
+      if (!folderId) return;
+      const song = await saveSongFile(null, activePreview.content, folderId);
+      activePreview.onDirectSaved?.(song.id);
+      toast.success(`Saved “${activePreview.content.title}” to your song library`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not read this PDF");
+      toast.error(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
     }
   };
 
-  if (review) {
-    return (
-      <SongEditor
-        key={review.key}
-        songId={null}
-        initial={review.content}
-        revLabel="import review — not saved yet"
-        onSaved={(id) => {
-          toast.success("Imported into the library");
-          void navigate({ to: "/library/$songId", params: { songId: id } });
-        }}
-      />
-    );
-  }
-
   return (
-    <div className="flex h-full flex-col">
-      <PanelHeader title="Import song — plain text / SongBeamer / PDF">
-        <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => void pick()}>
-          <FileUp className="h-3.5 w-3.5" /> Open song file…
+    <>
+      {review && (
+        <SongEditor
+          key={review.key}
+          songId={null}
+          initial={review.content}
+          revLabel="import review — not saved yet"
+          targetFolderId={targetFolderId || undefined}
+          cancelLabel="Back to import"
+          onCancel={() => setReview(null)}
+          onSaved={(id) => {
+            review.onDirectSaved?.(id);
+            toast.success("Imported into the library");
+            void navigate({ to: "/library/$songId", params: { songId: id } });
+          }}
+        />
+      )}
+      <div hidden={Boolean(review)} className={cn("flex h-full flex-col", review && "hidden")}>
+      <PanelHeader title="Import songs">
+        {folders.length > 1 ? (
+          <div className="flex items-center gap-1 pr-1">
+            <span className="text-[11px] text-muted-foreground">Folder:</span>
+            <Select value={targetFolderId || folders[0]?.id || ""} onValueChange={setTargetFolderId}>
+              <SelectTrigger className="h-5 w-36 text-[11px]" aria-label="Target song folder">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {folders.map((f) => (
+                  <SelectItem key={f.id} value={f.id}>
+                    {folderShortName(f.label)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : folders.length === 1 ? (
+          <span
+            className="hidden items-center gap-1 pr-1.5 text-[11px] text-muted-foreground sm:inline-flex"
+            title={`Target folder: ${folders[0]!.label}`}
+          >
+            <FolderOpen className="h-3 w-3" />
+            <span className="max-w-36 truncate">{folderShortName(folders[0]!.label)}</span>
+          </span>
+        ) : (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="h-5 gap-1 px-2 text-[11px] text-amber-600 hover:text-amber-500 dark:text-amber-300"
+            onClick={() =>
+              void connectSongFolder().catch((e: unknown) =>
+                toast.error(e instanceof Error ? e.message : String(e)),
+              )
+            }
+          >
+            <FolderOpen className="h-3 w-3" /> Connect folder…
+          </Button>
+        )}
+
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="h-5 gap-1 px-2 text-[11px]"
+          disabled={!canImport || saving}
+          onClick={() =>
+            activePreview.content &&
+            setReview({
+              content: activePreview.content,
+              key: Date.now(),
+              onDirectSaved: activePreview.onDirectSaved,
+            })
+          }
+        >
+          <Pencil className="h-3 w-3" /> Review & edit
         </Button>
-        <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => pdfInput.current?.click()}>
-          <FileText className="h-3.5 w-3.5" /> Open chord PDF…
-        </Button>
-        <input ref={pdfInput} type="file" accept=".pdf,application/pdf" className="hidden" data-testid="pdf-input" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void openPdf(f); }} />
-        <Button size="sm" className="h-6 gap-1 px-2 text-xs" disabled={!preview || preview.sections.length === 0} onClick={() => preview && setReview({ content: preview, key: Date.now() })}>
-          <Save className="h-3.5 w-3.5" /> Review & correct
+
+        <Button
+          type="button"
+          size="sm"
+          className="h-5 gap-1 px-2 text-[11px]"
+          disabled={!canImport || saving}
+          onClick={() => void handleSaveDirect()}
+        >
+          {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
+          Save to library
         </Button>
       </PanelHeader>
-      <div className="grid min-h-0 flex-1 grid-cols-2">
-        <div className="flex min-h-0 flex-col gap-2 border-r border-border bg-panel p-3">
-          <div className="grid grid-cols-[minmax(0,1fr)_140px] gap-2">
-            <div className="space-y-1">
-              <Label htmlFor="imp-title" className="text-xs text-muted-foreground">Title (blank = first line)</Label>
-              <Input id="imp-title" value={title} onChange={(e) => setTitle(e.target.value)} className="h-8" />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="imp-lines" className="text-xs text-muted-foreground">Max lines / slide</Label>
-              <Input id="imp-lines" type="number" min={1} max={12} value={maxLines} onChange={(e) => setMaxLines(Math.min(12, Math.max(1, Number(e.target.value) || 1)))} className="h-8" />
-            </div>
+
+      <div className="grid min-h-0 flex-1 grid-cols-[196px_minmax(0,1fr)_minmax(340px,42%)]">
+        {/* Source sidebar */}
+        <nav
+          aria-label="Import sources"
+          className="flex min-h-0 flex-col border-r border-border bg-panel p-1.5"
+        >
+          <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Source
           </div>
-          <Label htmlFor="imp-text" className="text-xs text-muted-foreground">
-            Paste lyrics. Headings like “Verse 1”, “[Chorus]”, “Bridge:” start sections; empty lines split slides.
-          </Label>
-          <Textarea id="imp-text" value={text} onChange={(e) => setText(e.target.value)} className="min-h-0 flex-1 resize-none font-mono text-xs" placeholder={SAMPLE} />
-          {parsed.error && <p role="alert" className="text-xs text-destructive">{parsed.error}</p>}
-          {!text && <Button size="sm" variant="ghost" className="h-6 self-start text-xs" onClick={() => setText(SAMPLE)}>Use example text</Button>}
+          <div className="space-y-0.5">
+            {SOURCES.map((item) => {
+              const Icon = item.icon;
+              const isActive = source === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-current={isActive ? "page" : undefined}
+                  onClick={() => setSource(item.id)}
+                  className={cn(
+                    "flex w-full items-start gap-2 rounded-sm border px-2 py-2 text-left transition-colors",
+                    isActive
+                      ? "border-border bg-well text-foreground"
+                      : "border-transparent text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+                  )}
+                >
+                  <Icon
+                    className={cn(
+                      "mt-0.5 h-4 w-4 shrink-0",
+                      isActive ? "text-primary" : "text-muted-foreground",
+                    )}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium leading-tight">{item.label}</div>
+                    <div className="mt-0.5 truncate text-[10px] text-muted-foreground">
+                      {item.description}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-auto space-y-2 border-t border-border pt-2">
+            <button
+              type="button"
+              onClick={() => useUi.getState().set({ churchToolsOpen: true })}
+              className="flex w-full items-center gap-2 rounded-sm border border-transparent px-2 py-1.5 text-left text-[11px] text-muted-foreground transition-colors hover:border-border hover:bg-accent/60 hover:text-foreground"
+            >
+              <CalendarSync className="h-3.5 w-3.5 shrink-0 text-primary" />
+              <span className="truncate">Import event schedule…</span>
+            </button>
+          </div>
+        </nav>
+
+        {/* Active source workspace — keep mounted so switching sources preserves files, pasted text, and loaded ChurchTools songs */}
+        <div className="min-h-0 min-w-0 border-r border-border bg-panel">
+          <div hidden={source !== "files"} className={cn("h-full", source !== "files" && "hidden")}>
+            <FileImportPane
+              active={source === "files"}
+              targetFolderId={targetFolderId || undefined}
+              onPreviewChange={setFilesPreview}
+            />
+          </div>
+          <div hidden={source !== "paste"} className={cn("h-full", source !== "paste" && "hidden")}>
+            <PasteImportPane
+              active={source === "paste"}
+              onPreviewChange={setPastePreview}
+            />
+          </div>
+          <div hidden={source !== "churchtools"} className={cn("h-full", source !== "churchtools" && "hidden")}>
+            <ChurchToolsSongPane
+              active={source === "churchtools"}
+              onPreviewChange={setChurchToolsPreview}
+            />
+          </div>
         </div>
-        <div className="min-h-0 overflow-y-auto bg-well p-3">
-          <div className="mb-2 text-[11px] uppercase tracking-wide text-muted-foreground">Detected structure</div>
-          {!preview ? (
-            <p className="text-sm text-muted-foreground">Paste text or open a file to see the preview. Nothing is saved until you review it.</p>
-          ) : (
-            <>
-              <div className="mb-3 text-base font-semibold">{preview.title}{!llMode && looksLikeSongBeamer(text) && <span className="ml-2 text-[11px] font-normal text-muted-foreground">SongBeamer format · song order applied</span>}</div>
-              {preview.sections.map((s) => (
-                <div key={s.id} className="mb-3">
-                  <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-primary">{s.label} · {s.slides.length} slide{s.slides.length === 1 ? "" : "s"}</div>
-                  {s.slides.map((sl, i) => (
-                    <pre key={sl.id} className="mb-1 whitespace-pre-wrap border border-border bg-panel p-2 font-sans text-xs">
-                      <span className="mr-2 text-muted-foreground">{i + 1}</span>
-                      {sl.text}
-                    </pre>
-                  ))}
-                </div>
-              ))}
-            </>
-          )}
-        </div>
+
+        {/* Live preview pane */}
+        <ImportPreviewPane preview={activePreview} activeSource={source} />
       </div>
     </div>
+    </>
   );
 }

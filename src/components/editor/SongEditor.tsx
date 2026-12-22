@@ -41,7 +41,23 @@ function move<T>(arr: T[], from: number, to: number): T[] {
 }
 
 /** Edits a draft; saving creates a new revision (or a new song). Content is passed in, not read from the store. */
-export function SongEditor({ songId, initial, revLabel, onSaved }: { songId: string | null; initial: SongContent; revLabel: string; onSaved?: (id: string) => void }) {
+export function SongEditor({
+  songId,
+  initial,
+  revLabel,
+  targetFolderId,
+  onSaved,
+  onCancel,
+  cancelLabel,
+}: {
+  songId: string | null;
+  initial: SongContent;
+  revLabel: string;
+  targetFolderId?: string | undefined;
+  onSaved?: (id: string) => void;
+  onCancel?: () => void;
+  cancelLabel?: string;
+}) {
   const navigate = useNavigate();
   const settings = useLibrary((s) => s.settings);
   const [draft, setDraft] = useState<SongContent>(initial);
@@ -68,7 +84,7 @@ export function SongEditor({ songId, initial, revLabel, onSaved }: { songId: str
     try {
       if (!useLibrary.getState().songFolder) await connectSongFolder();
       if (!useLibrary.getState().songFolder) return;
-      const song = await saveSongFile(songId, content);
+      const song = await saveSongFile(songId, content, targetFolderId);
       toast.success(songId ? `Saved .ll file as revision ${song.latestRev}. Scheduled versions stay unchanged.` : "Song saved to folder");
       setDirty(false);
       if (!songId) onSaved?.(song.id);
@@ -95,8 +111,8 @@ export function SongEditor({ songId, initial, revLabel, onSaved }: { songId: str
         <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => setPrintOpen(true)}>
           <Printer className="h-3.5 w-3.5" /> Print
         </Button>
-        <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => void navigate({ to: "/library" })}>
-          <X className="h-3.5 w-3.5" /> Close
+        <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => (onCancel ? onCancel() : void navigate({ to: "/library" }))}>
+          <X className="h-3.5 w-3.5" /> {cancelLabel ?? "Close"}
         </Button>
         <Button size="sm" className="h-6 gap-1 px-2 text-xs" onClick={() => void save()} disabled={saving || (!dirty && !!songId)}>
           <Save className="h-3.5 w-3.5" /> Save

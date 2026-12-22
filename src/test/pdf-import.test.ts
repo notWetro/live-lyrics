@@ -37,4 +37,17 @@ describe("SongSelect two-column lines", () => {
     expect(v1).toContain("[Am]Mond der du schimmerst in der Nacht");
     expect(song.notes).not.toContain("Mond");
   });
+
+  it("does not mutate input pages or duplicate superscripts across repeated parses", () => {
+    const pages: PdfPage[] = [{ width: page.width, items: page.items.map((it) => ({ ...it })) }];
+    const first = parseChordPdf(pages, { maxLinesPerSlide: 4 });
+    const second = parseChordPdf(pages, { maxLinesPerSlide: 2 });
+    const third = parseChordPdf(pages, { maxLinesPerSlide: 4 });
+
+    const textOf = (s: typeof first) => s.sections.flatMap((sec) => sec.slides.map((sl) => sl.text)).join("\n");
+    expect(textOf(first)).toContain("[Gsus]");
+    expect(textOf(second)).toContain("[Gsus]");
+    expect(textOf(second)).not.toContain("[Gsussus]");
+    expect(textOf(third)).toBe(textOf(first));
+  });
 });

@@ -120,12 +120,15 @@ export function MenuBar() {
             Open schedule file…<MenubarShortcut>{M}O</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={() => ui().set({ churchToolsOpen: true })}>
-            Import from ChurchTools…
+            Import schedule from ChurchTools…
           </MenubarItem>
           <MenubarItem disabled={!schedule} onClick={() => void exportActiveSchedule()}>
             Save schedule to file…<MenubarShortcut>{M}S</MenubarShortcut>
           </MenubarItem>
           <MenubarItem onClick={() => void navigate({ to: "/import" })}>Import songs…</MenubarItem>
+          <MenubarItem onClick={() => void navigate({ to: "/import", search: { source: "churchtools" } })}>
+            Import songs from ChurchTools…
+          </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onClick={() => void navigate({ to: "/settings" })}>
             Settings…<MenubarShortcut>{M},</MenubarShortcut>

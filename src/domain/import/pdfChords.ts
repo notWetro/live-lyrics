@@ -54,11 +54,13 @@ const isChordLine = (l: Line) => {
 };
 
 /** Groups runs into lines; small superscripts ("sus") are glued onto the chord before them. */
-function toLines(items: PdfTextItem[]): Line[] {
-  const sizes = items.map((i) => i.size).sort((a, b) => a - b);
+function toLines(items: readonly PdfTextItem[]): Line[] {
+  // Clone items so repeated calls (e.g. live maxLinesPerSlide re-chunking) never mutate caller data.
+  const cloned = items.map((i) => ({ ...i }));
+  const sizes = cloned.map((i) => i.size).sort((a, b) => a - b);
   const median = sizes[Math.floor(sizes.length / 2)] ?? 12;
-  const normal = items.filter((i) => i.size >= median * 0.92 || i.text.trim().length > 4);
-  const small = items.filter((i) => !normal.includes(i));
+  const normal = cloned.filter((i) => i.size >= median * 0.92 || i.text.trim().length > 4);
+  const small = cloned.filter((i) => !normal.includes(i));
   const lines: Line[] = [];
   for (const it of [...normal].sort((a, b) => b.y - a.y || a.x - b.x)) {
     const line = lines.find((l) => Math.abs(l.y - it.y) < 2.5);

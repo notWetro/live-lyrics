@@ -11,9 +11,10 @@ import {
   type Bible,
   type Passage,
 } from "./bible";
+import { uid } from "./id";
 import { formatDateParts } from "./date";
 import type { DateFormat } from "./settings";
-import type { Song, SongRevision } from "./types";
+import type { Song, SongContent, SongRevision } from "./types";
 
 export interface CtFile {
   id: number;
@@ -69,6 +70,51 @@ export interface CtWhoAmI {
   firstName: string;
   lastName: string;
   email?: string | undefined;
+}
+
+export interface CtSongArrangement {
+  id: number;
+  name: string;
+  isDefault: boolean;
+  key?: string | undefined;
+  bpm?: number | undefined;
+  beat?: string | undefined;
+  duration?: number | undefined;
+  note?: string | undefined;
+  sourceName?: string | undefined;
+  sourceReference?: string | undefined;
+  files: CtFile[];
+}
+
+export interface CtSong {
+  id: number;
+  name: string;
+  author?: string | undefined;
+  copyright?: string | undefined;
+  ccli?: string | undefined;
+  category?: string | undefined;
+  note?: string | undefined;
+  shouldPractice?: boolean | undefined;
+  arrangements: CtSongArrangement[];
+}
+
+export interface CtSongsPage {
+  songs: CtSong[];
+  currentPage: number;
+  lastPage: number;
+  total: number;
+}
+
+export type CtSongFileKind = "ll" | "sng" | "chord-pdf" | "pdf" | "txt" | "unsupported";
+
+export interface CtSongFileInfo {
+  file: CtFile;
+  fileName: string;
+  ext: string;
+  kind: CtSongFileKind;
+  label: string;
+  key: string | null;
+  importable: boolean;
 }
 
 /** Validates and normalizes a ChurchTools instance URL to `https://host[:port]` without trailing slash. */
@@ -251,6 +297,79 @@ export function parseCtAgenda(payload: unknown): CtAgenda {
   };
 }
 
+export function parseCtSongArrangement(raw: unknown): CtSongArrangement | null {
+  const rec = asRecord(raw);
+  if (!rec) return null;
+  const id = asNumber(rec["id"]);
+  if (!id) return null;
+  const bpmNum = asNumber(rec["tempo"] ?? rec["bpm"] ?? rec["beatsPerMinute"]);
+  const sourceRec = asRecord(rec["source"]);
+  const rawFiles = [
+    ...(Array.isArray(rec["files"]) ? rec["files"] : []),
+    ...(Array.isArray(rec["attachments"]) ? rec["attachments"] : []),
+    ...(Array.isArray(rec["links"]) ? rec["links"] : []),
+  ];
+  return {
+    id,
+    name: asString(rec["name"]) || "Default",
+    isDefault: Boolean(rec["isDefault"]),
+    key: asString(rec["keyOfArrangement"] ?? rec["key"]) || undefined,
+    bpm: bpmNum > 0 ? Math.round(bpmNum) : undefined,
+    beat: asString(rec["beat"] ?? rec["timeSignature"]) || undefined,
+    duration: asNumber(rec["duration"]) || undefined,
+    note: asString(rec["note"] ?? rec["description"]) || undefined,
+    sourceName: asString(sourceRec?.["name"] ?? rec["sourceName"]) || undefined,
+    sourceReference: asString(rec["sourceReference"]) || undefined,
+    files: deduplicateCtFiles(rawFiles.map(parseCtFile).filter((f): f is CtFile => f !== null)),
+  };
+}
+
+export function parseCtSong(raw: unknown): CtSong | null {
+  const rec = asRecord(raw);
+  if (!rec) return null;
+  const id = asNumber(rec["id"]);
+  const name = asString(rec["name"] ?? rec["title"]);
+  if (!id || !name) return null;
+  const catRec = asRecord(rec["category"]);
+  const category = asString(catRec?.["name"] ?? rec["category"]) || undefined;
+  const rawArrangements = Array.isArray(rec["arrangements"]) ? rec["arrangements"] : [];
+  const arrangements = rawArrangements
+    .map(parseCtSongArrangement)
+    .filter((a): a is CtSongArrangement => a !== null)
+    .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name));
+  return {
+    id,
+    name,
+    author: asString(rec["author"] ?? rec["authors"]) || undefined,
+    copyright: asString(rec["copyright"]) || undefined,
+    ccli: asString(rec["ccli"]) || undefined,
+    category,
+    note: asString(rec["note"]) || undefined,
+    shouldPractice: rec["shouldPractice"] != null ? Boolean(rec["shouldPractice"]) : undefined,
+    arrangements,
+  };
+}
+
+export function parseCtSongs(payload: unknown): CtSong[] {
+  const data = unwrapData(payload);
+  if (!Array.isArray(data)) return [];
+  return data
+    .map(parseCtSong)
+    .filter((s): s is CtSong => s !== null)
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+}
+
+export function parseCtSongsPage(payload: unknown): CtSongsPage {
+  const rec = asRecord(payload);
+  const songs = parseCtSongs(payload);
+  const meta = asRecord(rec?.["meta"]);
+  const pagination = asRecord(meta?.["pagination"]);
+  const currentPage = asNumber(pagination?.["current"] ?? pagination?.["page"]) || 1;
+  const lastPage = Math.max(currentPage, asNumber(pagination?.["lastPage"]) || currentPage);
+  const total = asNumber(pagination?.["total"] ?? meta?.["all"] ?? meta?.["count"]) || songs.length;
+  return { songs, currentPage, lastPage, total };
+}
+
 /** Picks the most descriptive filename (preferring whichever field carries a file extension). */
 export function ctFileName(file: CtFile): string {
   const hasExt = (s: string) => /\.[a-z0-9]{2,5}$/i.test(s.trim());
@@ -353,6 +472,107 @@ export function listSongCandidateFiles(files: CtFile[], preferredKey?: string): 
 /** Selects the best lyrics/chords file from a ChurchTools song arrangement (respecting key when known). */
 export function pickBestSongFile(files: CtFile[], preferredKey?: string): CtFile | null {
   return listSongCandidateFiles(files, preferredKey)[0] ?? null;
+}
+
+/** Classifies a ChurchTools song arrangement file for display in the song importer. */
+export function classifySongFile(file: CtFile): CtSongFileInfo {
+  const fileName = ctFileName(file);
+  const ext = ctFileExtension(file);
+  const key = extractKeyFromFilename(fileName);
+  const lower = `${file.name} ${file.filename}`.toLowerCase();
+
+  if (ext === "ll") {
+    return { file, fileName, ext, kind: "ll", label: "Live Lyrics", key, importable: true };
+  }
+  if (ext === "sng") {
+    return { file, fileName, ext, kind: "sng", label: "SongBeamer", key, importable: true };
+  }
+  if (ext === "pdf") {
+    const looksChord = /(chord|akkord|lead|songselect)/i.test(lower) || key !== null;
+    const looksScore = /(piano|klavier|noten|score|satb|partitur|bass|drum)/i.test(lower);
+    const kind: CtSongFileKind = looksChord && !looksScore ? "chord-pdf" : "pdf";
+    return {
+      file,
+      fileName,
+      ext,
+      kind,
+      label: kind === "chord-pdf" ? "Chord PDF" : "PDF",
+      key,
+      importable: true,
+    };
+  }
+  if (ext === "txt") {
+    return { file, fileName, ext, kind: "txt", label: "Text", key, importable: true };
+  }
+  return {
+    file,
+    fileName,
+    ext,
+    kind: "unsupported",
+    label: ext ? `.${ext.toUpperCase()}` : file.domainType === "link" ? "Link" : "File",
+    key: null,
+    importable: false,
+  };
+}
+
+/** Enriches parsed song content with ChurchTools song & arrangement metadata without clobbering parsed values (e.g. a chord PDF's own key). */
+export function mergeChurchToolsSongMetadata(
+  content: SongContent,
+  song: Pick<CtSong, "name" | "author" | "ccli" | "copyright" | "category">,
+  arrangement?: Pick<CtSongArrangement, "name" | "key" | "bpm" | "note"> | null,
+  sourceFile?: CtFile | null,
+): SongContent {
+  const cleanTitle =
+    (!content.title || content.title === "Untitled") && song.name
+      ? song.name
+      : content.title;
+
+  const fileKey = sourceFile ? extractKeyFromFilename(ctFileName(sourceFile)) : null;
+  const key = content.key || fileKey || arrangement?.key || "";
+  const bpm = content.bpm ?? arrangement?.bpm;
+
+  const extraNotes: string[] = [];
+  if (content.notes) extraNotes.push(content.notes);
+  if (song.ccli && !content.notes.includes(song.ccli)) extraNotes.push(`CCLI ${song.ccli}`);
+  if (song.copyright && !content.notes.includes(song.copyright)) extraNotes.push(song.copyright);
+
+  return {
+    ...content,
+    title: cleanTitle || "Untitled",
+    artist: content.artist || song.author || "",
+    key,
+    ...(bpm ? { bpm } : {}),
+    notes: extraNotes.filter(Boolean).join("\n"),
+    sections:
+      content.sections.length > 0
+        ? content.sections
+        : [{ id: uid("sec"), type: "verse", label: "Verse 1", slides: [{ id: uid("sl"), text: "" }] }],
+  };
+}
+
+/** Creates an empty song skeleton pre-populated with ChurchTools metadata when no lyrics/chord file is attached. */
+export function createEmptySongFromChurchTools(
+  song: Pick<CtSong, "name" | "author" | "ccli" | "copyright" | "category" | "note">,
+  arrangement?: Pick<CtSongArrangement, "name" | "key" | "bpm" | "note"> | null,
+): SongContent {
+  const notes = [
+    song.note,
+    arrangement?.note,
+    song.ccli ? `CCLI ${song.ccli}` : "",
+    song.copyright,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return {
+    title: song.name || "Untitled",
+    artist: song.author || "",
+    key: arrangement?.key || "",
+    ...(arrangement?.bpm ? { bpm: arrangement.bpm } : {}),
+    language: "",
+    tags: song.category ? [song.category] : [],
+    notes,
+    sections: [{ id: uid("sec"), type: "verse", label: "Verse 1", slides: [{ id: uid("sl"), text: "" }] }],
+  };
 }
 
 const PRESENTATION_EXTS = new Set(["pptx", "pdf", "png", "jpg", "jpeg", "webp"]);

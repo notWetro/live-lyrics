@@ -4,12 +4,14 @@ import { ImportView } from "@/components/import/ImportView";
 
 export const Route = createFileRoute("/import")({
   ssr: false,
+  validateSearch: (search: Record<string, unknown>): { source?: string } =>
+    typeof search["source"] === "string" ? { source: search["source"] } : {},
   head: () => ({
     meta: [
-      { title: "Import song — Live Lyrics" },
-      { name: "description", content: "Import songs from text files or pasted lyrics." },
-      { property: "og:title", content: "Import song — Live Lyrics" },
-      { property: "og:description", content: "Import songs from text files or pasted lyrics." },
+      { title: "Import songs — Live Lyrics" },
+      { name: "description", content: "Import songs from files, chord PDFs, pasted lyrics, or ChurchTools." },
+      { property: "og:title", content: "Import songs — Live Lyrics" },
+      { property: "og:description", content: "Import songs from files, chord PDFs, pasted lyrics, or ChurchTools." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -18,5 +20,6 @@ export const Route = createFileRoute("/import")({
 });
 
 function Page() {
-  return <AppShell><ImportView /></AppShell>;
+  const { source } = Route.useSearch();
+  return <AppShell><ImportView initialSource={source} /></AppShell>;
 }

@@ -4,7 +4,9 @@ import {
   applyPreferredVersionToPlanItems,
   applyTemplateImageDefaults,
   buildChurchToolsImportPlan,
+  classifySongFile,
   collectLocalArrangementNames,
+  createEmptySongFromChurchTools,
   ctFileName,
   deduplicateCtFiles,
   extractBibleReferences,
@@ -12,10 +14,13 @@ import {
   filterPresentationFiles,
   listSongCandidateFiles,
   matchLocalSong,
+  mergeChurchToolsSongMetadata,
   normalizeChurchToolsUrl,
   parseCtAgenda,
   parseCtEvents,
   parseCtFile,
+  parseCtSongs,
+  parseCtSongsPage,
   pickBestSongFile,
   preserveAttachmentChoices,
   resolveSongArrangementId,
@@ -29,6 +34,8 @@ import { services } from "@/services";
 import { useBibles } from "@/state/bibles";
 import {
   executeChurchToolsImport,
+  fetchChurchToolsSongArrangements,
+  fetchChurchToolsSongs,
   useChurchTools,
 } from "@/state/churchtools";
 import { loadPresentationPage, removePresentationIfUnused, savePresentation, usePresentations } from "@/state/presentations";
@@ -605,5 +612,130 @@ describe("ChurchTools end-to-end import execution", () => {
     useLibrary.getState().deleteSchedule(summary.scheduleId);
     await removePresentationIfUnused(baseMeta.id);
     expect(kv.get(`live-lyrics-presentation:${baseMeta.id}:page:0`)).toBe("data:image/jpeg;base64,base-welcome.jpg");
+  });
+});
+
+describe("ChurchTools song catalog & chord PDF helpers", () => {
+  it("parses paginated song responses, arrangements, inline files, and classifies chord PDFs", () => {
+    const page = parseCtSongsPage({
+      data: [
+        {
+          id: 20,
+          name: "Oceans",
+          author: "Hillsong United",
+          ccli: "6428767",
+          category: { id: 1, name: "Worship" },
+          arrangements: [
+            {
+              id: 201,
+              name: "Acoustic",
+              isDefault: false,
+              keyOfArrangement: "C",
+              tempo: "66",
+            },
+            {
+              id: 200,
+              name: "Standard",
+              isDefault: true,
+              keyOfArrangement: "D",
+              tempo: 66,
+              files: [
+                { id: 1, name: "Oceans-chords-D.pdf", filename: "Oceans-chords-D.pdf", fileUrl: "/files/1" },
+                { id: 2, name: "Oceans-piano-score.pdf", filename: "Oceans-piano-score.pdf", fileUrl: "/files/2" },
+                { id: 3, name: "Oceans.mp3", filename: "Oceans.mp3", fileUrl: "/files/3" },
+              ],
+            },
+          ],
+        },
+        { id: 10, name: "Amazing Grace", author: "John Newton", arrangements: [] },
+      ],
+      meta: { pagination: { current: 1, lastPage: 2, total: 120 } },
+    });
+
+    expect(page.currentPage).toBe(1);
+    expect(page.lastPage).toBe(2);
+    expect(page.total).toBe(120);
+    // Alphabetically sorted by song name
+    expect(page.songs.map((s) => s.name)).toEqual(["Amazing Grace", "Oceans"]);
+    // Default arrangement sorted first
+    const oceans = page.songs[1]!;
+    expect(oceans.arrangements.map((a) => a.name)).toEqual(["Standard", "Acoustic"]);
+    expect(oceans.category).toBe("Worship");
+    expect(oceans.arrangements[0]?.bpm).toBe(66);
+
+    const files = oceans.arrangements[0]!.files;
+    expect(classifySongFile(files[0]!)).toMatchObject({ kind: "chord-pdf", label: "Chord PDF", key: "D", importable: true });
+    expect(classifySongFile(files[1]!)).toMatchObject({ kind: "pdf", label: "PDF", key: null, importable: true });
+    expect(classifySongFile(files[2]!)).toMatchObject({ kind: "unsupported", importable: false });
+  });
+
+  it("merges ChurchTools metadata without overwriting a chord PDF's own key and builds metadata-only fallback songs", () => {
+    const song = parseCtSongs({
+      data: [{ id: 5, name: "Gloria", author: "Lothar Kosse", ccli: "123456", category: { name: "Lobpreis" } }],
+    })[0]!;
+    const arr = { id: 50, name: "Standard", isDefault: true, key: "G", bpm: 120, files: [] };
+
+    const merged = mergeChurchToolsSongMetadata(
+      {
+        title: "Untitled",
+        artist: "",
+        key: "C",
+        language: "",
+        tags: [],
+        notes: "",
+        sections: [{ id: "s1", type: "verse", label: "Verse 1", slides: [{ id: "sl1", text: "[C]Gloria" }] }],
+      },
+      song,
+      arr,
+      { id: 9, name: "Gloria-chords-C.pdf", filename: "Gloria-chords-C.pdf", fileUrl: "/files/9" },
+    );
+    expect(merged.title).toBe("Gloria");
+    expect(merged.artist).toBe("Lothar Kosse");
+    expect(merged.key).toBe("C"); // PDF key preserved over arrangement key G
+    expect(merged.bpm).toBe(120);
+    expect(merged.notes).toContain("CCLI 123456");
+
+    const empty = createEmptySongFromChurchTools(song, arr);
+    expect(empty.title).toBe("Gloria");
+    expect(empty.key).toBe("G");
+    expect(empty.tags).toEqual(["Lobpreis"]);
+  });
+
+  it("fetches paginated ChurchTools songs and merges arrangement files from /api/files/song_arrangement", async () => {
+    useChurchTools.setState({ loaded: true, baseUrl: "https://demo.church.tools", token: "tok" });
+    const getJson = vi.spyOn(services.churchTools, "getJson").mockImplementation(async (_u, _t, path) => {
+      if (path === "/api/songs?limit=100&page=1") {
+        return {
+          data: [{ id: 1, name: "Song B", arrangements: [] }],
+          meta: { pagination: { current: 1, lastPage: 2, total: 2 } },
+        };
+      }
+      if (path === "/api/songs?limit=100&page=2") {
+        return {
+          data: [{ id: 2, name: "Song A", arrangements: [{ id: 20, name: "Default", isDefault: true, keyOfArrangement: "E" }] }],
+          meta: { pagination: { current: 2, lastPage: 2, total: 2 } },
+        };
+      }
+      if (path === "/api/songs/1") {
+        return {
+          data: { id: 1, name: "Song B", arrangements: [{ id: 10, name: "Band", isDefault: true, keyOfArrangement: "G" }] },
+        };
+      }
+      if (path === "/api/files/song_arrangement/10") {
+        return {
+          data: [{ id: 99, name: "Song B-chords-G.pdf", filename: "Song B-chords-G.pdf", fileUrl: "/files/99" }],
+        };
+      }
+      return { data: [] };
+    });
+
+    const songs = await fetchChurchToolsSongs();
+    expect(songs.map((s) => s.name)).toEqual(["Song A", "Song B"]);
+
+    const arrs = await fetchChurchToolsSongArrangements(songs[1]!);
+    expect(arrs).toHaveLength(1);
+    expect(arrs[0]?.files).toHaveLength(1);
+    expect(arrs[0]?.files[0]?.filename).toBe("Song B-chords-G.pdf");
+    expect(getJson).toHaveBeenCalledWith("https://demo.church.tools", "tok", "/api/files/song_arrangement/10");
   });
 });

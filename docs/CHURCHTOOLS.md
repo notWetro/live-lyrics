@@ -30,6 +30,15 @@ Open **Schedule → Import from ChurchTools…** (also in the **File** menu or t
    - **Pre-event items** are unchecked by default and can be toggled on with one click.
 3. **Review the import summary:** Every newly created song, Bible passage, imported presentation, and warning is listed clearly after import.
 
+## Importing Individual Songs & Chord PDFs
+
+Open **Import → ChurchTools** (or **File → Import songs from ChurchTools…**):
+
+1. Search and filter your ChurchTools song database (`GET /api/songs`) by title, author, category, CCLI, or whether a song is already in your local library.
+2. Select a song to inspect all of its arrangements and attached files (`GET /api/files/song_arrangement/{arrangementId}`).
+3. Click any attached **Chord PDF**, `.sng` SongBeamer file, `.ll` file, or `.txt` lyrics file to download and preview the parsed sections and inline chords live (including adjusting *Max lines / slide* or *Title override*).
+4. Click **Save to library** to write the `.ll` file directly into your connected song folder, or **Review & edit** to fine-tune the song in the Song Editor first.
+
 ## Security & Architecture Notes
 
 - **Native HTTP client (`src-tauri/src/churchtools.rs`):** In the desktop app, requests go directly from Rust (`reqwest` with `rustls` + cookie store) to your configured `https://` ChurchTools host — bypassing browser CORS without any proxy server. File downloads first establish a ChurchTools session cookie via `GET /api/whoami` so protected `?q=churchdb/filedownload` links authenticate cleanly without login redirect loops.

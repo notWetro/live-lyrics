@@ -1,5 +1,6 @@
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { CalendarSync, CheckCircle2, Eye, EyeOff, Info, LayoutTemplate, Loader2, PlugZap, Trash2 } from "lucide-react";
+import { CalendarSync, CheckCircle2, CloudDownload, Eye, EyeOff, Info, LayoutTemplate, Loader2, PlugZap, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,6 +21,7 @@ import { useLibrary } from "@/state/library";
 import { useUi } from "@/state/ui";
 
 export function ChurchToolsSettings() {
+  const navigate = useNavigate();
   const saved = useChurchTools();
   const bibles = useBibles((s) => s.metas);
   const songsMap = useLibrary((s) => s.songs);
@@ -268,6 +270,20 @@ export function ChurchToolsSettings() {
         >
           <CalendarSync className="h-3.5 w-3.5" />
           Import event…
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={!configured}
+          onClick={async () => {
+            if (dirty) await saveChurchToolsConfig({ baseUrl, token, bibleId });
+            void navigate({ to: "/import", search: { source: "churchtools" } });
+          }}
+          className="gap-1.5"
+        >
+          <CloudDownload className="h-3.5 w-3.5" />
+          Import songs…
         </Button>
         {(saved.baseUrl || saved.token) && (
           <Button
