@@ -34,6 +34,8 @@ import {
   type PlannedImportItem,
 } from "@/domain/churchtools";
 import { uid } from "@/domain/id";
+import { parseChordPro } from "@/domain/import/chordpro";
+import { parseOpenLyrics } from "@/domain/import/openlyrics";
 import { parseChordPdf } from "@/domain/import/pdfChords";
 import { parsePlainText } from "@/domain/import/plainText";
 import { parseSongBeamer } from "@/domain/import/songbeamer";
@@ -491,6 +493,10 @@ async function parseDownloadedSong(
   const fallbackTitle = item.ctSong?.title || item.title;
   if (ext === "ll") {
     content = parseLl(decodeTextBuffer(data), fileName).content;
+  } else if (ext === "cho" || ext === "pro" || ext === "chopro" || ext === "crd") {
+    content = parseChordPro(decodeTextBuffer(data), { maxLinesPerSlide: 4, title: fallbackTitle });
+  } else if (ext === "xml") {
+    content = parseOpenLyrics(decodeTextBuffer(data), { maxLinesPerSlide: 4, title: fallbackTitle });
   } else if (ext === "sng") {
     content = parseSongBeamer(decodeTextBuffer(data), { maxLinesPerSlide: 4, title: fallbackTitle });
   } else if (ext === "pdf") {

@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { chordProImporter, looksLikeChordPro } from "@/domain/import/chordpro";
+import { looksLikeOpenLyrics, openLyricsImporter } from "@/domain/import/openlyrics";
 import { plainTextImporter } from "@/domain/import/plainText";
 import { looksLikeSongBeamer, songBeamerImporter } from "@/domain/import/songbeamer";
 import { LL_METADATA, parseLl } from "@/domain/ll";
@@ -42,6 +44,14 @@ export function PasteImportPane({
         const ll = parseLl(text, title || "Untitled.ll").content;
         const content = title.trim() ? { ...ll, title: title.trim() } : ll;
         return { content, formatLabel: "Live Lyrics (.ll)" };
+      }
+      if (looksLikeOpenLyrics(text)) {
+        const content = openLyricsImporter.parse(text, { maxLinesPerSlide: maxLines, title });
+        return { content, formatLabel: "OpenLyrics" };
+      }
+      if (looksLikeChordPro(text)) {
+        const content = chordProImporter.parse(text, { maxLinesPerSlide: maxLines, title });
+        return { content, formatLabel: "ChordPro" };
       }
       if (looksLikeSongBeamer(text)) {
         const content = songBeamerImporter.parse(text, { maxLinesPerSlide: maxLines, title });

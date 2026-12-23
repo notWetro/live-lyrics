@@ -546,7 +546,12 @@ export async function removePresentationIfUnused(id: string): Promise<void> {
   const usedInTemplate = Object.values(lib.templates ?? {}).some((template) =>
     template.items.some((item) => item.entry.type === "presentation" && item.entry.presentationId === id),
   );
-  if (usedInSchedule || usedInTemplate) return;
+  const usedInHistory = Object.values(lib.scheduleHistory ?? {}).some((hist) =>
+    [...hist.past, ...hist.future].some((entries) =>
+      entries.some((entry) => entry.type === "presentation" && entry.presentationId === id),
+    ),
+  );
+  if (usedInSchedule || usedInTemplate || usedInHistory) return;
   const meta = await loadPresentationMeta(id);
   await services.storage.remove(metaKey(id));
   if (meta) {

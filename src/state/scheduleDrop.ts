@@ -1,6 +1,8 @@
 import { toast } from "sonner";
 import { uid } from "@/domain/id";
 import { parseLl } from "@/domain/ll";
+import { looksLikeChordPro, parseChordPro } from "@/domain/import/chordpro";
+import { looksLikeOpenLyrics, parseOpenLyrics } from "@/domain/import/openlyrics";
 import { looksLikeSongBeamer, parseSongBeamer } from "@/domain/import/songbeamer";
 import { textToSlideTexts } from "@/domain/slides";
 import type { SongContent, SongEntry, SongRevision, TextEntry } from "@/domain/types";
@@ -12,7 +14,7 @@ import { importScheduleText } from "./scheduleFiles";
 
 const IMAGE_EXT = /\.(png|jpe?g|webp)$/i;
 const PRESENTATION_EXT = /\.(pdf|pptx|png|jpe?g|webp)$/i;
-const SONG_EXT = /\.(ll|sng)$/i;
+const SONG_EXT = /\.(ll|sng|cho|pro|chopro|crd|xml)$/i;
 const TEXT_EXT = /\.(txt|md)$/i;
 
 function addPinnedSongToSchedule(content: SongContent, existingSongId?: string): SongEntry {
@@ -95,6 +97,22 @@ export async function handleDroppedScheduleFiles(files: DroppedFile[]): Promise<
           addPinnedSongToSchedule(parsed.content, parsed.songId);
           toast.success(`Added “${parsed.content.title}”`);
           added += 1;
+        } else if (lower.endsWith(".xml")) {
+          const fallbackTitle = name.replace(/\.[^.]+$/, "") || "Song";
+          const content = parseOpenLyrics(text, { title: fallbackTitle, maxLinesPerSlide: 4 });
+          if (content.sections.length === 0) {
+            toast.error(`No OpenLyrics song found in “${name}”.`);
+            continue;
+          }
+          addPinnedSongToSchedule(content);
+          toast.success(`Added “${content.title}”`);
+          added += 1;
+        } else if (/\.(cho|pro|chopro|crd)$/i.test(lower)) {
+          const fallbackTitle = name.replace(/\.[^.]+$/, "") || "Song";
+          const content = parseChordPro(text, { title: fallbackTitle, maxLinesPerSlide: 4 });
+          addPinnedSongToSchedule(content);
+          toast.success(`Added “${content.title}”`);
+          added += 1;
         } else {
           const fallbackTitle = name.replace(/\.[^.]+$/, "") || "Song";
           const content = parseSongBeamer(text, { title: fallbackTitle, maxLinesPerSlide: 4 });
@@ -112,7 +130,17 @@ export async function handleDroppedScheduleFiles(files: DroppedFile[]): Promise<
       try {
         const text = await file.readText();
         const title = name.replace(/\.[^.]+$/, "") || "Text";
-        if (looksLikeSongBeamer(text)) {
+        if (looksLikeOpenLyrics(text)) {
+          const content = parseOpenLyrics(text, { title, maxLinesPerSlide: 4 });
+          addPinnedSongToSchedule(content);
+          toast.success(`Added “${content.title}”`);
+          added += 1;
+        } else if (looksLikeChordPro(text)) {
+          const content = parseChordPro(text, { title, maxLinesPerSlide: 4 });
+          addPinnedSongToSchedule(content);
+          toast.success(`Added “${content.title}”`);
+          added += 1;
+        } else if (looksLikeSongBeamer(text)) {
           const content = parseSongBeamer(text, { title, maxLinesPerSlide: 4 });
           addPinnedSongToSchedule(content);
           toast.success(`Added “${content.title}”`);
@@ -140,7 +168,7 @@ export async function handleDroppedScheduleFiles(files: DroppedFile[]): Promise<
       continue;
     }
 
-    toast.error(`Unsupported file “${name}”. Drop PDF, PPTX, PNG/JPG, .ll, .sng, .txt or .livelyrics.json.`);
+    toast.error(`Unsupported file “${name}”. Drop PDF, PPTX, PNG/JPG, .ll, .cho/.pro, .xml, .sng, .txt or .livelyrics.json.`);
   }
 
   return added;

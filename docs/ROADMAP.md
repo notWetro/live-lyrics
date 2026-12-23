@@ -12,10 +12,10 @@ Tracking planned and implemented enhancements for upcoming versions of Live Lyri
 
 ## 2. Song Workflow & Library
 
-- [ ] **Workspace Quick Search / Command Palette (`⌘K` / `Ctrl+K`)** — Search the song library directly from Workspace to jump live or insert a song into the active schedule without leaving the live view.
-- [ ] **Undo / Redo in Song Editor & Live Schedule** — Revert accidental slide edits, reorders, or schedule removals (`⌘Z` / `Ctrl+Z`).
-- [ ] **ChurchTools Batch Song Import** — Multi-select missing songs in *Import → ChurchTools* to download and save multiple chord PDFs / song files into the local library at once.
-- [ ] **Additional Song Formats** — Pure domain importers for ChordPro (`.cho`, `.pro`) and OpenLyrics (`.xml`).
+- [x] **Workspace Quick Search / Command Palette (`⌘K` / `Ctrl+K`)** — Search the song library directly from Workspace to jump live or insert a song into the active schedule without leaving the live view.
+- [x] **Undo / Redo in Song Editor & Live Schedule** — Revert accidental slide edits, reorders, or schedule removals (`⌘Z` / `Ctrl+Z`, `⌘⇧Z` / `Ctrl+Y`).
+- [x] **ChurchTools Batch Song Import** — Multi-select missing songs in *Import → ChurchTools* to download and save multiple `.ll` / chord PDF / ChordPro / OpenLyrics / `.sng` song files into the local library at once (prioritizing `.ll` > Chord PDF > `.cho`/`.pro` > `.xml` > `.sng` > PDF > `.txt`).
+- [x] **Additional Song Formats** — Pure domain importers for ChordPro (`.cho`, `.pro`, `.chopro`, `.crd`) and OpenLyrics (`.xml`).
 
 ## 3. Technical Quality & Team Ergonomics
 

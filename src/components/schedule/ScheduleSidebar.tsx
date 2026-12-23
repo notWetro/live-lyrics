@@ -2,10 +2,11 @@ import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type D
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowUpCircle, Ban, ChevronDown, Copy, FileText, GripVertical, Image as ImageIcon, Images, MoreHorizontal, Music, Pencil, Plus, Presentation, Trash2, Type, ListMinus, BookOpen, Timer, Upload } from "lucide-react";
+import { ArrowUpCircle, Ban, ChevronDown, Copy, FileText, GripVertical, Image as ImageIcon, Images, MoreHorizontal, Music, Pencil, Plus, Presentation, Search, Trash2, Type, ListMinus, BookOpen, Timer, Upload } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ShortcutTooltip, modKey } from "@/components/ui/shortcut-tooltip";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PanelHeader } from "@/components/app/AppShell";
@@ -17,6 +18,7 @@ import { useT } from "@/lib/i18n";
 import { services, type DroppedFile } from "@/services";
 import { useActiveSchedule, useLibrary } from "@/state/library";
 import { useLive } from "@/state/live";
+import { useUi } from "@/state/ui";
 import { importPresentationFile, removePresentationIfUnused } from "@/state/presentations";
 import { handleDroppedScheduleFiles } from "@/state/scheduleDrop";
 import { checkSongFile } from "@/state/songFiles";
@@ -121,6 +123,19 @@ export function ScheduleSidebar() {
       onDrop={onDrop}
     >
       <PanelHeader title={t("schedule.title")}>
+        <ShortcutTooltip label={t("quickSearch.title")} shortcut={`${modKey()}K`}>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="h-6 w-6"
+            aria-label={t("quickSearch.title")}
+            disabled={!schedule}
+            onClick={() => useUi.getState().set({ quickSearchOpen: true })}
+          >
+            <Search className="h-3.5 w-3.5" />
+          </Button>
+        </ShortcutTooltip>
         <ScheduleMenu />
       </PanelHeader>
       <div className="flex items-center gap-1 border-b border-border p-1.5">

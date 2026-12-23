@@ -1,5 +1,7 @@
 import type { PdfPage } from "@/domain/import/pdfChords";
 import { parseChordPdf } from "@/domain/import/pdfChords";
+import { chordProImporter, looksLikeChordPro } from "@/domain/import/chordpro";
+import { looksLikeOpenLyrics, openLyricsImporter } from "@/domain/import/openlyrics";
 import { plainTextImporter } from "@/domain/import/plainText";
 import { looksLikeSongBeamer, songBeamerImporter } from "@/domain/import/songbeamer";
 import { LL_METADATA, parseLl } from "@/domain/ll";
@@ -9,7 +11,7 @@ import { decodeTextBuffer } from "@/state/churchtools";
 
 export type ImportSource = "files" | "paste" | "churchtools";
 
-export const IMPORT_FILE_EXTENSIONS = [".pdf", ".sng", ".ll", ".txt", ".md"];
+export const IMPORT_FILE_EXTENSIONS = [".pdf", ".sng", ".ll", ".cho", ".pro", ".chopro", ".crd", ".xml", ".txt", ".md"];
 
 export type LoadedFileSource =
   | { kind: "pdf"; pages: PdfPage[]; fileName: string }
@@ -80,6 +82,27 @@ export function parseLoadedSongSource(
     const parsed = parseLl(source.text, source.fileName || "Untitled.ll").content;
     const content: SongContent = override ? { ...parsed, title: override } : parsed;
     return { content, formatLabel: "Live Lyrics (.ll)" };
+  }
+
+  const lower = source.fileName.toLowerCase();
+
+  if (lower.endsWith(".xml") || looksLikeOpenLyrics(source.text)) {
+    const content = openLyricsImporter.parse(source.text, {
+      maxLinesPerSlide: opts.maxLinesPerSlide,
+      title: override || fallbackTitle,
+    });
+    if (content.sections.length === 0 && lower.endsWith(".xml")) {
+      throw new Error("No OpenLyrics song sections found in this XML file.");
+    }
+    return { content, formatLabel: "OpenLyrics (.xml)" };
+  }
+
+  if (/\.(cho|pro|chopro|crd)$/i.test(lower) || looksLikeChordPro(source.text)) {
+    const content = chordProImporter.parse(source.text, {
+      maxLinesPerSlide: opts.maxLinesPerSlide,
+      title: override || fallbackTitle,
+    });
+    return { content, formatLabel: "ChordPro" };
   }
 
   if (looksLikeSongBeamer(source.text)) {

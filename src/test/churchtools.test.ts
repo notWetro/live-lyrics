@@ -232,7 +232,7 @@ describe("ChurchTools Bible reference extraction", () => {
 });
 
 describe("ChurchTools file prioritization & import planning", () => {
-  it("prioritizes .ll > .sng > .pdf (chord sheet over piano score) > .txt and ignores audio", () => {
+  it("prioritizes .ll > chord PDF > .cho > .xml > .sng > plain PDF > .txt and ignores audio", () => {
     const files: CtFile[] = [
       { id: 1, name: "song.mp3", filename: "song.mp3", fileUrl: "/1" },
       { id: 2, name: "song.txt", filename: "song.txt", fileUrl: "/2" },
@@ -241,10 +241,17 @@ describe("ChurchTools file prioritization & import planning", () => {
     ];
     expect(pickBestSongFile(files)?.id).toBe(4);
 
-    const withSng: CtFile[] = [...files, { id: 5, name: "song.sng", filename: "song.sng", fileUrl: "/5" }];
-    expect(pickBestSongFile(withSng)?.id).toBe(5);
+    // Chord PDF beats .sng, .xml, and .cho
+    const withSngAndFormats: CtFile[] = [
+      ...files,
+      { id: 5, name: "song.sng", filename: "song.sng", fileUrl: "/5" },
+      { id: 7, name: "song.cho", filename: "song.cho", fileUrl: "/7" },
+      { id: 8, name: "song.xml", filename: "song.xml", fileUrl: "/8" },
+    ];
+    expect(listSongCandidateFiles(withSngAndFormats).map((f) => f.id)).toEqual([4, 7, 8, 5, 3, 2]);
 
-    const withLl: CtFile[] = [...withSng, { id: 6, name: "song.ll", filename: "song.ll", fileUrl: "/6" }];
+    // .ll ALWAYS wins over everything (including chord PDF)
+    const withLl: CtFile[] = [...withSngAndFormats, { id: 6, name: "song.ll", filename: "song.ll", fileUrl: "/6" }];
     expect(pickBestSongFile(withLl)?.id).toBe(6);
 
     // Real-world ChurchTools multi-key chord PDF list + lyrics.txt + Spotify link

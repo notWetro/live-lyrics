@@ -2,9 +2,11 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
   CheckCircle2,
+  CheckSquare,
   CloudDownload,
   FilePlus2,
   FileText,
+  FolderDown,
   Info,
   Loader2,
   Music,
@@ -15,7 +17,9 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -43,6 +47,7 @@ import {
   useChurchTools,
 } from "@/state/churchtools";
 import { useLibrary } from "@/state/library";
+import { connectSongFolder, saveSongFile } from "@/state/songFiles";
 import {
   parseLoadedSongSource,
   readSongFileBuffer,
@@ -57,19 +62,23 @@ function ctFileKey(file: CtFile): string {
 }
 
 const FILE_BADGE_CLASS: Record<CtSongFileInfo["kind"], string> = {
-  "chord-pdf": "border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300",
-  pdf: "border-indigo-500/40 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",
-  sng: "border-violet-500/40 bg-violet-500/15 text-violet-700 dark:text-violet-300",
   ll: "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  "chord-pdf": "border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300",
+  chordpro: "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  openlyrics: "border-teal-500/40 bg-teal-500/15 text-teal-700 dark:text-teal-300",
+  sng: "border-violet-500/40 bg-violet-500/15 text-violet-700 dark:text-violet-300",
+  pdf: "border-indigo-500/40 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",
   txt: "border-border bg-panel text-muted-foreground",
   unsupported: "border-border bg-muted/40 text-muted-foreground",
 };
 
 export function ChurchToolsSongPane({
   active,
+  targetFolderId,
   onPreviewChange,
 }: {
   active: boolean;
+  targetFolderId?: string | undefined;
   onPreviewChange: (state: ImportPreviewState) => void;
 }) {
   const { t } = useT();
@@ -107,6 +116,18 @@ export function ChurchToolsSongPane({
   // Live parse options
   const [titleOverride, setTitleOverride] = useState("");
   const [maxLines, setMaxLines] = useState(4);
+
+  // Batch multi-select import state
+  const [batchMode, setBatchMode] = useState(false);
+  const [checkedIds, setCheckedIds] = useState<Set<number>>(() => new Set());
+  const [skipNoFiles, setSkipNoFiles] = useState(true);
+  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number; name: string } | null>(null);
+  const [batchSummary, setBatchSummary] = useState<{
+    imported: number;
+    skipped: string[];
+    failed: { name: string; reason: string }[];
+  } | null>(null);
+  const batchCancelRef = useRef(false);
 
   const songReqSeq = useRef(0);
   const fileReqSeq = useRef(0);
@@ -310,6 +331,119 @@ export function ChurchToolsSongPane({
   const handleSelectArrangement = (arr: CtSongArrangement) => {
     setSelectedArrId(arr.id);
     pickBestFileForArrangement(arr);
+  };
+
+  const toggleCheckedSong = (songId: number) => {
+    setCheckedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(songId)) next.delete(songId);
+      else next.add(songId);
+      return next;
+    });
+  };
+
+  const selectAllMissingFiltered = () => {
+    setBatchMode(true);
+    setBatchSummary(null);
+    const next = new Set<number>();
+    for (const song of filteredSongs) {
+      const inLib = matchByCtSongId.has(song.id) || Boolean(savedSongIds[song.id]);
+      if (!inLib) next.add(song.id);
+    }
+    setCheckedIds(next);
+  };
+
+  const runBatchImport = async () => {
+    const targets = ctSongs.filter((s) => checkedIds.has(s.id));
+    if (targets.length === 0 || batchProgress) return;
+
+    let folderId = targetFolderId || useLibrary.getState().songFolder?.id;
+    if (!folderId) {
+      await connectSongFolder();
+      folderId = useLibrary.getState().songFolder?.id;
+    }
+    if (!folderId) return;
+
+    batchCancelRef.current = false;
+    setBatchSummary(null);
+    let imported = 0;
+    const skipped: string[] = [];
+    const failed: { name: string; reason: string }[] = [];
+
+    for (let i = 0; i < targets.length; i++) {
+      if (batchCancelRef.current) break;
+      const song = targets[i]!;
+      setBatchProgress({ done: i, total: targets.length, name: song.name });
+      try {
+        let arrs = arrangementsCache[song.id];
+        if (!arrs) {
+          arrs = await fetchChurchToolsSongArrangements(song);
+          setArrangementsCache((prev) => ({ ...prev, [song.id]: arrs! }));
+        }
+        const defaultArr = arrs.find((a) => a.isDefault) ?? arrs[0] ?? null;
+        const defaultHasFiles =
+          defaultArr && listSongCandidateFiles(defaultArr.files, defaultArr.key).length > 0;
+        const firstWithFiles =
+          arrs.find((a) => listSongCandidateFiles(a.files, a.key).length > 0) ?? null;
+        const chosenArr = defaultHasFiles ? defaultArr : (firstWithFiles ?? defaultArr);
+        const bestFile = chosenArr
+          ? (listSongCandidateFiles(chosenArr.files, chosenArr.key)[0] ?? null)
+          : null;
+
+        if (!bestFile) {
+          if (skipNoFiles) {
+            skipped.push(song.name);
+            continue;
+          }
+          const emptySong = createEmptySongFromChurchTools(song, chosenArr);
+          await saveSongFile(null, emptySong, folderId);
+          imported += 1;
+          setSavedSongIds((prev) => ({ ...prev, [song.id]: true }));
+          setCheckedIds((prev) => {
+            const next = new Set(prev);
+            next.delete(song.id);
+            return next;
+          });
+          continue;
+        }
+
+        const fKey = ctFileKey(bestFile);
+        let loaded = fileCache[fKey];
+        if (!loaded) {
+          const downloaded = await downloadChurchToolsFile(bestFile);
+          loaded = await readSongFileBuffer(downloaded.fileName, downloaded.data);
+          setFileCache((prev) => ({ ...prev, [fKey]: loaded! }));
+        }
+        const parsed = parseLoadedSongSource(loaded, { maxLinesPerSlide: maxLines });
+        const merged = mergeChurchToolsSongMetadata(parsed.content, song, chosenArr, bestFile);
+        await saveSongFile(null, merged, folderId);
+        imported += 1;
+        setSavedSongIds((prev) => ({ ...prev, [song.id]: true }));
+        setCheckedIds((prev) => {
+          const next = new Set(prev);
+          next.delete(song.id);
+          return next;
+        });
+      } catch (e) {
+        failed.push({
+          name: song.name,
+          reason: e instanceof Error ? e.message : String(e),
+        });
+      }
+    }
+
+    setBatchProgress(null);
+    const summary = { imported, skipped, failed };
+    setBatchSummary(summary);
+    if (imported > 0) {
+      toast.success(
+        t("import.ctBatchDone", {
+          imported,
+          skipped: skipped.length,
+          failed: failed.length,
+        }),
+      );
+    }
   };
 
   // Compute live preview state for the selected ChurchTools song + file
@@ -580,12 +714,152 @@ export function ChurchToolsSongPane({
               </button>
             ))}
           </div>
-          <span className="tabular-nums text-muted-foreground">
-            {loadingCatalog
-              ? "Loading…"
-              : `${filteredSongs.length} ${filteredSongs.length === 1 ? "song" : "songs"}`}
-          </span>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant={batchMode ? "secondary" : "ghost"}
+              aria-pressed={batchMode}
+              className="h-6 gap-1 px-2 text-[11px]"
+              disabled={loadingCatalog || ctSongs.length === 0 || Boolean(batchProgress)}
+              onClick={() => {
+                setBatchMode((v) => {
+                  if (v) setCheckedIds(new Set());
+                  return !v;
+                });
+              }}
+            >
+              <CheckSquare className="h-3 w-3" /> {t("import.ctBatchToggle")}
+            </Button>
+            <span className="tabular-nums text-muted-foreground">
+              {loadingCatalog
+                ? "Loading…"
+                : `${filteredSongs.length} ${filteredSongs.length === 1 ? "song" : "songs"}`}
+            </span>
+          </div>
         </div>
+
+        {batchMode && (
+          <div className="space-y-1.5 rounded-sm border border-border bg-well/60 p-2 text-[11px]">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <div className="flex flex-wrap items-center gap-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-6 px-2 text-[11px]"
+                  disabled={Boolean(batchProgress)}
+                  onClick={selectAllMissingFiltered}
+                >
+                  {t("import.ctSelectMissing")}
+                </Button>
+                {checkedIds.size > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-2 text-[11px] text-muted-foreground"
+                    disabled={Boolean(batchProgress)}
+                    onClick={() => setCheckedIds(new Set())}
+                  >
+                    {t("import.ctClearSelection")}
+                  </Button>
+                )}
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                className="h-6 gap-1 px-2 text-[11px]"
+                disabled={checkedIds.size === 0 || Boolean(batchProgress)}
+                onClick={() => void runBatchImport()}
+              >
+                {batchProgress ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <FolderDown className="h-3 w-3" />
+                )}
+                {t("import.ctImportSelected", { count: checkedIds.size })}
+              </Button>
+            </div>
+            <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground">
+              <Checkbox
+                checked={skipNoFiles}
+                onCheckedChange={(v) => setSkipNoFiles(Boolean(v))}
+                disabled={Boolean(batchProgress)}
+                aria-label={t("import.ctSkipNoFiles")}
+              />
+              <span>{t("import.ctSkipNoFiles")}</span>
+            </label>
+            {batchProgress && (
+              <div className="space-y-1 pt-0.5">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="truncate text-foreground">
+                    {t("import.ctImporting", {
+                      done: batchProgress.done + 1,
+                      total: batchProgress.total,
+                      name: batchProgress.name,
+                    })}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-5 px-1.5 text-[10px]"
+                    onClick={() => {
+                      batchCancelRef.current = true;
+                    }}
+                  >
+                    {t("common.cancel")}
+                  </Button>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-border">
+                  <div
+                    className="h-full bg-primary transition-all"
+                    style={{
+                      width: `${Math.round(((batchProgress.done + 1) / Math.max(1, batchProgress.total)) * 100)}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {batchSummary && (
+          <div className="space-y-1 rounded-sm border border-border bg-well/60 px-2.5 py-2 text-[11px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-foreground">
+                {t("import.ctBatchDone", {
+                  imported: batchSummary.imported,
+                  skipped: batchSummary.skipped.length,
+                  failed: batchSummary.failed.length,
+                })}
+              </span>
+              <button
+                type="button"
+                aria-label={t("common.close")}
+                onClick={() => setBatchSummary(null)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            {batchSummary.skipped.length > 0 && (
+              <div className="truncate text-[10px] text-muted-foreground" title={batchSummary.skipped.join(", ")}>
+                Skipped (no files): {batchSummary.skipped.join(", ")}
+              </div>
+            )}
+            {batchSummary.failed.length > 0 && (
+              <div className="space-y-0.5 text-[10px] text-destructive">
+                {batchSummary.failed.slice(0, 4).map((f, i) => (
+                  <div key={i} className="truncate">
+                    • {f.name}: {f.reason}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {catalogError && (
           <div role="alert" className="flex items-center justify-between gap-2 border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
@@ -625,50 +899,66 @@ export function ChurchToolsSongPane({
           <div className="divide-y divide-border/70">
             {filteredSongs.map((song) => {
               const isSelected = song.id === selectedSongId;
+              const isChecked = checkedIds.has(song.id);
               const defaultArr = song.arrangements.find((a) => a.isDefault) ?? song.arrangements[0];
               const localMatchTitle = matchByCtSongId.get(song.id);
               const justSaved = Boolean(savedSongIds[song.id]);
               return (
-                <button
+                <div
                   key={song.id}
-                  type="button"
-                  onClick={() => void selectSong(song)}
                   className={cn(
-                    "flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs transition-colors",
+                    "flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition-colors",
                     isSelected
                       ? "border-l-2 border-l-primary bg-accent/80 text-foreground"
                       : "hover:bg-accent/35",
                   )}
                 >
-                  <Music className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium">{song.name}</div>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
-                      {song.author && <span className="truncate">{song.author}</span>}
-                      {song.category && <span>· {song.category}</span>}
-                      {song.ccli && <span className="font-mono">CCLI {song.ccli}</span>}
+                  {batchMode && (
+                    <Checkbox
+                      checked={isChecked}
+                      disabled={Boolean(batchProgress)}
+                      aria-label={`Select ${song.name}`}
+                      onCheckedChange={() => toggleCheckedSong(song.id)}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (batchMode) toggleCheckedSong(song.id);
+                      else void selectSong(song);
+                    }}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                  >
+                    <Music className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium">{song.name}</div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
+                        {song.author && <span className="truncate">{song.author}</span>}
+                        {song.category && <span>· {song.category}</span>}
+                        {song.ccli && <span className="font-mono">CCLI {song.ccli}</span>}
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {defaultArr?.key && (
-                      <span className="rounded-sm border border-border bg-panel px-1.5 py-0.5 font-mono text-[10px] text-foreground/80">
-                        {defaultArr.key}
-                      </span>
-                    )}
-                    {justSaved ? (
-                      <span className="flex items-center gap-0.5 rounded-sm border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300">
-                        <CheckCircle2 className="h-2.5 w-2.5" /> Saved
-                      </span>
-                    ) : localMatchTitle ? (
-                      <span
-                        title={`Matched locally: ${localMatchTitle}`}
-                        className="rounded-sm border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300"
-                      >
-                        In library
-                      </span>
-                    ) : null}
-                  </div>
-                </button>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {defaultArr?.key && (
+                        <span className="rounded-sm border border-border bg-panel px-1.5 py-0.5 font-mono text-[10px] text-foreground/80">
+                          {defaultArr.key}
+                        </span>
+                      )}
+                      {justSaved ? (
+                        <span className="flex items-center gap-0.5 rounded-sm border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300">
+                          <CheckCircle2 className="h-2.5 w-2.5" /> Saved
+                        </span>
+                      ) : localMatchTitle ? (
+                        <span
+                          title={`Matched locally: ${localMatchTitle}`}
+                          className="rounded-sm border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300"
+                        >
+                          In library
+                        </span>
+                      ) : null}
+                    </div>
+                  </button>
+                </div>
               );
             })}
           </div>

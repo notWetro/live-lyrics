@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { pushHistory, redoHistory, undoHistory, type HistoryStack } from "@/domain/history";
 import { uid } from "@/domain/id";
 import { DEFAULT_SETTINGS, mergeSettings, type Settings } from "@/domain/settings";
 import { createSong, reviseSong, updateEntryToLatest } from "@/domain/songs";
@@ -32,6 +33,8 @@ interface LibraryState {
   schedules: Record<string, Schedule>;
   templates: Record<string, ScheduleTemplate>;
   activeScheduleId: string | null;
+  /** In-memory undo/redo stacks per schedule ID (not persisted across sessions). */
+  scheduleHistory: Record<string, HistoryStack<ScheduleEntry[]>>;
   settings: Settings;
 
   addSong(content: SongContent): Song;
@@ -51,6 +54,8 @@ interface LibraryState {
   moveEntry(from: number, to: number): void;
   updateEntry(entry: ScheduleEntry): void;
   updateEntryToLatest(entryId: string): void;
+  undoSchedule(): boolean;
+  redoSchedule(): boolean;
 
   saveTemplate(template: ScheduleTemplate): void;
   deleteTemplate(id: string): void;
@@ -68,7 +73,16 @@ function withActive(state: LibraryState, fn: (s: Schedule) => Schedule): Partial
   const id = state.activeScheduleId;
   const sch = id ? state.schedules[id] : undefined;
   if (!id || !sch) return {};
-  return { schedules: { ...state.schedules, [id]: { ...fn(sch), updatedAt: Date.now() } } };
+  const nextSch = fn(sch);
+  if (nextSch === sch) return {};
+  const nextHistory = {
+    ...state.scheduleHistory,
+    [id]: pushHistory(state.scheduleHistory[id], sch.entries),
+  };
+  return {
+    schedules: { ...state.schedules, [id]: { ...nextSch, updatedAt: Date.now() } },
+    scheduleHistory: nextHistory,
+  };
 }
 
 export const useLibrary = create<LibraryState>()(
@@ -85,6 +99,7 @@ export const useLibrary = create<LibraryState>()(
       schedules: {},
       templates: {},
       activeScheduleId: null,
+      scheduleHistory: {},
       settings: DEFAULT_SETTINGS,
 
       addSong(content) {
@@ -139,8 +154,10 @@ export const useLibrary = create<LibraryState>()(
         set((s) => {
           const schedules = { ...s.schedules };
           delete schedules[id];
+          const scheduleHistory = { ...s.scheduleHistory };
+          delete scheduleHistory[id];
           const nextActive = s.activeScheduleId === id ? (Object.keys(schedules)[0] ?? null) : s.activeScheduleId;
-          return { schedules, activeScheduleId: nextActive };
+          return { schedules, scheduleHistory, activeScheduleId: nextActive };
         });
       },
       setActiveSchedule(id) {
@@ -199,6 +216,32 @@ export const useLibrary = create<LibraryState>()(
       },
       updateEntryToLatest(entryId) {
         set((s) => withActive(s, (sch) => updateEntryToLatest(sch, entryId, s.songs)));
+      },
+      undoSchedule() {
+        const state = get();
+        const id = state.activeScheduleId;
+        const sch = id ? state.schedules[id] : undefined;
+        if (!id || !sch) return false;
+        const res = undoHistory(state.scheduleHistory[id], sch.entries);
+        if (!res) return false;
+        set((s) => ({
+          schedules: { ...s.schedules, [id]: { ...sch, entries: res.next, updatedAt: Date.now() } },
+          scheduleHistory: { ...s.scheduleHistory, [id]: res.stack },
+        }));
+        return true;
+      },
+      redoSchedule() {
+        const state = get();
+        const id = state.activeScheduleId;
+        const sch = id ? state.schedules[id] : undefined;
+        if (!id || !sch) return false;
+        const res = redoHistory(state.scheduleHistory[id], sch.entries);
+        if (!res) return false;
+        set((s) => ({
+          schedules: { ...s.schedules, [id]: { ...sch, entries: res.next, updatedAt: Date.now() } },
+          scheduleHistory: { ...s.scheduleHistory, [id]: res.stack },
+        }));
+        return true;
       },
 
       saveTemplate(template) {

@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { ChurchToolsImportDialog } from "@/components/schedule/ChurchToolsImportDialog";
+import { QuickSearchDialog } from "@/components/schedule/QuickSearchDialog";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { APP_VERSION } from "@/domain/appVersion";
@@ -17,12 +18,15 @@ export const SHORTCUTS: [string, string][] = [
   ["Clear text / hide QR", "Esc"],
   ["Black audience output", "B"],
   ["Stage alert message", "Ctrl+Shift+A"],
+  ["Quick song search", "Ctrl+K"],
+  ["Undo / Redo (Schedule & Editor)", "Ctrl+Z  /  Ctrl+Shift+Z"],
   ["Quick-Jump song sections (when enabled)", "V · C · P · G / ⇧B · I · O · T"],
   ["Show Stage Wi-Fi QR on Stage", "Q"],
   ["Show Stage Wi-Fi QR on Audience", "Shift+Q"],
   ["New schedule", "Ctrl+Shift+N"],
   ["Open schedule file", "Ctrl+O"],
   ["Save schedule to file", "Ctrl+S"],
+  ["Toggle live panel", "Ctrl+L"],
   ["Settings", "Ctrl+,"],
   ["Full screen", "F11"],
 ];
@@ -34,12 +38,15 @@ const SHORTCUTS_DE: [string, string][] = [
   ["Text leeren / QR ausblenden", "Esc"],
   ["Publikum schwarz", "B"],
   ["Stage-Nachricht (Alert)", "Ctrl+Shift+A"],
+  ["Lied-Schnellsuche", "Ctrl+K"],
+  ["Rückgängig / Wiederholen (Ablauf & Editor)", "Ctrl+Z  /  Ctrl+Shift+Z"],
   ["Quick-Jump Song-Teile (wenn aktiv)", "V · C · P · G / ⇧B · I · O · T"],
   ["Stage-WLAN-QR auf Stage zeigen", "Q"],
   ["Stage-WLAN-QR auf Publikum zeigen", "Shift+Q"],
   ["Neuer Ablauf", "Ctrl+Shift+N"],
   ["Ablaufdatei öffnen", "Ctrl+O"],
   ["Ablauf in Datei speichern", "Ctrl+S"],
+  ["Live-Panel ein-/ausblenden", "Ctrl+L"],
   ["Einstellungen", "Ctrl+,"],
   ["Vollbild", "F11"],
 ];
@@ -116,6 +123,11 @@ export function AppDialogs() {
       <ChurchToolsImportDialog
         open={ui.churchToolsOpen}
         onOpenChange={(o) => ui.set({ churchToolsOpen: o })}
+      />
+
+      <QuickSearchDialog
+        open={ui.quickSearchOpen}
+        onOpenChange={(o) => ui.set({ quickSearchOpen: o })}
       />
 
       <Dialog open={ui.shortcutsOpen} onOpenChange={(o) => ui.set({ shortcutsOpen: o })}>

@@ -10,6 +10,7 @@ import { services } from "@/services";
 import { OUTPUT_KINDS, type OutputKind } from "@/domain/types";
 import { AppDialogs } from "./AppDialogs";
 import { MenuBar, StatusBar, Toolbar, useDesktopShortcuts } from "./DesktopChrome";
+import { AppTooltipProvider } from "@/components/ui/shortcut-tooltip";
 
 export function OutputLed({ kind }: { kind: OutputKind }) {
   const out = useLive((s) => s.outputs[kind]);
@@ -53,15 +54,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   useDesktopShortcuts();
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground select-none">
-      <MenuBar />
-      <Toolbar />
-      <main className="min-h-0 flex-1">
-        {hydrated ? children : <div className="p-6 text-muted-foreground">{t("status.loadingLibrary")}</div>}
-      </main>
-      <StatusBar leds={OUTPUT_KINDS.map((k) => <OutputLed key={k} kind={k} />)} />
-      <AppDialogs />
-    </div>
+    <AppTooltipProvider>
+      <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground select-none">
+        <MenuBar />
+        <Toolbar />
+        <main className="min-h-0 flex-1">
+          {hydrated ? children : <div className="p-6 text-muted-foreground">{t("status.loadingLibrary")}</div>}
+        </main>
+        <StatusBar leds={OUTPUT_KINDS.map((k) => <OutputLed key={k} kind={k} />)} />
+        <AppDialogs />
+      </div>
+    </AppTooltipProvider>
   );
 }
 

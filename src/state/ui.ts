@@ -7,6 +7,7 @@ interface UiState {
   schedulePrompt: SchedulePrompt;
   confirmDeleteSchedule: boolean;
   churchToolsOpen: boolean;
+  quickSearchOpen: boolean;
   stageAlertOpen: boolean;
   aboutOpen: boolean;
   shortcutsOpen: boolean;
@@ -20,6 +21,7 @@ export const useUi = create<UiState>()((set) => ({
   schedulePrompt: null,
   confirmDeleteSchedule: false,
   churchToolsOpen: false,
+  quickSearchOpen: false,
   stageAlertOpen: false,
   aboutOpen: false,
   shortcutsOpen: false,

@@ -105,7 +105,7 @@ export interface CtSongsPage {
   total: number;
 }
 
-export type CtSongFileKind = "ll" | "sng" | "chord-pdf" | "pdf" | "txt" | "unsupported";
+export type CtSongFileKind = "ll" | "chord-pdf" | "chordpro" | "openlyrics" | "sng" | "pdf" | "txt" | "unsupported";
 
 export interface CtSongFileInfo {
   file: CtFile;
@@ -407,11 +407,18 @@ export function deduplicateCtFiles(files: CtFile[]): CtFile[] {
   return out;
 }
 
-const SONG_EXT_PRIORITY: Record<string, number> = {
+/**
+ * Priority order when selecting the best song file from ChurchTools:
+ * .ll (native lossless) > Chord PDF > ChordPro (.cho/.pro) > OpenLyrics (.xml) > SongBeamer (.sng) > other PDF > .txt.
+ */
+const SONG_KIND_PRIORITY: Record<Exclude<CtSongFileKind, "unsupported">, number> = {
   ll: 1,
-  sng: 2,
-  pdf: 3,
-  txt: 4,
+  "chord-pdf": 2,
+  chordpro: 3,
+  openlyrics: 4,
+  sng: 5,
+  pdf: 6,
+  txt: 7,
 };
 
 function normalizeMusicKey(raw: string): string {
@@ -433,16 +440,16 @@ export function extractKeyFromFilename(fileName: string): string | null {
   return null;
 }
 
-/** Returns all importable song files sorted by best match (extension, key match, chord/lyrics hint). */
+/** Returns all importable song files sorted by best match (.ll first, then chord PDF, ChordPro, OpenLyrics, .sng, PDF, .txt). */
 export function listSongCandidateFiles(files: CtFile[], preferredKey?: string): CtFile[] {
-  const candidates = deduplicateCtFiles(files).filter((f) => SONG_EXT_PRIORITY[ctFileExtension(f)] !== undefined);
+  const candidates = deduplicateCtFiles(files).filter((f) => classifySongFile(f).importable);
   if (candidates.length === 0) return [];
   const wantKey = preferredKey ? normalizeMusicKey(preferredKey) : "";
 
   const score = (f: CtFile): [number, number, number, number] => {
-    const ext = ctFileExtension(f);
-    const tier = SONG_EXT_PRIORITY[ext] ?? 99;
-    const name = ctFileName(f);
+    const info = classifySongFile(f);
+    const tier = info.kind === "unsupported" ? 99 : SONG_KIND_PRIORITY[info.kind];
+    const name = info.fileName;
     const lower = `${f.name} ${f.filename}`.toLowerCase();
 
     // Key preference: exact match (0) < no key suffix (1) < different key (2)
@@ -454,7 +461,7 @@ export function listSongCandidateFiles(files: CtFile[], preferredKey?: string): 
       }
     }
 
-    // Prefer chord sheets / lyrics over piano scores / audio-adjacent sheets when multiple PDFs exist.
+    // Prefer chord sheets / lyrics over piano scores / audio-adjacent sheets within the same tier.
     let hint = 1;
     if (/(chord|akkord|lyric|text|lead)/i.test(lower)) hint = 0;
     else if (/(piano|klavier|noten|score|satb|chor|sheet|partitur|bass|drum)/i.test(lower)) hint = 2;
@@ -483,6 +490,12 @@ export function classifySongFile(file: CtFile): CtSongFileInfo {
 
   if (ext === "ll") {
     return { file, fileName, ext, kind: "ll", label: "Live Lyrics", key, importable: true };
+  }
+  if (ext === "cho" || ext === "pro" || ext === "chopro" || ext === "crd") {
+    return { file, fileName, ext, kind: "chordpro", label: "ChordPro", key, importable: true };
+  }
+  if (ext === "xml") {
+    return { file, fileName, ext, kind: "openlyrics", label: "OpenLyrics", key, importable: true };
   }
   if (ext === "sng") {
     return { file, fileName, ext, kind: "sng", label: "SongBeamer", key, importable: true };
@@ -1216,7 +1229,7 @@ export function buildChurchToolsImportPlan(input: BuildPlanInput): ChurchToolsIm
             id: nextId(),
             kind: "missing-song",
             title: ctSong.title || agendaItem.title,
-            subtitle: "Not in library & no .ll/.sng/.pdf/.txt attached — imports as placeholder",
+            subtitle: "Not in library & no .ll/.pdf/.cho/.xml/.sng/.txt attached — imports as placeholder",
             included: defaultIncluded,
             isBeforeEvent: agendaItem.isBeforeEvent,
             ctSong,

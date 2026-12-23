@@ -318,6 +318,7 @@ export function ImportView({ initialSource }: { initialSource?: string | undefin
           <div hidden={source !== "churchtools"} className={cn("h-full", source !== "churchtools" && "hidden")}>
             <ChurchToolsSongPane
               active={source === "churchtools"}
+              targetFolderId={targetFolderId || undefined}
               onPreviewChange={setChurchToolsPreview}
             />
           </div>

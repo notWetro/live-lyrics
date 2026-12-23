@@ -266,7 +266,7 @@ export function FileImportPane({
             {dragging ? t("import.dropFiles") : t("import.dropFiles")}
           </div>
           <p className="text-[11px] text-muted-foreground">
-            Chord PDF (<code className="font-mono">.pdf</code>), SongBeamer (<code className="font-mono">.sng</code>), Live Lyrics (<code className="font-mono">.ll</code>), Plain text (<code className="font-mono">.txt</code>)
+            Chord PDF (<code className="font-mono">.pdf</code>), ChordPro (<code className="font-mono">.cho/.pro</code>), OpenLyrics (<code className="font-mono">.xml</code>), SongBeamer (<code className="font-mono">.sng</code>), Live Lyrics (<code className="font-mono">.ll</code>), Text (<code className="font-mono">.txt</code>)
           </p>
         </div>
         <Button

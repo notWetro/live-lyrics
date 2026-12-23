@@ -1,8 +1,9 @@
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, Plus, Printer, Save, Trash2, X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, Plus, Printer, Redo2, Save, Trash2, Undo2, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ShortcutTooltip, modKey } from "@/components/ui/shortcut-tooltip";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { PanelHeader } from "@/components/app/AppShell";
 import { AudienceSlide } from "@/components/output/AudienceSlide";
 import { ScaledCanvas } from "@/components/output/ScaledCanvas";
+import { emptyHistory, pushHistory, redoHistory, undoHistory, type HistoryStack } from "@/domain/history";
 import { uid } from "@/domain/id";
 import { resolveAudienceStyle } from "@/domain/settings";
 import { SECTION_TYPES, type Section, type SectionType, type Slide, type SongContent } from "@/domain/types";
@@ -65,6 +67,8 @@ export function SongEditor({
   const settings = useLibrary((s) => s.settings);
   const [draft, setDraft] = useState<SongContent>(initial);
   const [tagsText, setTagsText] = useState(initial.tags.join(", "));
+  const [history, setHistory] = useState<HistoryStack<{ draft: SongContent; tagsText: string }>>(() => emptyHistory());
+  const lastCoalesceRef = useRef<{ key: string; at: number } | null>(null);
   const [sel, setSel] = useState<{ s: number; i: number }>({ s: 0, i: 0 });
   const [dirty, setDirty] = useState(false);
   const [previewChords, setPreviewChords] = useState(true);
@@ -72,14 +76,78 @@ export function SongEditor({
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const update = (fn: (d: SongContent) => SongContent) => {
+  const recordUndoSnapshot = useCallback(
+    (snapshot: { draft: SongContent; tagsText: string }, coalesceKey?: string) => {
+      const now = Date.now();
+      const prev = lastCoalesceRef.current;
+      if (coalesceKey && prev && prev.key === coalesceKey && now - prev.at < 700) {
+        lastCoalesceRef.current = { key: coalesceKey, at: now };
+        return;
+      }
+      lastCoalesceRef.current = coalesceKey ? { key: coalesceKey, at: now } : null;
+      setHistory((h) => pushHistory(h, snapshot));
+    },
+    [],
+  );
+
+  const update = (fn: (d: SongContent) => SongContent, coalesceKey?: string) => {
+    recordUndoSnapshot({ draft, tagsText }, coalesceKey);
     setDraft((d) => fn(d));
     setDirty(true);
   };
-  const updateSection = (si: number, fn: (s: Section) => Section) =>
-    update((d) => ({ ...d, sections: d.sections.map((s, i) => (i === si ? fn(s) : s)) }));
-  const updateSlide = (si: number, li: number, patch: Partial<Slide>) =>
-    updateSection(si, (s) => ({ ...s, slides: s.slides.map((sl, i) => (i === li ? { ...sl, ...patch } : sl)) }));
+  const updateTags = (nextTags: string) => {
+    recordUndoSnapshot({ draft, tagsText }, "tags");
+    setTagsText(nextTags);
+    setDirty(true);
+  };
+  const updateSection = (si: number, fn: (s: Section) => Section, coalesceKey?: string) =>
+    update((d) => ({ ...d, sections: d.sections.map((s, i) => (i === si ? fn(s) : s)) }), coalesceKey);
+  const updateSlide = (si: number, li: number, patch: Partial<Slide>, coalesceKey?: string) =>
+    updateSection(si, (s) => ({ ...s, slides: s.slides.map((sl, i) => (i === li ? { ...sl, ...patch } : sl)) }), coalesceKey);
+
+  const canUndo = history.past.length > 0;
+  const canRedo = history.future.length > 0;
+
+  const handleUndo = useCallback(() => {
+    const res = undoHistory(history, { draft, tagsText });
+    if (!res) return;
+    lastCoalesceRef.current = null;
+    setHistory(res.stack);
+    setDraft(res.next.draft);
+    setTagsText(res.next.tagsText);
+    setDirty(true);
+  }, [history, draft, tagsText]);
+
+  const handleRedo = useCallback(() => {
+    const res = redoHistory(history, { draft, tagsText });
+    if (!res) return;
+    lastCoalesceRef.current = null;
+    setHistory(res.stack);
+    setDraft(res.next.draft);
+    setTagsText(res.next.tagsText);
+    setDirty(true);
+  }, [history, draft, tagsText]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const m = e.ctrlKey || e.metaKey;
+      if (!m) return;
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) {
+        if (history.past.length > 0) {
+          e.preventDefault();
+          handleUndo();
+        }
+      } else if ((k === "z" && e.shiftKey) || (k === "y" && !e.shiftKey)) {
+        if (history.future.length > 0) {
+          e.preventDefault();
+          handleRedo();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [history.past.length, history.future.length, handleUndo, handleRedo]);
 
   const save = async () => {
     const content: SongContent = { ...draft, title: draft.title.trim() || "Untitled", tags: tagsText.split(",").map((t) => t.trim()).filter(Boolean) };
@@ -104,8 +172,34 @@ export function SongEditor({
   const selected = draft.sections[sel.s]?.slides[sel.i];
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col" data-song-editor="true">
       <PanelHeader title={`Song editor — ${draft.title || t("library.newSong")} · ${revLabel}${dirty ? " · unsaved" : ""}`}>
+        <ShortcutTooltip label={t("menu.undo")} shortcut={`${modKey()}Z`}>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="h-6 w-6"
+            aria-label={t("menu.undo")}
+            disabled={!canUndo}
+            onClick={handleUndo}
+          >
+            <Undo2 className="h-3.5 w-3.5" />
+          </Button>
+        </ShortcutTooltip>
+        <ShortcutTooltip label={t("menu.redo")} shortcut={`${modKey()}⇧Z`}>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="h-6 w-6"
+            aria-label={t("menu.redo")}
+            disabled={!canRedo}
+            onClick={handleRedo}
+          >
+            <Redo2 className="h-3.5 w-3.5" />
+          </Button>
+        </ShortcutTooltip>
         {songId && (
           <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs text-destructive" onClick={() => setConfirmDelete(true)}>
             <Trash2 className="h-3.5 w-3.5" /> {t("editor.deleteSong")}
@@ -126,8 +220,8 @@ export function SongEditor({
           <div className="border-b border-border pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
             {t("editor.songDetails")}
           </div>
-          <Field label={t("editor.title")} id="f-title" value={draft.title} onChange={(v) => update((d) => ({ ...d, title: v }))} />
-          <Field label={t("editor.artist")} id="f-artist" value={draft.artist} onChange={(v) => update((d) => ({ ...d, artist: v }))} />
+          <Field label={t("editor.title")} id="f-title" value={draft.title} onChange={(v) => update((d) => ({ ...d, title: v }), "title")} />
+          <Field label={t("editor.artist")} id="f-artist" value={draft.artist} onChange={(v) => update((d) => ({ ...d, artist: v }), "artist")} />
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1">
               <Label htmlFor="f-key" className="text-xs text-muted-foreground">{t("editor.originalKey")}</Label>
@@ -159,11 +253,11 @@ export function SongEditor({
               />
             </div>
           </div>
-          <Field label={t("editor.language")} id="f-lang" value={draft.language} onChange={(v) => update((d) => ({ ...d, language: v }))} />
-          <Field label={t("editor.tags")} id="f-tags" value={tagsText} onChange={(v) => { setTagsText(v); setDirty(true); }} />
+          <Field label={t("editor.language")} id="f-lang" value={draft.language} onChange={(v) => update((d) => ({ ...d, language: v }), "lang")} />
+          <Field label={t("editor.tags")} id="f-tags" value={tagsText} onChange={updateTags} />
           <div className="space-y-1">
             <Label htmlFor="f-notes" className="text-xs text-muted-foreground">{t("editor.notes")}</Label>
-            <Textarea id="f-notes" rows={4} value={draft.notes} onChange={(e) => update((d) => ({ ...d, notes: e.target.value }))} className="text-xs" />
+            <Textarea id="f-notes" rows={4} value={draft.notes} onChange={(e) => update((d) => ({ ...d, notes: e.target.value }), "notes")} className="text-xs" />
           </div>
           <ArrangementsEditor content={draft} onChange={(arrangements) => update((d) => ({ ...d, arrangements }))} />
         </div>
@@ -178,7 +272,7 @@ export function SongEditor({
                     {SECTION_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
                   </SelectContent>
                 </Select>
-                <Input aria-label="Section label" value={section.label} onChange={(e) => updateSection(si, (s) => ({ ...s, label: e.target.value }))} className="h-6 w-40 text-xs" />
+                <Input aria-label="Section label" value={section.label} onChange={(e) => updateSection(si, (s) => ({ ...s, label: e.target.value }), `sec-label:${section.id}`)} className="h-6 w-40 text-xs" />
                 <div className="ml-auto flex">
                   <IconBtn label="Move section up" onClick={() => update((d) => ({ ...d, sections: move(d.sections, si, si - 1) }))}><ArrowUp /></IconBtn>
                   <IconBtn label="Move section down" onClick={() => update((d) => ({ ...d, sections: move(d.sections, si, si + 1) }))}><ArrowDown /></IconBtn>
@@ -197,12 +291,12 @@ export function SongEditor({
                   className={cn("grid grid-cols-[minmax(0,1fr)_200px_auto] gap-2 border-b border-border/60 p-2", sel.s === si && sel.i === li && "bg-accent/40")}
                   onFocusCapture={() => setSel({ s: si, i: li })}
                 >
-                  <Textarea aria-label="Slide text" placeholder="[G]Amazing [C]grace, how [G]sweet the sound" rows={Math.max(2, slide.text.split("\n").length)} value={slide.text} onChange={(e) => updateSlide(si, li, { text: e.target.value })} className="resize-none font-mono text-sm" />
+                  <Textarea aria-label="Slide text" placeholder="[G]Amazing [C]grace, how [G]sweet the sound" rows={Math.max(2, slide.text.split("\n").length)} value={slide.text} onChange={(e) => updateSlide(si, li, { text: e.target.value }, `sl-text:${slide.id}`)} className="resize-none font-mono text-sm" />
                   <div className="space-y-1">
                     {slide.chords !== undefined && (
-                      <Input aria-label="Chord line (old format)" title="Old separate chord line. New chords go inline in the text, e.g. [G]Amazing" placeholder="Chord line (old format)" value={slide.chords} onChange={(e) => updateSlide(si, li, { chords: e.target.value })} className="h-7 font-mono text-xs" />
+                      <Input aria-label="Chord line (old format)" title="Old separate chord line. New chords go inline in the text, e.g. [G]Amazing" placeholder="Chord line (old format)" value={slide.chords} onChange={(e) => updateSlide(si, li, { chords: e.target.value }, `sl-chords:${slide.id}`)} className="h-7 font-mono text-xs" />
                     )}
-                    <Input aria-label="Stage note" placeholder="Stage note" value={slide.stageNotes ?? ""} onChange={(e) => updateSlide(si, li, { stageNotes: e.target.value })} className="h-7 text-xs" />
+                    <Input aria-label="Stage note" placeholder="Stage note" value={slide.stageNotes ?? ""} onChange={(e) => updateSlide(si, li, { stageNotes: e.target.value }, `sl-note:${slide.id}`)} className="h-7 text-xs" />
                   </div>
                   <div className="flex flex-col">
                     <IconBtn label="Move slide up" onClick={() => updateSection(si, (s) => ({ ...s, slides: move(s.slides, li, li - 1) }))}><ArrowUp /></IconBtn>

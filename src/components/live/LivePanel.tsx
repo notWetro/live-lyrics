@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, Eraser, Moon, Pause, Play, QrCode, Send, Wifi, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ShortcutTooltip } from "@/components/ui/shortcut-tooltip";
 import { Switch } from "@/components/ui/switch";
 import { PanelHeader } from "@/components/app/AppShell";
 import { LivestreamSlide } from "@/components/output/LivestreamSlide";
@@ -153,18 +154,26 @@ export function LivePanel() {
         </div>
 
         <div className="grid grid-cols-2 gap-1.5 border-y border-border bg-background/30 p-2">
-          <Button variant="secondary" className="h-11 gap-1.5 text-xs font-medium" onClick={() => stepLive(-1)} aria-label="Previous slide">
-            <ChevronLeft className="h-4 w-4" /> {t("live.prev")}
-          </Button>
-          <Button className="h-11 gap-1.5 bg-live text-xs font-semibold text-live-foreground hover:bg-live/85" onClick={() => stepLive(1)} aria-label="Next slide">
-            {t("live.next")} <ChevronRight className="h-4 w-4" />
-          </Button>
-          <Button variant="secondary" className="h-8 gap-1.5 text-xs" onClick={sendSelectedLive}>
-            <Send className="h-3.5 w-3.5" /> {t("toolbar.goLive")}
-          </Button>
-          <Button variant="secondary" className={cn("h-8 gap-1.5 text-xs", cleared && "text-muted-foreground")} onClick={clear}>
-            <Eraser className="h-3.5 w-3.5" /> {t("toolbar.clear")}
-          </Button>
+          <ShortcutTooltip label={t("menu.prevSlide")} shortcut="←">
+            <Button variant="secondary" className="h-11 gap-1.5 text-xs font-medium" onClick={() => stepLive(-1)} aria-label="Previous slide">
+              <ChevronLeft className="h-4 w-4" /> {t("live.prev")}
+            </Button>
+          </ShortcutTooltip>
+          <ShortcutTooltip label={t("menu.nextSlide")} shortcut="→">
+            <Button className="h-11 gap-1.5 bg-live text-xs font-semibold text-live-foreground hover:bg-live/85" onClick={() => stepLive(1)} aria-label="Next slide">
+              {t("live.next")} <ChevronRight className="h-4 w-4" />
+            </Button>
+          </ShortcutTooltip>
+          <ShortcutTooltip label={t("menu.goLive")} shortcut="Enter">
+            <Button variant="secondary" className="h-8 gap-1.5 text-xs" onClick={sendSelectedLive}>
+              <Send className="h-3.5 w-3.5" /> {t("toolbar.goLive")}
+            </Button>
+          </ShortcutTooltip>
+          <ShortcutTooltip label={t("menu.clearText")} shortcut="Esc">
+            <Button variant="secondary" className={cn("h-8 gap-1.5 text-xs", cleared && "text-muted-foreground")} onClick={clear}>
+              <Eraser className="h-3.5 w-3.5" /> {t("toolbar.clear")}
+            </Button>
+          </ShortcutTooltip>
         </div>
 
         <div className="mx-2 my-2 border border-border bg-background/40">
@@ -220,20 +229,25 @@ function OutputRow({ kind }: { kind: OutputKind }) {
         )}
       />
       <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
-      <Button
-        size="sm"
-        variant={out.black ? "default" : "ghost"}
-        className={cn(
-          "h-6 gap-1 px-2 text-[11px]",
-          out.black
-            ? "bg-preview text-preview-foreground hover:bg-preview/85"
-            : "text-muted-foreground hover:text-foreground",
-        )}
-        onClick={() => toggleBlack(kind)}
-        aria-pressed={out.black}
+      <ShortcutTooltip
+        label={kind === "audience" ? t("menu.blackAudience") : kind === "stage" ? t("menu.blackStage") : t("menu.hideLivestream")}
+        shortcut={kind === "audience" ? "B" : undefined}
       >
-        <Moon className="h-3 w-3" /> {kind === "livestream" ? t("live.hide") : t("toolbar.black")}
-      </Button>
+        <Button
+          size="sm"
+          variant={out.black ? "default" : "ghost"}
+          className={cn(
+            "h-6 gap-1 px-2 text-[11px]",
+            out.black
+              ? "bg-preview text-preview-foreground hover:bg-preview/85"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+          onClick={() => toggleBlack(kind)}
+          aria-pressed={out.black}
+        >
+          <Moon className="h-3 w-3" /> {kind === "livestream" ? t("live.hide") : t("toolbar.black")}
+        </Button>
+      </ShortcutTooltip>
       <Button
         size="icon"
         variant="ghost"
@@ -283,26 +297,28 @@ function StageWifiQuickControl() {
           />
         </div>
         <div className="grid grid-cols-2 gap-1.5">
-          <Button
-            size="sm"
-            variant={projectQr.stage ? "default" : "secondary"}
-            aria-pressed={projectQr.stage}
-            className="h-7 gap-1 text-[11px]"
-            title="Temporarily show pairing QR on Stage display (Q)"
-            onClick={() => toggleProjectQr("stage")}
-          >
-            <QrCode className="h-3 w-3" /> Stage QR
-          </Button>
-          <Button
-            size="sm"
-            variant={projectQr.audience ? "default" : "secondary"}
-            aria-pressed={projectQr.audience}
-            className="h-7 gap-1 text-[11px]"
-            title="Temporarily show pairing QR on Audience display (Shift+Q)"
-            onClick={() => toggleProjectQr("audience")}
-          >
-            <QrCode className="h-3 w-3" /> Audience QR
-          </Button>
+          <ShortcutTooltip label={t("menu.qrStage")} shortcut="Q">
+            <Button
+              size="sm"
+              variant={projectQr.stage ? "default" : "secondary"}
+              aria-pressed={projectQr.stage}
+              className="h-7 gap-1 text-[11px]"
+              onClick={() => toggleProjectQr("stage")}
+            >
+              <QrCode className="h-3 w-3" /> Stage QR
+            </Button>
+          </ShortcutTooltip>
+          <ShortcutTooltip label={t("menu.qrAudience")} shortcut="⇧Q">
+            <Button
+              size="sm"
+              variant={projectQr.audience ? "default" : "secondary"}
+              aria-pressed={projectQr.audience}
+              className="h-7 gap-1 text-[11px]"
+              onClick={() => toggleProjectQr("audience")}
+            >
+              <QrCode className="h-3 w-3" /> Audience QR
+            </Button>
+          </ShortcutTooltip>
         </div>
       </div>
     </div>

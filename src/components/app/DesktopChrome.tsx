@@ -40,6 +40,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ShortcutTooltip } from "@/components/ui/shortcut-tooltip";
 import { Switch } from "@/components/ui/switch";
 import { QrSvg } from "@/components/output/QrOverlayView";
 import { contrastTextColor } from "@/domain/settings";
@@ -77,6 +78,22 @@ export function useDesktopShortcuts() {
       } else if (m && e.shiftKey && k === "a") {
         e.preventDefault();
         useUi.getState().set({ stageAlertOpen: !useUi.getState().stageAlertOpen });
+      } else if (m && !e.shiftKey && k === "k") {
+        e.preventDefault();
+        useUi.getState().set({ quickSearchOpen: !useUi.getState().quickSearchOpen });
+      } else if (m && (k === "z" || k === "y")) {
+        const target = e.target;
+        const inEditable =
+          target instanceof HTMLElement &&
+          Boolean(target.closest("input, textarea, select, [contenteditable]"));
+        const inSongEditor = Boolean(document.querySelector('[data-song-editor="true"]'));
+        if (!inEditable && !inSongEditor) {
+          if (k === "z" && !e.shiftKey) {
+            if (useLibrary.getState().undoSchedule()) e.preventDefault();
+          } else if ((k === "z" && e.shiftKey) || (k === "y" && !e.shiftKey)) {
+            if (useLibrary.getState().redoSchedule()) e.preventDefault();
+          }
+        }
       } else if (m && !e.shiftKey && k === "l") {
         e.preventDefault();
         useUi.getState().toggleLivePanel();
@@ -100,6 +117,12 @@ export function MenuBar() {
   const { t } = useT();
   const navigate = useNavigate();
   const schedule = useActiveSchedule();
+  const canUndo = useLibrary((s) =>
+    s.activeScheduleId ? (s.scheduleHistory[s.activeScheduleId]?.past.length ?? 0) > 0 : false,
+  );
+  const canRedo = useLibrary((s) =>
+    s.activeScheduleId ? (s.scheduleHistory[s.activeScheduleId]?.future.length ?? 0) > 0 : false,
+  );
   const theme = useLibrary((s) => s.settings.general.theme);
   const outputs = useLive((s) => s.outputs);
   const wifiStatus = useStageWifi((s) => s.status);
@@ -152,8 +175,18 @@ export function MenuBar() {
       <MenubarMenu>
         <MenubarTrigger className="menu-trigger">{t("menu.schedule")}</MenubarTrigger>
         <MenubarContent className="menu-content">
+          <MenubarItem onClick={() => ui().set({ quickSearchOpen: true })}>
+            {t("menu.quickSearch")}<MenubarShortcut>{M}K</MenubarShortcut>
+          </MenubarItem>
           <MenubarItem onClick={() => ui().set({ churchToolsOpen: true })}>
             {t("menu.importFromChurchTools")}
+          </MenubarItem>
+          <MenubarSeparator />
+          <MenubarItem disabled={!canUndo} onClick={() => useLibrary.getState().undoSchedule()}>
+            {t("menu.undo")}<MenubarShortcut>{M}Z</MenubarShortcut>
+          </MenubarItem>
+          <MenubarItem disabled={!canRedo} onClick={() => useLibrary.getState().redoSchedule()}>
+            {t("menu.redo")}<MenubarShortcut>{M}⇧Z</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem disabled={!schedule} onClick={() => schedule && ui().set({ schedulePrompt: { mode: "rename", value: schedule.name } })}>
@@ -253,6 +286,8 @@ export function MenuBar() {
 function ToolButton({
   icon: Icon,
   label,
+  tooltip,
+  shortcut,
   onClick,
   className,
   active,
@@ -260,12 +295,14 @@ function ToolButton({
 }: {
   icon: LucideIcon;
   label: string;
+  tooltip?: string | undefined;
+  shortcut?: string | undefined;
   onClick: () => void;
   className?: string | undefined;
   active?: boolean | undefined;
   led?: "on" | "black" | "off" | undefined;
 }) {
-  return (
+  const btn = (
     <button
       type="button"
       onClick={onClick}
@@ -290,10 +327,28 @@ function ToolButton({
       <span>{label}</span>
     </button>
   );
+  if (tooltip || shortcut) {
+    return (
+      <ShortcutTooltip label={tooltip ?? label} shortcut={shortcut}>
+        {btn}
+      </ShortcutTooltip>
+    );
+  }
+  return btn;
 }
 
-function NavTool({ to, icon: Icon, label }: { to: "/" | "/library" | "/import" | "/settings"; icon: LucideIcon; label: string }) {
-  return (
+function NavTool({
+  to,
+  icon: Icon,
+  label,
+  shortcut,
+}: {
+  to: "/" | "/library" | "/import" | "/settings";
+  icon: LucideIcon;
+  label: string;
+  shortcut?: string | undefined;
+}) {
+  const link = (
     <Link
       to={to}
       activeOptions={{ exact: to === "/" }}
@@ -304,6 +359,14 @@ function NavTool({ to, icon: Icon, label }: { to: "/" | "/library" | "/import" |
       <span>{label}</span>
     </Link>
   );
+  if (shortcut) {
+    return (
+      <ShortcutTooltip label={label} shortcut={shortcut}>
+        {link}
+      </ShortcutTooltip>
+    );
+  }
+  return link;
 }
 
 const Sep = () => <div className="mx-1.5 h-6 w-px bg-border" />;
@@ -313,6 +376,7 @@ export function Toolbar() {
   const outputs = useLive((s) => s.outputs);
   const livePanelOpen = useUi((s) => s.livePanelOpen);
   const live = useLive.getState;
+  const M = mod();
   const outputLed = (kind: "audience" | "stage" | "livestream"): "on" | "black" | "off" =>
     !outputs[kind].enabled ? "off" : outputs[kind].black ? "black" : "on";
   return (
@@ -321,32 +385,36 @@ export function Toolbar() {
         <NavTool to="/" icon={LayoutGrid} label={t("toolbar.workspace")} />
         <NavTool to="/library" icon={Music2} label={t("toolbar.library")} />
         <NavTool to="/import" icon={FileInput} label={t("toolbar.import")} />
-        <NavTool to="/settings" icon={Settings2} label={t("toolbar.settings")} />
+        <NavTool to="/settings" icon={Settings2} label={t("toolbar.settings")} shortcut={`${M},`} />
       </div>
       <Sep />
-      <ToolButton icon={ChevronLeft} label={t("toolbar.previous")} onClick={() => stepLive(-1)} />
+      <ToolButton icon={ChevronLeft} label={t("toolbar.previous")} tooltip={t("menu.prevSlide")} shortcut="←" onClick={() => stepLive(-1)} />
       <ToolButton
         icon={Send}
         label={t("toolbar.goLive")}
+        tooltip={t("menu.goLive")}
+        shortcut="Enter"
         onClick={sendSelectedLive}
         className="border-live/30 bg-live/10 font-medium text-live hover:border-live/60 hover:bg-live/20 hover:text-live"
       />
-      <ToolButton icon={ChevronRight} label={t("toolbar.next")} onClick={() => stepLive(1)} />
+      <ToolButton icon={ChevronRight} label={t("toolbar.next")} tooltip={t("menu.nextSlide")} shortcut="→" onClick={() => stepLive(1)} />
       <Sep />
-      <ToolButton icon={Eraser} label={t("toolbar.clear")} onClick={() => live().clear()} />
+      <ToolButton icon={Eraser} label={t("toolbar.clear")} tooltip={t("menu.clearText")} shortcut="Esc" onClick={() => live().clear()} />
       <ToolButton
         icon={Moon}
         label={t("toolbar.black")}
+        tooltip={t("menu.blackAudience")}
+        shortcut="B"
         active={outputs.audience.black}
         className={outputs.audience.black ? "border-preview/50! bg-preview/15! text-preview!" : undefined}
         onClick={() => live().toggleBlack("audience")}
       />
       <Sep />
-      <ToolButton icon={MonitorPlay} label={t("toolbar.audience")} active={outputs.audience.enabled} led={outputLed("audience")} onClick={() => void toggleOutput("audience")} />
-      <ToolButton icon={MonitorSpeaker} label={t("toolbar.stage")} active={outputs.stage.enabled} led={outputLed("stage")} onClick={() => void toggleOutput("stage")} />
-      <ToolButton icon={Tv} label={t("toolbar.livestream")} active={outputs.livestream.enabled} led={outputLed("livestream")} onClick={() => void toggleOutput("livestream")} />
+      <ToolButton icon={MonitorPlay} label={t("toolbar.audience")} tooltip={t("menu.audienceOutput")} active={outputs.audience.enabled} led={outputLed("audience")} onClick={() => void toggleOutput("audience")} />
+      <ToolButton icon={MonitorSpeaker} label={t("toolbar.stage")} tooltip={t("menu.stageOutput")} active={outputs.stage.enabled} led={outputLed("stage")} onClick={() => void toggleOutput("stage")} />
+      <ToolButton icon={Tv} label={t("toolbar.livestream")} tooltip={t("menu.livestreamOutput")} active={outputs.livestream.enabled} led={outputLed("livestream")} onClick={() => void toggleOutput("livestream")} />
       <div className="ml-auto" />
-      <ToolButton icon={PanelRight} label={t("toolbar.livePanel")} active={livePanelOpen} onClick={() => useUi.getState().toggleLivePanel()} />
+      <ToolButton icon={PanelRight} label={t("toolbar.livePanel")} tooltip={t("menu.livePanel")} shortcut={`${M}L`} active={livePanelOpen} onClick={() => useUi.getState().toggleLivePanel()} />
     </div>
   );
 }
@@ -504,23 +572,24 @@ function StageAlertStatusCell() {
     <Cell className="px-1.5">
       <Popover open={open} onOpenChange={(v) => useUi.getState().set({ stageAlertOpen: v })}>
         <div className="flex items-center gap-1">
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              aria-label="Stage alert"
-              title={`${t("status.stageAlert")} (${M}⇧A)`}
-              style={stageAlert ? { backgroundColor: alertColor, color: fg } : undefined}
-              className={cn(
-                "flex h-4.5 max-w-52 items-center gap-1 rounded-sm px-1.5 text-[11px] transition-colors",
-                stageAlert
-                  ? "font-semibold shadow-xs"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
-              )}
-            >
-              <Megaphone className="h-3 w-3 shrink-0" />
-              <span className="truncate">{stageAlert ? t("status.alertPrefix", { text: stageAlert }) : t("status.stageAlert")}</span>
-            </button>
-          </PopoverTrigger>
+          <ShortcutTooltip label={t("menu.stageAlert")} shortcut={`${M}⇧A`} side="top">
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                aria-label="Stage alert"
+                style={stageAlert ? { backgroundColor: alertColor, color: fg } : undefined}
+                className={cn(
+                  "flex h-4.5 max-w-52 items-center gap-1 rounded-sm px-1.5 text-[11px] transition-colors",
+                  stageAlert
+                    ? "font-semibold shadow-xs"
+                    : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                )}
+              >
+                <Megaphone className="h-3 w-3 shrink-0" />
+                <span className="truncate">{stageAlert ? t("status.alertPrefix", { text: stageAlert }) : t("status.stageAlert")}</span>
+              </button>
+            </PopoverTrigger>
+          </ShortcutTooltip>
           {stageAlert && (
             <button
               type="button"
@@ -582,6 +651,12 @@ export function StatusBar({ leds }: { leds: ReactNode }) {
   const { t } = useT();
   const frames = useFrames();
   const schedule = useActiveSchedule();
+  const canUndo = useLibrary((s) =>
+    s.activeScheduleId ? (s.scheduleHistory[s.activeScheduleId]?.past.length ?? 0) > 0 : false,
+  );
+  const canRedo = useLibrary((s) =>
+    s.activeScheduleId ? (s.scheduleHistory[s.activeScheduleId]?.future.length ?? 0) > 0 : false,
+  );
   const a = frames.audience;
   return (
     <footer className="flex h-6 shrink-0 items-center border-t border-border bg-panel-header text-[11px] text-muted-foreground">
