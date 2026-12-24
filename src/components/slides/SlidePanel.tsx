@@ -130,7 +130,7 @@ export function SlidePanel() {
       </PanelHeader>
       {entry.type === "song" && <EntryMusicBar entry={entry} />}
       {entry.type === "presentation" && <EntryPresentationBar entry={entry} />}
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+      <div className="min-h-0 flex-1 overflow-y-scroll p-3 [scrollbar-gutter:stable]">
         <div
           className="grid gap-3"
           data-testid="slide-grid"

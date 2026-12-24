@@ -36,17 +36,35 @@ export function LivePanel() {
   const slidePres = a.slide?.presentation ?? null;
   const nextPres = frames.stage.next?.presentation ?? null;
 
-  const setPreviewWidth = (next: number) =>
-    updateSettings((s) => ({ ...s, workspace: { ...s.workspace, previewWidth: clampPreviewWidth(next) } }));
+  const setPreviewWidth = (next: number) => {
+    const clamped = clampPreviewWidth(next);
+    updateSettings((s) =>
+      clampPreviewWidth(s.workspace.previewWidth) === clamped
+        ? s
+        : { ...s, workspace: { ...s.workspace, previewWidth: clamped } },
+    );
+  };
 
   const onResizeStart = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     dragRef.current = { startX: e.clientX, startWidth: previewWidth };
+    let rafId: number | null = null;
+    let pendingWidth: number | null = null;
+    const flush = () => {
+      rafId = null;
+      if (pendingWidth !== null) {
+        setPreviewWidth(pendingWidth);
+        pendingWidth = null;
+      }
+    };
     const onMove = (ev: PointerEvent) => {
       if (!dragRef.current) return;
-      setPreviewWidth(dragRef.current.startWidth + (dragRef.current.startX - ev.clientX));
+      pendingWidth = dragRef.current.startWidth + (dragRef.current.startX - ev.clientX);
+      if (rafId === null) rafId = window.requestAnimationFrame(flush);
     };
     const onUp = () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      flush();
       dragRef.current = null;
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
@@ -113,7 +131,7 @@ export function LivePanel() {
           </Button>
         </div>
       </PanelHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-scroll [scrollbar-gutter:stable]">
         <div className="space-y-1 p-2">
           <div className="flex items-center justify-between text-[11px] uppercase tracking-wide text-muted-foreground">
             <span>{t("toolbar.audience")}{!a.enabled && <span className="ml-1 opacity-70">{t("live.off")}</span>}</span>

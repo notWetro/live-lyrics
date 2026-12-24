@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { fitFontSize } from "@/domain/fit";
 import { formatMusicInfo } from "@/domain/music/arrangements";
 import { audienceContent, audienceLabels, audienceNextLine, type QrOverlay } from "@/domain/output";
@@ -35,11 +35,17 @@ export function AudienceSlide({
   animate?: boolean;
 }) {
   const prevWasMediaRef = useRef(false);
+  const media = !qrOverlay && !black ? (slide?.presentation ?? null) : null;
+  const isMediaNow = Boolean(media);
+  const usePresentationFade = isMediaNow || prevWasMediaRef.current;
+  useEffect(() => {
+    prevWasMediaRef.current = isMediaNow;
+  }, [isMediaNow]);
+
   if (qrOverlay) return <QrOverlayView qr={qrOverlay} />;
   const content = audienceContent(slide, style);
   const text = content?.text ?? "";
   const chords = content?.chordText ?? null;
-  const media = !black ? (slide?.presentation ?? null) : null;
   const countdown = !black ? (slide?.countdown ?? null) : null;
   const nextLine = media || countdown ? "" : audienceNextLine(slide, next, style.showNextFirstLine);
   const labels = audienceLabels(black ? null : slide, title, style);
@@ -57,9 +63,6 @@ export function AudienceSlide({
   const showBgImage = Boolean(!black && !media && !countdown && style.backgroundImage);
 
   // Separate fade settings for Presentations (PPT/PDF/Images) vs Lyrics/Text slides
-  const isMediaNow = Boolean(media);
-  const usePresentationFade = isMediaNow || prevWasMediaRef.current;
-  prevWasMediaRef.current = isMediaNow;
   const fadeEnabled = animate && (usePresentationFade ? Boolean(style.presentationFadeEnabled) : Boolean(style.fadeEnabled));
   const fadeDurationMs = usePresentationFade
     ? (style.presentationFadeDurationMs ?? 250)

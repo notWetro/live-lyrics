@@ -7,14 +7,34 @@ export function ScaledCanvas({ children, className, style }: { children: ReactNo
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const update = () => setScale(Math.min(el.clientWidth / 1920, el.clientHeight / 1080));
-    update();
-    const ro = new ResizeObserver(update);
+    let rafId: number | null = null;
+    const measure = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      const next = Math.round(Math.min(w / 1920, h / 1080) * 10000) / 10000;
+      setScale((prev) => (Math.abs(prev - next) < 0.0005 ? prev : next));
+    };
+    measure();
+    const ro = new ResizeObserver(() => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        measure();
+      });
+    });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
   }, []);
   return (
-    <div ref={ref} className={`relative overflow-hidden ${className ?? ""}`} style={style}>
+    <div
+      ref={ref}
+      className={`relative overflow-hidden ${className ?? ""}`}
+      style={{ contain: "layout paint", isolation: "isolate", ...style }}
+    >
       <div
         className="absolute left-1/2 top-1/2"
         style={{ width: 1920, height: 1080, transform: `translate(-50%, -50%) scale(${scale})`, transformOrigin: "center" }}
